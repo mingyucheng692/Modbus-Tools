@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 #include <QSignalSpy>
 #include "application/ChannelSessionController.h"
+#include "infra/io/SerialConfig.h"
 
 using namespace ui::application;
 using namespace io;

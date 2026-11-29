@@ -3,7 +3,6 @@
 #pragma once
 
 #include "infra/io/IChannel.h"
-#include "infra/io/SerialConfig.h"
 #include <QObject>
 #include <QString>
 #include <QByteArray>
@@ -16,6 +15,7 @@ class QThread;
 class QTimer;
 
 namespace io {
+struct SerialConfig;
 class ChannelOperationWorker;
 class ServerChannelWorker;
 }
@@ -76,6 +76,7 @@ public:
     void openSerial(const io::SerialConfig& config);
     void openTcpServer(const QString& listenIp, int port, int maxClients = 10);
     void closeChannel();
+    void shutdown();
 
     // Data transmission
     void write(const QByteArray& data);

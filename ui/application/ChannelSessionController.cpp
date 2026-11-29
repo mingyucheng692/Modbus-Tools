@@ -1,6 +1,7 @@
 // Copyright (c) 2025 - present mingyucheng692. Licensed under the MIT License.
 
 #include "ChannelSessionController.h"
+#include "infra/io/SerialConfig.h"
 #include "infra/io/ChannelOperationWorker.h"
 #include "infra/io/ServerChannelWorker.h"
 #include "core/common/ThreadGuard.h"
@@ -9,6 +10,56 @@
 #include <QMetaObject>
 
 namespace ui::application {
+
+namespace {
+
+template <typename Worker, typename CloseFn>
+void releaseWorkerPair(QObject* receiver,
+                       std::shared_ptr<Worker>& worker,
+                       std::shared_ptr<QThread>& thread,
+                       bool channelIdle,
+                       CloseFn closeInThread) {
+    if (!worker && !thread) {
+        return;
+    }
+    if (worker && receiver) {
+        QObject::disconnect(worker.get(), nullptr, receiver, nullptr);
+    }
+
+    auto ownedWorker = std::move(worker);
+    auto ownedThread = std::move(thread);
+
+    if (!ownedThread || !ownedThread->isRunning()) {
+        ownedWorker.reset();
+        ownedThread.reset();
+        return;
+    }
+
+    if (channelIdle && core::common::ThreadGuard::stopThread(ownedThread.get(), 200)) {
+        ownedWorker.reset();
+        ownedThread.reset();
+        return;
+    }
+
+    if (ownedWorker) {
+        auto* rawWorker = ownedWorker.get();
+        QMetaObject::invokeMethod(
+            rawWorker,
+            [ownedWorker, ownedThread, closeFn = std::move(closeInThread)]() mutable {
+                closeFn(ownedWorker.get());
+                ownedWorker.reset();
+                // Dropping ownedThread on the IO thread invokes ThreadGuard::releaseThread,
+                // which calls quit() and connects finished -> deleteLater().
+                ownedThread.reset();
+            },
+            Qt::QueuedConnection);
+        return;
+    }
+
+    ownedThread.reset();
+}
+
+} // namespace
 
 ChannelSessionController::ChannelSessionController(QObject* parent)
     : QObject(parent)
@@ -19,33 +70,25 @@ ChannelSessionController::ChannelSessionController(QObject* parent)
 }
 
 ChannelSessionController::~ChannelSessionController() noexcept {
+    shutdown();
+}
+
+void ChannelSessionController::shutdown() {
     if (autoSendTimer_) {
         autoSendTimer_->stop();
     }
 
-    if (operationWorker_) {
-        QObject::disconnect(operationWorker_.get(), nullptr, this, nullptr);
-    }
-    if (serverWorker_) {
-        QObject::disconnect(serverWorker_.get(), nullptr, this, nullptr);
-    }
-
-    if (operationThread_) {
-        core::common::ThreadGuard::stopThread(operationThread_.get(), 1000);
-    }
-    operationWorker_.reset();
-    operationThread_.reset();
-
-    if (serverThread_) {
-        core::common::ThreadGuard::stopThread(serverThread_.get(), 1000);
-    }
-    serverWorker_.reset();
-    serverThread_.reset();
+    const bool idle = (state_ == io::ChannelState::Closed || state_ == io::ChannelState::Error);
+    releaseWorkerPair(this, operationWorker_, operationThread_, idle,
+                      [](io::ChannelOperationWorker* w) { w->close(); });
+    releaseWorkerPair(this, serverWorker_, serverThread_, idle,
+                      [](io::ServerChannelWorker* w) { w->stopServer(); });
 }
 
 io::ChannelOperationWorker* ChannelSessionController::ensureOperationWorker() {
     if (!operationWorker_) {
-        operationThread_ = std::make_shared<QThread>();
+        operationThread_ = std::shared_ptr<QThread>(
+            new QThread(), &core::common::ThreadGuard::releaseThread);
         operationWorker_ = std::make_shared<io::ChannelOperationWorker>();
         operationWorker_->moveToThread(operationThread_.get());
 
@@ -63,7 +106,8 @@ io::ChannelOperationWorker* ChannelSessionController::ensureOperationWorker() {
 
 io::ServerChannelWorker* ChannelSessionController::ensureServerWorker() {
     if (!serverWorker_) {
-        serverThread_ = std::make_shared<QThread>();
+        serverThread_ = std::shared_ptr<QThread>(
+            new QThread(), &core::common::ThreadGuard::releaseThread);
         serverWorker_ = std::make_shared<io::ServerChannelWorker>();
         serverWorker_->moveToThread(serverThread_.get());
 
