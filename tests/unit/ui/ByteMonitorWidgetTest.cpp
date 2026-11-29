@@ -8,10 +8,13 @@
 #include "core/Config.h"
 #include "mocks/UiTestDoubles.h"
 
+#include <QApplication>
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QCheckBox>
+#include <QKeyEvent>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListView>
 #include <QPushButton>
 #include <functional>
@@ -75,7 +78,7 @@ TEST(ByteMonitorWidgetTest, ClientTagExcludedFromHexFormattingAndByteStats) {
 
     bool foundExactTxStats = false;
     for (auto* label : widget.findChildren<QLabel*>()) {
-        if (label->text() == QStringLiteral("TX: 2 B")) {
+        if (label->text() == QStringLiteral("TX: 2 B (1)")) {
             foundExactTxStats = true;
         }
     }
@@ -153,7 +156,7 @@ TEST(ByteMonitorWidgetTest, StatsUpdateEvenWhenTxOrRxHidden) {
     widget.appendTx(QByteArray::fromHex("01020304"));
     const auto hasTxStats = [&widget]() {
         for (auto* label : widget.findChildren<QLabel*>()) {
-            if (label->text() == QStringLiteral("TX: 4 B")) {
+            if (label->text() == QStringLiteral("TX: 4 B (1)")) {
                 return true;
             }
         }
@@ -235,6 +238,62 @@ TEST(ByteMonitorWidgetTest, PaletteChangeUpdatesThemeUiEntryAndStatsColors) {
         }
     }
     EXPECT_TRUE(foundDarkStatsStyle);
+}
+
+TEST(LogListModelTest, FilteredEvictionMaintainsAccurateVisibleIndices) {
+    ui::widgets::LogListModel model(4);
+    model.setFilter(true, false, true, QStringLiteral("keep"));
+
+    QList<ui::widgets::LogEntry> batch;
+    auto makeEntry = [](ui::widgets::LogEntry::Kind kind, const QString& text) {
+        ui::widgets::LogEntry e;
+        e.kind = kind;
+        e.text = text;
+        return e;
+    };
+    batch << makeEntry(ui::widgets::LogEntry::Kind::Tx, QStringLiteral("keep-1"))
+          << makeEntry(ui::widgets::LogEntry::Kind::Rx, QStringLiteral("keep-rx"))
+          << makeEntry(ui::widgets::LogEntry::Kind::Tx, QStringLiteral("drop-2"))
+          << makeEntry(ui::widgets::LogEntry::Kind::Tx, QStringLiteral("keep-3"));
+    model.appendEntries(batch);
+    ASSERT_EQ(model.rowCount(), 2);
+    EXPECT_EQ(model.lineAt(0), QStringLiteral("keep-1"));
+    EXPECT_EQ(model.lineAt(1), QStringLiteral("keep-3"));
+
+    // Append 2 more items -> evicts first 2 entries ("keep-1" and "keep-rx")
+    QList<ui::widgets::LogEntry> more;
+    more << makeEntry(ui::widgets::LogEntry::Kind::Info, QStringLiteral("keep-4"))
+         << makeEntry(ui::widgets::LogEntry::Kind::Tx, QStringLiteral("other-5"));
+    model.appendEntries(more);
+    ASSERT_EQ(model.rowCount(), 2);
+    EXPECT_EQ(model.lineAt(0), QStringLiteral("keep-3"));
+    EXPECT_EQ(model.lineAt(1), QStringLiteral("keep-4"));
+}
+
+TEST(ByteMonitorWidgetTest, SpaceShortcutDoesNotHijackFilterEdit) {
+    tests::mocks::FakeSettingsService settings;
+    ui::widgets::ByteMonitorWidget widget(&settings);
+    widget.show();
+    QCoreApplication::processEvents();
+
+    auto* filterEdit = widget.findChild<QLineEdit*>(QStringLiteral("byteMonitorFilterEdit"));
+    auto* pauseBtn = widget.findChild<QPushButton*>(QStringLiteral("byteMonitorPauseBtn"));
+    auto* listView = widget.findChild<QListView*>(QStringLiteral("byteMonitorLogView"));
+    ASSERT_NE(filterEdit, nullptr);
+    ASSERT_NE(pauseBtn, nullptr);
+    ASSERT_NE(listView, nullptr);
+
+    filterEdit->setFocus();
+    QCoreApplication::processEvents();
+    QKeyEvent spacePress(QEvent::KeyPress, Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "));
+    QApplication::sendEvent(filterEdit, &spacePress);
+    EXPECT_FALSE(pauseBtn->isChecked());
+
+    listView->setFocus();
+    QCoreApplication::processEvents();
+    QKeyEvent listSpace(QEvent::KeyPress, Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "));
+    QApplication::sendEvent(listView, &listSpace);
+    EXPECT_TRUE(pauseBtn->isChecked());
 }
 
 } // namespace

@@ -2,18 +2,21 @@
 
 #pragma once
 
+#include <QList>
+#include <QString>
 #include <QWidget>
 
-class QTextEdit;
-class QLabel;
-class QRadioButton;
+class QButtonGroup;
 class QCheckBox;
 class QComboBox;
-class QSpinBox;
-class QPushButton;
-class QProgressBar;
 class QEvent;
-class QString;
+class QLabel;
+class QMenu;
+class QPushButton;
+class QShortcut;
+class QSpinBox;
+class QTextEdit;
+class QToolButton;
 
 namespace infra::config {
 class ISettingsService;
@@ -25,7 +28,14 @@ class GenericInputWidget : public QWidget {
     Q_OBJECT
 
 public:
-    explicit GenericInputWidget(infra::config::ISettingsService* settingsService, QWidget *parent = nullptr);
+    struct HistoryEntry {
+        QString text;
+        bool isHex = true;
+        int lineEnding = 0;
+        int encoding = 0;
+    };
+
+    explicit GenericInputWidget(infra::config::ISettingsService* settingsService, QWidget* parent = nullptr);
     ~GenericInputWidget() override;
 
     void setSettingsGroup(const QString& group);
@@ -34,6 +44,7 @@ public:
     void setSendControlsEnabled(bool enabled, const QString& disabledTooltip = {});
     void setAutoSendEnabled(bool enabled);
     [[nodiscard]] bool isAutoSendEnabled() const;
+    void fillPayload(const QByteArray& data, bool asHex);
 
 signals:
     void sendRequested(const QByteArray& data);
@@ -44,36 +55,50 @@ signals:
 private slots:
     void onSendClicked();
     void onAutoSendToggled(bool checked);
-    void onFormatChanged();
-    void onHistoryActivated(int index);
+    void onFormatClicked();
+    void onModeToggled(int id);
+    void onStopAutoSendTriggered();
 
 private:
     void setupUi();
+    void setupConnections();
     void applyThemeStyles();
     void updateFormatControlState();
+    void updateSendButtonState();
+    void updateStatusHint();
+    void rebuildHistoryMenu();
+    void applyHistoryEntry(const HistoryEntry& entry);
     void loadSettings();
     void saveSettings();
     void retranslateUi();
     void changeEvent(QEvent* event) override;
-
-    void addToHistory(const QString& text);
-    void saveHistory();
-    void loadHistory();
     bool eventFilter(QObject* watched, QEvent* event) override;
 
+    void addToHistory(const HistoryEntry& entry);
+    void saveHistory();
+    void loadHistory();
+
     QTextEdit* inputEdit_ = nullptr;
-    QLabel* errorLabel_ = nullptr;
-    QRadioButton* hexRadio_ = nullptr;
-    QRadioButton* asciiRadio_ = nullptr;
-    QCheckBox* autoSendCheck_ = nullptr;
-    QSpinBox* intervalSpin_ = nullptr;
-    QPushButton* sendBtn_ = nullptr;
+    QButtonGroup* formatGroup_ = nullptr;
+    QPushButton* hexBtn_ = nullptr;
+    QPushButton* asciiBtn_ = nullptr;
+    QPushButton* formatBtn_ = nullptr;
     QComboBox* lineEndingCombo_ = nullptr;
     QComboBox* encodingCombo_ = nullptr;
-    QComboBox* sendHistoryCombo_ = nullptr;
+    QCheckBox* autoSendCheck_ = nullptr;
+    QSpinBox* intervalSpin_ = nullptr;
+    QToolButton* historyBtn_ = nullptr;
+    QMenu* historyMenu_ = nullptr;
+    QLabel* statusHintLabel_ = nullptr;
+    QPushButton* clearBtn_ = nullptr;
+    QPushButton* sendBtn_ = nullptr;
+    QShortcut* stopShortcut_ = nullptr;
 
+    QList<HistoryEntry> historyEntries_;
+    QString lastValidationError_;
     bool hasInputError_ = false;
     bool sendControlsEnabled_ = true;
+    bool autoSendRunning_ = false;
     QString disabledTooltip_;
     QString settingsGroup_;
     infra::config::ISettingsService* settingsService_ = nullptr;

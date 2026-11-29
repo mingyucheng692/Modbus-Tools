@@ -2,26 +2,30 @@
 
 #pragma once
 
-#include <QWidget>
 #include <QByteArray>
-#include <QList>
 #include <QColor>
-#include <QString>
+#include <QDateTime>
 #include <QElapsedTimer>
+#include <QList>
+#include <QString>
+#include <QWidget>
 #include <deque>
 #include "LogListModel.h"
+#include "common/ByteCodec.h"
 #include "common/TrafficStats.h"
 
-class QListView;
+class QButtonGroup;
 class QCheckBox;
 class QComboBox;
-class QPushButton;
-class QLabel;
-class QButtonGroup;
+class QEvent;
 class QGridLayout;
+class QLabel;
+class QLineEdit;
+class QListView;
+class QPoint;
+class QPushButton;
 class QResizeEvent;
 class QTimer;
-class QEvent;
 class QVBoxLayout;
 
 namespace infra::config {
@@ -38,7 +42,7 @@ struct PendingLine {
     QByteArray payload;
     QString message;
     qint64 elapsedMs = 0;
-    QString wallTimeString;
+    QDateTime timestampUtc;
     QString clientLabel;
 };
 
@@ -63,9 +67,15 @@ public:
     void appendMessageWithClient(bool isTx, const QByteArray& data, int clientId);
     void appendMessageWithPeer(bool isTx, const QByteArray& data, const QString& peerLabel);
     void setSettingsGroup(const QString& group);
+    [[nodiscard]] bool exportToFile(const QString& filePath,
+                                    QString* errorOut = nullptr,
+                                    bool filteredOnly = true);
 
 signals:
     void logCopied(const QString& text);
+    void fillToSendRequested(const QByteArray& data, bool asHex);
+    void resendRequested(const QByteArray& data);
+    void replyToPeerRequested(const QString& peerLabel);
 
 private slots:
     void onTxData(QByteArray data);
@@ -77,16 +87,19 @@ private slots:
     void onWarnMessage(QString message);
     void onFlushPending();
     void onDisplayModeChanged(int id);
+    void onRxEncodingChanged(int index);
     void onTimestampFormatChanged(int index);
     void onPauseToggled(bool checked);
     void onClearClicked();
     void onSaveClicked();
     void onCopyClicked();
+    void onContextMenuRequested(const QPoint& pos);
 
 private:
     enum class DisplayMode {
         Hex = 0,
-        Ascii = 1
+        Ascii = 1,
+        HexAscii = 2
     };
 
     enum class TimestampFormat {
@@ -97,23 +110,28 @@ private:
 
     void setupUi();
     void setupToolbar(QVBoxLayout* mainLayout);
+    void setupFooter(QVBoxLayout* mainLayout);
+    void setupConnections();
     void applyToolbarLayout(bool twoRow);
     void updateToolbarLayout(int availableWidth);
+    void updateRxEncodingVisibility();
+    void applyLogFilter();
     void enqueueTraffic(bool isTx, QByteArray data, const QString& clientLabel);
     void enqueueStatusMessage(PendingLine::Kind kind, QString message);
     void enqueuePendingLine(PendingLine&& line);
-    QString currentWallTime() const;
     LogEntry buildLogEntry(const PendingLine& line);
     void reformatLogEntry(LogEntry& entry) const;
     void flushPending();
-    QString formatData(const QByteArray& data) const;
+    [[nodiscard]] QString formatData(const QByteArray& data) const;
+    [[nodiscard]] QString formatEntryTimestamp(const LogEntry& entry) const;
     void updateStatsDisplay();
     void updateStatsStyles();
     void rebuildDisplay();
-    bool isPaused() const;
+    [[nodiscard]] bool isPaused() const;
     void loadSettings();
     void saveSettings();
     void retranslateUi();
+    bool eventFilter(QObject* watched, QEvent* event) override;
     void changeEvent(QEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
 
@@ -129,21 +147,29 @@ private:
     bool toolbarTwoRow_ = false;
     QButtonGroup* displayGroup_ = nullptr;
     QComboBox* timestampCombo_ = nullptr;
+    QComboBox* rxEncodingCombo_ = nullptr;
     QCheckBox* showTxCheck_ = nullptr;
     QCheckBox* showRxCheck_ = nullptr;
+    QCheckBox* showSysCheck_ = nullptr;
+    QLineEdit* filterEdit_ = nullptr;
+    QTimer* filterDebounceTimer_ = nullptr;
     QCheckBox* autoScrollCheck_ = nullptr;
     QPushButton* pauseBtn_ = nullptr;
     QPushButton* clearBtn_ = nullptr;
     QPushButton* saveBtn_ = nullptr;
     QLabel* txStatsLabel_ = nullptr;
     QLabel* rxStatsLabel_ = nullptr;
+    QLabel* droppedStatsLabel_ = nullptr;
+    QPushButton* resetStatsBtn_ = nullptr;
     QWidget* statsBar_ = nullptr;
     QTimer* flushTimer_ = nullptr;
     std::deque<PendingLine> pendingLines_;
     int droppedPendingCount_ = 0;
+    bool autoScrollSyncing_ = false;
 
     DisplayMode displayMode_ = DisplayMode::Hex;
     TimestampFormat timestampFormat_ = TimestampFormat::Absolute;
+    ui::common::byte_codec::TextEncoding rxEncoding_ = ui::common::byte_codec::TextEncoding::Utf8;
     bool paused_ = false;
     QString settingsGroup_;
     infra::config::ISettingsService* settingsService_ = nullptr;

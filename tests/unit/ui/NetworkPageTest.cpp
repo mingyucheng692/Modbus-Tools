@@ -107,7 +107,7 @@ TEST(NetworkPageTest, SwitchProtocol_PreservesLogsResetsStatsAndAppendsSeparator
 
     bool foundZeroTx = false;
     for (auto* label : monitor->findChildren<QLabel*>()) {
-        if (label->text() == QStringLiteral("TX: 0 B")) {
+        if (label->text() == QStringLiteral("TX: 0 B (0)")) {
             foundZeroTx = true;
             break;
         }

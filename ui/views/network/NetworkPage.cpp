@@ -213,6 +213,31 @@ void NetworkPage::setupUi() {
     // Input actions & common session bindings
     connect(inputWidget_, &widgets::GenericInputWidget::sendRequested,
             this, &NetworkPage::onSendRequested);
+    connect(monitor_, &widgets::ByteMonitorWidget::fillToSendRequested,
+            inputWidget_, &widgets::GenericInputWidget::fillPayload);
+    connect(monitor_, &widgets::ByteMonitorWidget::resendRequested,
+            this, [this](const QByteArray& data) {
+        if (sessionCtrl_.currentSnapshot().sendControlsEnabled) {
+            onSendRequested(data);
+        }
+    });
+    connect(monitor_, &widgets::ByteMonitorWidget::replyToPeerRequested,
+            this, [this](const QString& peerLabel) {
+        if (currentProtocol_ != Protocol::Udp || !udpWidget_) {
+            return;
+        }
+        const int colon = peerLabel.lastIndexOf(QLatin1Char(':'));
+        if (colon <= 0) {
+            return;
+        }
+        const QString ip = peerLabel.left(colon);
+        bool ok = false;
+        const int port = peerLabel.mid(colon + 1).toInt(&ok);
+        if (ok && port >= 1 && port <= 65535) {
+            udpWidget_->setRemotePeer(ip, port);
+            sessionCtrl_.updateUdpRemotePeer(ip, port, true);
+        }
+    });
     ui::common::bindCommonSessionSignals(
         this,
         sessionCtrl_,

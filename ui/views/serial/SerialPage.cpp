@@ -131,6 +131,14 @@ void SerialPage::setupConnections() {
 
     connect(inputWidget_, &widgets::GenericInputWidget::sendRequested,
             this, [this](const QByteArray& data) { sessionCtrl_.write(data); });
+    connect(monitor_, &widgets::ByteMonitorWidget::fillToSendRequested,
+            inputWidget_, &widgets::GenericInputWidget::fillPayload);
+    connect(monitor_, &widgets::ByteMonitorWidget::resendRequested,
+            this, [this](const QByteArray& data) {
+        if (sessionCtrl_.currentSnapshot().sendControlsEnabled) {
+            sessionCtrl_.write(data);
+        }
+    });
     ui::common::bindCommonSessionSignals(
         this, sessionCtrl_, inputWidget_, monitor_, nullptr,
         [this]() {

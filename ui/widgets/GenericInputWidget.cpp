@@ -5,25 +5,29 @@
 #include "common/ByteCodec.h"
 #include "common/ThemeUi.h"
 #include "infra/config/ISettingsService.h"
-#include <QVBoxLayout>
-#include <QHBoxLayout>
-#include <QTextEdit>
-#include <QRadioButton>
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
-#include <QSpinBox>
-#include <QPushButton>
-#include <QLabel>
-#include <QDebug>
 #include <QEvent>
+#include <QHBoxLayout>
 #include <QKeyEvent>
+#include <QLabel>
+#include <QMenu>
+#include <QPushButton>
+#include <QShortcut>
 #include <QSignalBlocker>
+#include <QSpinBox>
+#include <QTextEdit>
+#include <QToolButton>
+#include <QVBoxLayout>
 #include <QVariant>
+#include <QVariantMap>
 
 namespace ui::widgets {
 
 namespace {
+
+constexpr int kMaxHistoryEntries = 20;
 
 QString formatHexParseError(const ui::common::byte_codec::HexParseFailure& failure) {
     switch (failure.error) {
@@ -39,206 +43,296 @@ QString formatHexParseError(const ui::common::byte_codec::HexParseFailure& failu
     return {};
 }
 
+QString historyPreviewText(const GenericInputWidget::HistoryEntry& entry) {
+    QString oneLine = entry.text;
+    oneLine.replace(QLatin1Char('\r'), QLatin1Char(' '));
+    oneLine.replace(QLatin1Char('\n'), QLatin1Char(' '));
+    oneLine = oneLine.trimmed();
+    if (oneLine.size() > 36) {
+        oneLine = oneLine.left(33) + QStringLiteral("...");
+    }
+    const QString tag = entry.isHex ? QStringLiteral("[HEX]") : QStringLiteral("[ASCII]");
+    return QStringLiteral("%1 %2").arg(tag, oneLine);
+}
+
 } // namespace
 
-GenericInputWidget::GenericInputWidget(infra::config::ISettingsService* settingsService, QWidget *parent)
+GenericInputWidget::GenericInputWidget(infra::config::ISettingsService* settingsService, QWidget* parent)
     : QWidget(parent),
-      settingsService_(settingsService)
-{
+      settingsService_(settingsService) {
     setupUi();
+    setupConnections();
+    updateFormatControlState();
+    retranslateUi();
+    applyThemeStyles();
+    updateStatusHint();
 }
 
 GenericInputWidget::~GenericInputWidget() = default;
 
 void GenericInputWidget::setupUi() {
-    auto mainLayout = new QVBoxLayout(this);
+    auto* mainLayout = new QVBoxLayout(this);
     mainLayout->setContentsMargins(0, 0, 0, 0);
+    mainLayout->setSpacing(4);
 
-    // 1. Input Area
     inputEdit_ = new QTextEdit(this);
+    inputEdit_->setObjectName(QStringLiteral("genericInputEdit"));
     inputEdit_->setLineWrapMode(QTextEdit::WidgetWidth);
+    inputEdit_->setMinimumHeight(48);
     inputEdit_->installEventFilter(this);
-    connect(inputEdit_, &QTextEdit::textChanged, this, [this]() {
-        if (hasInputError_ || !inputEdit_->styleSheet().isEmpty()) {
-            hasInputError_ = false;
-            inputEdit_->setToolTip(QString());
-            applyThemeStyles();
-        }
-        if (errorLabel_ && errorLabel_->isVisible()) {
-            errorLabel_->setVisible(false);
-        }
-    });
-    mainLayout->addWidget(inputEdit_);
+    mainLayout->addWidget(inputEdit_, 1);
 
-    errorLabel_ = new QLabel(this);
-    errorLabel_->setVisible(false);
-    mainLayout->addWidget(errorLabel_);
+    auto* controlLayout = new QHBoxLayout();
+    controlLayout->setContentsMargins(0, 0, 0, 0);
+    controlLayout->setSpacing(4);
 
-    // 2. Control Area
-    auto controlLayout = new QHBoxLayout();
-    
-    // Format Selection
-    auto formatGroup = new QButtonGroup(this);
-    hexRadio_ = new QRadioButton(this);
-    asciiRadio_ = new QRadioButton(this);
-    hexRadio_->setChecked(true); // Default Hex
-    formatGroup->addButton(hexRadio_);
-    formatGroup->addButton(asciiRadio_);
-    
-    controlLayout->addWidget(hexRadio_);
-    controlLayout->addWidget(asciiRadio_);
-    
-    controlLayout->addSpacing(8);
+    hexBtn_ = new QPushButton(this);
+    hexBtn_->setObjectName(QStringLiteral("genericInputHexBtn"));
+    hexBtn_->setCheckable(true);
+    hexBtn_->setChecked(true);
+    asciiBtn_ = new QPushButton(this);
+    asciiBtn_->setObjectName(QStringLiteral("genericInputAsciiBtn"));
+    asciiBtn_->setCheckable(true);
+
+    formatGroup_ = new QButtonGroup(this);
+    formatGroup_->addButton(hexBtn_, 0);
+    formatGroup_->addButton(asciiBtn_, 1);
+    controlLayout->addWidget(hexBtn_);
+    controlLayout->addWidget(asciiBtn_);
+
+    formatBtn_ = new QPushButton(this);
+    formatBtn_->setObjectName(QStringLiteral("genericInputFormatBtn"));
+    controlLayout->addWidget(formatBtn_);
+
     lineEndingCombo_ = new QComboBox(this);
+    lineEndingCombo_->setObjectName(QStringLiteral("genericInputLineEndingCombo"));
     lineEndingCombo_->addItem(tr("No LF"), QVariant(0));
     lineEndingCombo_->addItem(tr("CR (\\r)"), QVariant(1));
     lineEndingCombo_->addItem(tr("LF (\\n)"), QVariant(2));
     lineEndingCombo_->addItem(tr("CRLF (\\r\\n)"), QVariant(3));
     controlLayout->addWidget(lineEndingCombo_);
-    
+
     encodingCombo_ = new QComboBox(this);
+    encodingCombo_->setObjectName(QStringLiteral("genericInputEncodingCombo"));
     encodingCombo_->addItem(QStringLiteral("UTF-8"), QVariant(0));
     encodingCombo_->addItem(QStringLiteral("Latin-1"), QVariant(1));
     encodingCombo_->addItem(QStringLiteral("ASCII"), QVariant(3));
     controlLayout->addWidget(encodingCombo_);
-    
-    // Auto Send
-    controlLayout->addSpacing(20);
+
     autoSendCheck_ = new QCheckBox(this);
+    autoSendCheck_->setObjectName(QStringLiteral("genericInputAutoSendCheck"));
     controlLayout->addWidget(autoSendCheck_);
-    
+
     intervalSpin_ = new QSpinBox(this);
+    intervalSpin_->setObjectName(QStringLiteral("genericInputIntervalSpin"));
     intervalSpin_->setRange(config::GenericIo::kMinInputIntervalMs,
                             config::GenericIo::kMaxInputIntervalMs);
     intervalSpin_->setValue(config::GenericIo::kDefaultInputIntervalMs);
-    intervalSpin_->setSuffix(" ms");
     intervalSpin_->setButtonSymbols(QAbstractSpinBox::NoButtons);
     intervalSpin_->setAlignment(Qt::AlignCenter);
     intervalSpin_->setFixedWidth(64);
-    intervalSpin_->setEnabled(false); // Enabled when checked
+    intervalSpin_->setEnabled(false);
     controlLayout->addWidget(intervalSpin_);
 
-    controlLayout->addStretch();
+    historyBtn_ = new QToolButton(this);
+    historyBtn_->setObjectName(QStringLiteral("genericInputHistoryBtn"));
+    historyBtn_->setPopupMode(QToolButton::InstantPopup);
+    historyMenu_ = new QMenu(historyBtn_);
+    historyBtn_->setMenu(historyMenu_);
+    historyBtn_->setEnabled(false);
+    controlLayout->addWidget(historyBtn_);
 
-    // Send History
-    sendHistoryCombo_ = new QComboBox(this);
-    sendHistoryCombo_->setEditable(true);
-    sendHistoryCombo_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    sendHistoryCombo_->setMinimumContentsLength(8);
-    sendHistoryCombo_->setMinimumWidth(80);
-    sendHistoryCombo_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    controlLayout->addWidget(sendHistoryCombo_, 1);
+    statusHintLabel_ = new QLabel(this);
+    statusHintLabel_->setObjectName(QStringLiteral("genericInputStatusHintLabel"));
+    statusHintLabel_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    statusHintLabel_->setMinimumWidth(48);
+    controlLayout->addWidget(statusHintLabel_, 1);
 
-    // Send Button
+    clearBtn_ = new QPushButton(this);
+    clearBtn_->setObjectName(QStringLiteral("genericInputClearBtn"));
+    controlLayout->addWidget(clearBtn_);
+
     sendBtn_ = new QPushButton(this);
-    sendBtn_->setMinimumWidth(64);
+    sendBtn_->setObjectName(QStringLiteral("genericInputSendBtn"));
+    sendBtn_->setMinimumWidth(68);
     controlLayout->addWidget(sendBtn_);
 
     mainLayout->addLayout(controlLayout);
 
-    // Connections
-    connect(hexRadio_, &QRadioButton::toggled, this, [this](bool checked) {
-        if (checked) {
-            onFormatChanged();
-            updateFormatControlState();
-        }
-    });
-    connect(asciiRadio_, &QRadioButton::toggled, this, [this](bool checked) {
-        if (checked) {
-            onFormatChanged();
-            updateFormatControlState();
-        }
-    });
-    connect(hexRadio_, &QRadioButton::toggled, this, &GenericInputWidget::saveSettings);
-    connect(asciiRadio_, &QRadioButton::toggled, this, &GenericInputWidget::saveSettings);
+    stopShortcut_ = new QShortcut(QKeySequence(Qt::Key_Escape), this);
+    stopShortcut_->setContext(Qt::WidgetWithChildrenShortcut);
+    stopShortcut_->setEnabled(false);
+}
 
+void GenericInputWidget::setupConnections() {
+    connect(inputEdit_, &QTextEdit::textChanged, this, [this]() {
+        if (hasInputError_) {
+            hasInputError_ = false;
+            lastValidationError_.clear();
+            inputEdit_->setToolTip(QString());
+            applyThemeStyles();
+        }
+        updateStatusHint();
+    });
+    connect(formatGroup_, &QButtonGroup::idClicked, this, &GenericInputWidget::onModeToggled);
+    connect(formatBtn_, &QPushButton::clicked, this, &GenericInputWidget::onFormatClicked);
     connect(autoSendCheck_, &QCheckBox::toggled, this, &GenericInputWidget::onAutoSendToggled);
     connect(autoSendCheck_, &QCheckBox::toggled, this, &GenericInputWidget::saveSettings);
     connect(intervalSpin_, qOverload<int>(&QSpinBox::valueChanged), this, [this](int val) {
         if (autoSendCheck_ && autoSendCheck_->isChecked()) {
             emit autoSendIntervalChanged(val);
         }
+        saveSettings();
     });
-    connect(intervalSpin_, qOverload<int>(&QSpinBox::valueChanged), this, &GenericInputWidget::saveSettings);
-    connect(sendBtn_, &QPushButton::clicked, this, &GenericInputWidget::onSendClicked);
-
-    connect(lineEndingCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
-            this, &GenericInputWidget::saveSettings);
-    connect(encodingCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
-            this, &GenericInputWidget::saveSettings);
-
-    connect(sendHistoryCombo_, QOverload<int>::of(&QComboBox::activated),
-            this, &GenericInputWidget::onHistoryActivated);
-
-    retranslateUi();
-    applyThemeStyles();
+    connect(clearBtn_, &QPushButton::clicked, this, [this]() {
+        if (inputEdit_) {
+            inputEdit_->clear();
+        }
+    });
+    connect(sendBtn_, &QPushButton::clicked, this, [this]() {
+        if (autoSendRunning_) {
+            onStopAutoSendTriggered();
+            return;
+        }
+        onSendClicked();
+    });
+    connect(stopShortcut_, &QShortcut::activated, this, &GenericInputWidget::onStopAutoSendTriggered);
+    connect(lineEndingCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this]() {
+        updateStatusHint();
+        saveSettings();
+    });
+    connect(encodingCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this]() {
+        updateStatusHint();
+        saveSettings();
+    });
 }
 
 void GenericInputWidget::applyThemeStyles() {
     const QPalette& pal = palette();
-    if (errorLabel_) {
-        errorLabel_->setStyleSheet(
-            ui::common::theme_ui::colorTextStyleSheet(ui::common::theme_ui::errorTextColor(pal))
-            + QStringLiteral(" font-size: 11px;"));
-    }
     if (inputEdit_) {
         inputEdit_->setStyleSheet(hasInputError_
             ? ui::common::theme_ui::inputErrorBorderStyleSheet(pal, QStringLiteral("QTextEdit"))
             : QString());
     }
+    updateSendButtonState();
+    updateStatusHint();
 }
 
 void GenericInputWidget::updateFormatControlState() {
-    const bool isHex = hexRadio_ && hexRadio_->isChecked();
+    const bool isHex = !hexBtn_ || hexBtn_->isChecked();
+    if (formatBtn_) {
+        formatBtn_->setVisible(isHex);
+    }
     if (lineEndingCombo_) {
+        lineEndingCombo_->setVisible(!isHex);
         lineEndingCombo_->setEnabled(!isHex);
-        lineEndingCombo_->setToolTip(isHex
-            ? tr("Line ending is only appended in ASCII mode")
-            : tr("Line ending appended on send"));
+    }
+    if (encodingCombo_) {
+        encodingCombo_->setVisible(!isHex);
+        encodingCombo_->setEnabled(!isHex);
     }
 }
 
-void GenericInputWidget::onFormatChanged() {
-    const QString text = inputEdit_->toPlainText();
+void GenericInputWidget::updateSendButtonState() {
+    if (!sendBtn_) {
+        return;
+    }
+    if (autoSendRunning_) {
+        sendBtn_->setText(tr("Stop (Esc)"));
+        sendBtn_->setToolTip(tr("Stop auto-send (Esc)"));
+        sendBtn_->setEnabled(true);
+        sendBtn_->setStyleSheet(ui::common::theme_ui::colorTextStyleSheet(
+            ui::common::theme_ui::errorTextColor(palette()), true));
+    } else {
+        sendBtn_->setText(tr("Send"));
+        sendBtn_->setToolTip(sendControlsEnabled_ ? tr("Send data (Ctrl+Enter)") : disabledTooltip_);
+        sendBtn_->setEnabled(sendControlsEnabled_);
+        sendBtn_->setStyleSheet(QString());
+    }
+    if (stopShortcut_) {
+        stopShortcut_->setEnabled(autoSendRunning_);
+    }
+}
+
+void GenericInputWidget::updateStatusHint() {
+    if (!statusHintLabel_) {
+        return;
+    }
+    const QPalette& pal = palette();
+    if (hasInputError_ && !lastValidationError_.isEmpty()) {
+        statusHintLabel_->setText(lastValidationError_);
+        statusHintLabel_->setStyleSheet(ui::common::theme_ui::colorTextStyleSheet(
+            ui::common::theme_ui::errorTextColor(pal)));
+        return;
+    }
+    if (!sendControlsEnabled_) {
+        statusHintLabel_->setText(disabledTooltip_.isEmpty() ? tr("Disconnected") : disabledTooltip_);
+        statusHintLabel_->setStyleSheet(ui::common::theme_ui::colorTextStyleSheet(
+            ui::common::theme_ui::warningTextColor(pal)));
+        return;
+    }
+    const QString text = inputEdit_ ? inputEdit_->toPlainText() : QString();
+    if (text.isEmpty()) {
+        statusHintLabel_->setText(tr("0 B | Ready"));
+        statusHintLabel_->setStyleSheet(ui::common::theme_ui::colorTextStyleSheet(
+            ui::common::theme_ui::mutedTextColor(pal)));
+        return;
+    }
+    QByteArray payload;
+    QString err;
+    if (!tryBuildPayload(&payload, &err)) {
+        statusHintLabel_->setText(err);
+        statusHintLabel_->setStyleSheet(ui::common::theme_ui::colorTextStyleSheet(
+            ui::common::theme_ui::warningTextColor(pal)));
+        return;
+    }
+    statusHintLabel_->setText(tr("%1 B | Ready").arg(payload.size()));
+    statusHintLabel_->setStyleSheet(ui::common::theme_ui::colorTextStyleSheet(
+        ui::common::theme_ui::mutedTextColor(pal)));
+}
+
+void GenericInputWidget::onModeToggled(int /*id*/) {
     hasInputError_ = false;
-    inputEdit_->setToolTip(QString());
+    lastValidationError_.clear();
+    if (inputEdit_) {
+        inputEdit_->setToolTip(QString());
+    }
+    updateFormatControlState();
     applyThemeStyles();
-    if (text.isEmpty()) return;
+    saveSettings();
+}
 
-    const auto encoding = ui::common::byte_codec::textEncodingFromInt(
-        encodingCombo_ ? encodingCombo_->currentData().toInt() : 0);
-    if (hexRadio_->isChecked()) {
-        const QByteArray data = ui::common::byte_codec::encodeText(text, encoding);
-        inputEdit_->setText(ui::common::byte_codec::formatHex(data));
+void GenericInputWidget::onFormatClicked() {
+    if (!inputEdit_ || (hexBtn_ && !hexBtn_->isChecked())) {
         return;
     }
-
-    const auto parsedHex = ui::common::byte_codec::parseStrictHex(text);
-    if (parsedHex.isErr()) {
-        const QSignalBlocker b1(hexRadio_);
-        const QSignalBlocker b2(asciiRadio_);
-        hexRadio_->setChecked(true);
+    const auto parsed = ui::common::byte_codec::parseStrictHex(inputEdit_->toPlainText());
+    if (parsed.isErr()) {
+        lastValidationError_ = formatHexParseError(parsed.error());
         hasInputError_ = true;
-        inputEdit_->setToolTip(tr("Invalid HEX input: enter an even number of hex digits (0-9, A-F)."));
         applyThemeStyles();
+        emit validationFailed(lastValidationError_);
         return;
     }
-    inputEdit_->setText(ui::common::byte_codec::decodeText(parsedHex.value(), encoding));
+    const QSignalBlocker blocker(inputEdit_);
+    inputEdit_->setPlainText(ui::common::byte_codec::formatHex(parsed.value()));
+    hasInputError_ = false;
+    lastValidationError_.clear();
+    applyThemeStyles();
 }
 
 void GenericInputWidget::setSettingsGroup(const QString& group) {
     settingsGroup_ = group;
-    if (sendHistoryCombo_) {
-        sendHistoryCombo_->clear();
-    }
+    historyEntries_.clear();
+    rebuildHistoryMenu();
     loadSettings();
 }
 
 void GenericInputWidget::loadSettings() {
-    if (settingsGroup_.isEmpty() || !settingsService_) return;
-    const QString key = settingsGroup_ + "/format";
-    QString format = settingsService_->value(key).toString().toLower();
-    const bool autoSend = settingsService_->value(settingsGroup_ + "/autoSend").toBool();
+    if (settingsGroup_.isEmpty() || !settingsService_) {
+        return;
+    }
+    const QString format = settingsService_->value(settingsGroup_ + "/format").toString().toLower();
     const int intervalMs = settingsService_->contains(settingsGroup_ + "/intervalMs")
         ? settingsService_->value(settingsGroup_ + "/intervalMs").toInt()
         : config::GenericIo::kDefaultInputIntervalMs;
@@ -247,33 +341,40 @@ void GenericInputWidget::loadSettings() {
     const int encoding = settingsService_->contains(settingsGroup_ + "/encoding")
         ? settingsService_->value(settingsGroup_ + "/encoding").toInt() : 0;
 
-    QSignalBlocker b1(hexRadio_);
-    QSignalBlocker b2(asciiRadio_);
-    QSignalBlocker b3(autoSendCheck_);
-    QSignalBlocker b4(intervalSpin_);
-    QSignalBlocker b5(lineEndingCombo_);
-    QSignalBlocker b6(encodingCombo_);
-    if (format == "ascii") {
-        asciiRadio_->setChecked(true);
-    } else {
-        hexRadio_->setChecked(true);
+    {
+        QSignalBlocker b1(hexBtn_);
+        QSignalBlocker b2(asciiBtn_);
+        QSignalBlocker b3(autoSendCheck_);
+        QSignalBlocker b4(intervalSpin_);
+        QSignalBlocker b5(lineEndingCombo_);
+        QSignalBlocker b6(encodingCombo_);
+        if (format == QStringLiteral("ascii")) {
+            asciiBtn_->setChecked(true);
+        } else {
+            hexBtn_->setChecked(true);
+        }
+        // Poka-Yoke: auto-send is never auto-enabled on load for safety
+        autoSendCheck_->setChecked(false);
+        autoSendRunning_ = false;
+        intervalSpin_->setValue(intervalMs);
+        intervalSpin_->setEnabled(false);
+        lineEndingCombo_->setCurrentIndex(qBound(0, lineEnding, 3));
+        const int encIndex = encodingCombo_->findData(encoding);
+        encodingCombo_->setCurrentIndex(encIndex >= 0 ? encIndex : 0);
     }
-    // Poka-Yoke: auto-send is never auto-enabled on load for safety
-    autoSendCheck_->setChecked(false);
-    intervalSpin_->setValue(intervalMs);
-    intervalSpin_->setEnabled(false);
-    lineEndingCombo_->setCurrentIndex(qBound(0, lineEnding, 3));
-    int encIndex = encodingCombo_->findData(encoding);
-    if (encIndex < 0) encIndex = 0; // fallback to UTF-8 for unknown/legacy encoding values
-    encodingCombo_->setCurrentIndex(encIndex);
 
     loadHistory();
     updateFormatControlState();
+    updateSendButtonState();
+    updateStatusHint();
 }
 
 void GenericInputWidget::saveSettings() {
-    if (settingsGroup_.isEmpty() || !settingsService_) return;
-    const QString format = hexRadio_->isChecked() ? "hex" : "ascii";
+    if (settingsGroup_.isEmpty() || !settingsService_) {
+        return;
+    }
+    const QString format = (hexBtn_ && hexBtn_->isChecked())
+        ? QStringLiteral("hex") : QStringLiteral("ascii");
     settingsService_->setValue(settingsGroup_ + "/format", format);
     settingsService_->setValue(settingsGroup_ + "/autoSend", autoSendCheck_->isChecked());
     settingsService_->setValue(settingsGroup_ + "/intervalMs", intervalSpin_->value());
@@ -293,12 +394,10 @@ bool GenericInputWidget::tryBuildPayload(QByteArray* out, QString* errorOut) con
     }
 
     QByteArray data;
-    if (hexRadio_ && hexRadio_->isChecked()) {
+    if (hexBtn_ && hexBtn_->isChecked()) {
         const auto hexRes = ui::common::byte_codec::parseStrictHex(text);
         if (hexRes.isErr()) {
-            if (errorOut) {
-                *errorOut = formatHexParseError(hexRes.error());
-            }
+            if (errorOut) *errorOut = formatHexParseError(hexRes.error());
             return false;
         }
         data = hexRes.value();
@@ -306,7 +405,6 @@ bool GenericInputWidget::tryBuildPayload(QByteArray* out, QString* errorOut) con
         const auto enc = ui::common::byte_codec::textEncodingFromInt(
             encodingCombo_ ? encodingCombo_->currentData().toInt() : 0);
         data = ui::common::byte_codec::encodeText(text, enc);
-
         const int ending = lineEndingCombo_ ? lineEndingCombo_->currentData().toInt() : 0;
         switch (ending) {
         case 1: data.append('\r'); break;
@@ -324,19 +422,36 @@ bool GenericInputWidget::tryBuildPayload(QByteArray* out, QString* errorOut) con
 
 QByteArray GenericInputWidget::getData() const {
     QByteArray data;
-    if (tryBuildPayload(&data)) {
-        return data;
+    return tryBuildPayload(&data) ? data : QByteArray{};
+}
+
+void GenericInputWidget::fillPayload(const QByteArray& data, bool asHex) {
+    {
+        QSignalBlocker b1(hexBtn_);
+        QSignalBlocker b2(asciiBtn_);
+        if (asHex) {
+            hexBtn_->setChecked(true);
+        } else {
+            asciiBtn_->setChecked(true);
+        }
     }
-    return {};
+    updateFormatControlState();
+    if (inputEdit_) {
+        const auto enc = ui::common::byte_codec::textEncodingFromInt(
+            encodingCombo_ ? encodingCombo_->currentData().toInt() : 0);
+        inputEdit_->setPlainText(asHex
+            ? ui::common::byte_codec::formatHex(data)
+            : ui::common::byte_codec::decodeText(data, enc));
+    }
+    hasInputError_ = false;
+    lastValidationError_.clear();
+    applyThemeStyles();
+    saveSettings();
 }
 
 void GenericInputWidget::setSendControlsEnabled(bool enabled, const QString& disabledTooltip) {
     sendControlsEnabled_ = enabled;
     disabledTooltip_ = disabledTooltip;
-    if (sendBtn_) {
-        sendBtn_->setEnabled(enabled);
-        sendBtn_->setToolTip(enabled ? tr("Send data (Ctrl+Enter)") : disabledTooltip_);
-    }
     if (autoSendCheck_) {
         autoSendCheck_->setEnabled(enabled);
         if (!enabled && autoSendCheck_->isChecked()) {
@@ -346,6 +461,8 @@ void GenericInputWidget::setSendControlsEnabled(bool enabled, const QString& dis
     if (intervalSpin_) {
         intervalSpin_->setEnabled(enabled && autoSendCheck_ && autoSendCheck_->isChecked());
     }
+    updateSendButtonState();
+    updateStatusHint();
 }
 
 void GenericInputWidget::onSendClicked() {
@@ -355,113 +472,182 @@ void GenericInputWidget::onSendClicked() {
     QByteArray data;
     QString error;
     if (!tryBuildPayload(&data, &error)) {
-        if (errorLabel_) {
-            errorLabel_->setText(error);
-            errorLabel_->setVisible(true);
-        }
+        lastValidationError_ = error;
         hasInputError_ = true;
         applyThemeStyles();
         emit validationFailed(error);
         return;
     }
-    if (errorLabel_) {
-        errorLabel_->setVisible(false);
-    }
     hasInputError_ = false;
+    lastValidationError_.clear();
     applyThemeStyles();
     if (inputEdit_) {
-        addToHistory(inputEdit_->toPlainText());
+        HistoryEntry entry;
+        entry.text = inputEdit_->toPlainText();
+        entry.isHex = !hexBtn_ || hexBtn_->isChecked();
+        entry.lineEnding = lineEndingCombo_ ? lineEndingCombo_->currentData().toInt() : 0;
+        entry.encoding = encodingCombo_ ? encodingCombo_->currentData().toInt() : 0;
+        addToHistory(entry);
     }
     emit sendRequested(data);
 }
 
 void GenericInputWidget::onAutoSendToggled(bool checked) {
+    autoSendRunning_ = checked && sendControlsEnabled_;
     if (intervalSpin_) {
-        intervalSpin_->setEnabled(checked && sendControlsEnabled_);
+        intervalSpin_->setEnabled(autoSendRunning_);
     }
-    if (sendBtn_) {
-        sendBtn_->setEnabled(sendControlsEnabled_);
-    }
+    updateSendButtonState();
     emit autoSendToggled(checked, intervalSpin_ ? intervalSpin_->value() : 0);
 }
 
+void GenericInputWidget::onStopAutoSendTriggered() {
+    if (!autoSendRunning_) {
+        return;
+    }
+    if (autoSendCheck_ && autoSendCheck_->isChecked()) {
+        autoSendCheck_->setChecked(false);
+        return;
+    }
+    setAutoSendEnabled(false);
+    emit autoSendToggled(false, intervalSpin_ ? intervalSpin_->value() : 0);
+}
+
 void GenericInputWidget::setAutoSendEnabled(bool enabled) {
+    autoSendRunning_ = enabled && sendControlsEnabled_;
     if (autoSendCheck_) {
         QSignalBlocker blocker(autoSendCheck_);
         autoSendCheck_->setChecked(enabled);
     }
     if (intervalSpin_) {
-        intervalSpin_->setEnabled(enabled && sendControlsEnabled_);
+        intervalSpin_->setEnabled(autoSendRunning_);
     }
+    updateSendButtonState();
 }
 
 bool GenericInputWidget::isAutoSendEnabled() const {
     return autoSendCheck_ && autoSendCheck_->isChecked();
 }
 
-void GenericInputWidget::onHistoryActivated(int index) {
-    if (index < 0 || !sendHistoryCombo_) return;
-    const QString text = sendHistoryCombo_->itemText(index);
-    if (!text.isEmpty()) {
-        inputEdit_->setText(text);
+void GenericInputWidget::applyHistoryEntry(const HistoryEntry& entry) {
+    {
+        QSignalBlocker b1(hexBtn_);
+        QSignalBlocker b2(asciiBtn_);
+        QSignalBlocker b3(lineEndingCombo_);
+        QSignalBlocker b4(encodingCombo_);
+        if (entry.isHex) {
+            hexBtn_->setChecked(true);
+        } else {
+            asciiBtn_->setChecked(true);
+        }
+        lineEndingCombo_->setCurrentIndex(qBound(0, entry.lineEnding, 3));
+        const int encIdx = encodingCombo_->findData(entry.encoding);
+        encodingCombo_->setCurrentIndex(encIdx >= 0 ? encIdx : 0);
     }
+    updateFormatControlState();
+    if (inputEdit_) {
+        inputEdit_->setPlainText(entry.text);
+    }
+    hasInputError_ = false;
+    lastValidationError_.clear();
+    applyThemeStyles();
+    saveSettings();
 }
 
-void GenericInputWidget::addToHistory(const QString& text) {
-    if (text.isEmpty() || !sendHistoryCombo_) return;
-
-    const int existingIndex = sendHistoryCombo_->findText(text);
-    if (existingIndex >= 0) {
-        sendHistoryCombo_->removeItem(existingIndex);
+void GenericInputWidget::rebuildHistoryMenu() {
+    if (!historyMenu_ || !historyBtn_) {
+        return;
     }
-
-    sendHistoryCombo_->insertItem(0, text);
-    sendHistoryCombo_->setCurrentIndex(-1);
-
-    while (sendHistoryCombo_->count() > 20) {
-        sendHistoryCombo_->removeItem(sendHistoryCombo_->count() - 1);
+    historyMenu_->clear();
+    for (const auto& entry : historyEntries_) {
+        QAction* act = historyMenu_->addAction(historyPreviewText(entry));
+        connect(act, &QAction::triggered, this, [this, entry]() { applyHistoryEntry(entry); });
     }
+    historyBtn_->setEnabled(!historyEntries_.isEmpty());
+}
 
+void GenericInputWidget::addToHistory(const HistoryEntry& entry) {
+    if (entry.text.isEmpty()) {
+        return;
+    }
+    for (qsizetype i = 0; i < historyEntries_.size(); ++i) {
+        if (historyEntries_[i].text == entry.text && historyEntries_[i].isHex == entry.isHex) {
+            historyEntries_.removeAt(i);
+            break;
+        }
+    }
+    historyEntries_.prepend(entry);
+    while (historyEntries_.size() > kMaxHistoryEntries) {
+        historyEntries_.removeLast();
+    }
+    rebuildHistoryMenu();
     saveHistory();
 }
 
 void GenericInputWidget::saveHistory() {
-    if (!sendHistoryCombo_) return;
-    if (settingsGroup_.isEmpty() || !settingsService_) return;
-
-    QStringList items;
-    items.reserve(sendHistoryCombo_->count());
-    for (int i = 0; i < sendHistoryCombo_->count(); ++i) {
-        items.append(sendHistoryCombo_->itemText(i));
+    if (settingsGroup_.isEmpty() || !settingsService_) {
+        return;
     }
-    settingsService_->setValue(settingsGroup_ + "/sendHistory", items);
+    QVariantList v2List;
+    QStringList legacyList;
+    v2List.reserve(historyEntries_.size());
+    legacyList.reserve(historyEntries_.size());
+    for (const auto& entry : historyEntries_) {
+        QVariantMap map;
+        map.insert(QStringLiteral("text"), entry.text);
+        map.insert(QStringLiteral("isHex"), entry.isHex);
+        map.insert(QStringLiteral("lineEnding"), entry.lineEnding);
+        map.insert(QStringLiteral("encoding"), entry.encoding);
+        v2List.append(map);
+        legacyList.append(entry.text);
+    }
+    settingsService_->setValue(settingsGroup_ + "/sendHistoryV2", v2List);
+    settingsService_->setValue(settingsGroup_ + "/sendHistory", legacyList);
 }
 
 void GenericInputWidget::loadHistory() {
-    if (!sendHistoryCombo_) return;
-    sendHistoryCombo_->clear();
-    sendHistoryCombo_->setCurrentIndex(-1);
-    if (settingsGroup_.isEmpty() || !settingsService_) return;
-
-    const QString key = settingsGroup_ + "/sendHistory";
-    if (!settingsService_->contains(key)) return;
-
-    const QStringList items = settingsService_->value(key).toStringList();
-    for (const QString& item : items) {
-        sendHistoryCombo_->addItem(item);
+    historyEntries_.clear();
+    if (settingsGroup_.isEmpty() || !settingsService_) {
+        rebuildHistoryMenu();
+        return;
     }
-    sendHistoryCombo_->setCurrentIndex(-1);
+    const QString v2Key = settingsGroup_ + "/sendHistoryV2";
+    if (settingsService_->contains(v2Key)) {
+        const QVariantList items = settingsService_->value(v2Key).toList();
+        for (const QVariant& item : items) {
+            const QVariantMap map = item.toMap();
+            const QString text = map.value(QStringLiteral("text")).toString();
+            if (!text.isEmpty()) {
+                HistoryEntry entry;
+                entry.text = text;
+                entry.isHex = map.value(QStringLiteral("isHex"), true).toBool();
+                entry.lineEnding = map.value(QStringLiteral("lineEnding"), 0).toInt();
+                entry.encoding = map.value(QStringLiteral("encoding"), 0).toInt();
+                historyEntries_.append(entry);
+            }
+        }
+        rebuildHistoryMenu();
+        return;
+    }
+    const QString legacyKey = settingsGroup_ + "/sendHistory";
+    if (settingsService_->contains(legacyKey)) {
+        const QStringList items = settingsService_->value(legacyKey).toStringList();
+        for (const QString& text : items) {
+            if (!text.isEmpty()) {
+                historyEntries_.append({text, true, 0, 0});
+            }
+        }
+    }
+    rebuildHistoryMenu();
 }
 
 void GenericInputWidget::retranslateUi() {
-    if (inputEdit_) {
-        inputEdit_->setPlaceholderText(tr("Enter data to send..."));
-    }
-    if (hexRadio_) {
-        hexRadio_->setText(tr("HEX"));
-    }
-    if (asciiRadio_) {
-        asciiRadio_->setText(tr("ASCII"));
+    if (inputEdit_) inputEdit_->setPlaceholderText(tr("Enter data to send..."));
+    if (hexBtn_) hexBtn_->setText(tr("HEX"));
+    if (asciiBtn_) asciiBtn_->setText(tr("ASCII"));
+    if (formatBtn_) {
+        formatBtn_->setText(tr("Format"));
+        formatBtn_->setToolTip(tr("Format HEX bytes with uppercase space-separated pairs"));
     }
     if (autoSendCheck_) {
         autoSendCheck_->setText(tr("Auto Send"));
@@ -471,10 +657,11 @@ void GenericInputWidget::retranslateUi() {
         intervalSpin_->setSuffix(tr(" ms"));
         intervalSpin_->setToolTip(tr("Auto-send interval (ms)"));
     }
-    if (sendBtn_) {
-        sendBtn_->setText(tr("Send"));
-        sendBtn_->setToolTip(sendControlsEnabled_ ? tr("Send data (Ctrl+Enter)") : disabledTooltip_);
+    if (historyBtn_) {
+        historyBtn_->setText(tr("History"));
+        historyBtn_->setToolTip(tr("Recent sent messages"));
     }
+    if (clearBtn_) clearBtn_->setText(tr("Clear"));
     if (lineEndingCombo_) {
         QSignalBlocker b(lineEndingCombo_);
         const int current = lineEndingCombo_->currentIndex();
@@ -484,8 +671,8 @@ void GenericInputWidget::retranslateUi() {
         lineEndingCombo_->addItem(tr("LF (\\n)"), QVariant(2));
         lineEndingCombo_->addItem(tr("CRLF (\\r\\n)"), QVariant(3));
         lineEndingCombo_->setCurrentIndex(current);
+        lineEndingCombo_->setToolTip(tr("Line ending appended on send"));
     }
-    updateFormatControlState();
     if (encodingCombo_) {
         QSignalBlocker b(encodingCombo_);
         const int current = encodingCombo_->currentIndex();
@@ -495,9 +682,8 @@ void GenericInputWidget::retranslateUi() {
         encodingCombo_->setCurrentIndex(current);
         encodingCombo_->setToolTip(tr("Text character encoding"));
     }
-    if (sendHistoryCombo_) {
-        sendHistoryCombo_->setToolTip(tr("Recent sent messages"));
-    }
+    updateSendButtonState();
+    updateStatusHint();
 }
 
 void GenericInputWidget::changeEvent(QEvent* event) {
@@ -514,7 +700,7 @@ bool GenericInputWidget::eventFilter(QObject* watched, QEvent* event) {
         auto* keyEvent = static_cast<QKeyEvent*>(event);
         if ((keyEvent->modifiers() & Qt::ControlModifier) &&
             (keyEvent->key() == Qt::Key_Return || keyEvent->key() == Qt::Key_Enter)) {
-            if (sendControlsEnabled_ && sendBtn_ && sendBtn_->isEnabled()) {
+            if (!autoSendRunning_ && sendControlsEnabled_ && sendBtn_ && sendBtn_->isEnabled()) {
                 onSendClicked();
             }
             return true;

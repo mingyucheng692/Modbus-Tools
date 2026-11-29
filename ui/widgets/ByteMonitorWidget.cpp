@@ -2,39 +2,63 @@
 
 #include "ByteMonitorWidget.h"
 #include "Config.h"
-#include "common/ByteCodec.h"
 #include "common/FileExporter.h"
 #include "common/ThemeUi.h"
 #include "infra/config/ISettingsService.h"
-#include <QVBoxLayout>
-#include <QHBoxLayout>
-#include <QGridLayout>
-#include <QListView>
-#include <QCheckBox>
-#include <QComboBox>
-#include <QPushButton>
-#include <QButtonGroup>
-#include <QLabel>
-#include <QTimer>
-#include <QDateTime>
-#include <QFileDialog>
 #include <QApplication>
+#include <QButtonGroup>
+#include <QCheckBox>
 #include <QClipboard>
-#include <QMenu>
+#include <QComboBox>
+#include <QDateTime>
 #include <QEvent>
-#include <QResizeEvent>
+#include <QFileDialog>
+#include <QGridLayout>
+#include <QHBoxLayout>
+#include <QKeyEvent>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListView>
+#include <QMenu>
 #include <QMetaObject>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QResizeEvent>
+#include <QScrollBar>
 #include <QSignalBlocker>
 #include <QSizePolicy>
+#include <QTextEdit>
 #include <QThread>
+#include <QTimer>
+#include <QVBoxLayout>
 
 namespace ui::widgets {
 
 namespace {
 
 constexpr int kUiFlushIntervalMs = 120;
+constexpr int kBacklogFlushIntervalMs = 16;
+constexpr int kFilterDebounceMs = 120;
+constexpr int kMaxBatchSize = 200;
 constexpr int kToolbarCollapseWidth = 540;
 constexpr int kToolbarExpandWidth = 570;
+
+bool isTextInputFocused() {
+    QWidget* focus = QApplication::focusWidget();
+    return qobject_cast<QLineEdit*>(focus) != nullptr ||
+           qobject_cast<QTextEdit*>(focus) != nullptr ||
+           qobject_cast<QPlainTextEdit*>(focus) != nullptr;
+}
+
+QString extractUdpPeerTag(const QString& clientLabel) {
+    if (!clientLabel.startsWith(QLatin1Char('[')) ||
+        !clientLabel.endsWith(QLatin1Char(']')) ||
+        clientLabel.startsWith(QStringLiteral("[Client "))) {
+        return {};
+    }
+    const QString inner = clientLabel.mid(1, clientLabel.size() - 2);
+    return inner.contains(QLatin1Char(':')) ? inner : QString();
+}
 
 } // anonymous namespace
 
@@ -47,11 +71,19 @@ ByteMonitorWidget::ByteMonitorWidget(infra::config::ISettingsService* settingsSe
     flushTimer_ = new QTimer(this);
     flushTimer_->setInterval(kUiFlushIntervalMs);
     connect(flushTimer_, &QTimer::timeout, this, &ByteMonitorWidget::onFlushPending);
+
+    filterDebounceTimer_ = new QTimer(this);
+    filterDebounceTimer_->setSingleShot(true);
+    filterDebounceTimer_->setInterval(kFilterDebounceMs);
+    connect(filterDebounceTimer_, &QTimer::timeout, this, &ByteMonitorWidget::applyLogFilter);
 }
 
 ByteMonitorWidget::~ByteMonitorWidget() noexcept {
     if (flushTimer_) {
         flushTimer_->stop();
+    }
+    if (filterDebounceTimer_) {
+        filterDebounceTimer_->stop();
     }
     pendingLines_.clear();
 }
@@ -68,39 +100,23 @@ void ByteMonitorWidget::setupUi() {
 
     setupToolbar(mainLayout);
 
-    statsBar_ = new QWidget(this);
-    auto* statsLayout = new QHBoxLayout(statsBar_);
-    statsLayout->setContentsMargins(0, 0, 0, 0);
-    statsLayout->setSpacing(12);
-
-    txStatsLabel_ = new QLabel(statsBar_);
-    statsLayout->addWidget(txStatsLabel_);
-
-    rxStatsLabel_ = new QLabel(statsBar_);
-    statsLayout->addWidget(rxStatsLabel_);
-
-    statsLayout->addStretch();
-    mainLayout->addWidget(statsBar_);
-
     logView_ = new QListView(this);
+    logView_->setObjectName(QStringLiteral("byteMonitorLogView"));
     logModel_ = new LogListModel(config::Ui::kByteMonitorMaxBlockCount, this);
     logView_->setModel(logModel_);
+    logView_->setUniformItemSizes(true);
     logView_->setAlternatingRowColors(true);
     logView_->setSelectionMode(QAbstractItemView::ExtendedSelection);
     logView_->setContextMenuPolicy(Qt::CustomContextMenu);
     logView_->setMinimumHeight(64);
     logView_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    connect(logView_, &QListView::customContextMenuRequested, this, [this](const QPoint& pos) {
-        QMenu menu(this);
-        menu.addAction(tr("Copy"), this, &ByteMonitorWidget::onCopyClicked);
-        menu.exec(logView_->mapToGlobal(pos));
-    });
-    mainLayout->addWidget(logView_);
+    logView_->installEventFilter(this);
+    mainLayout->addWidget(logView_, 1);
 
-    connect(showTxCheck_, &QCheckBox::toggled, this, &ByteMonitorWidget::saveSettings);
-    connect(showRxCheck_, &QCheckBox::toggled, this, &ByteMonitorWidget::saveSettings);
-    connect(autoScrollCheck_, &QCheckBox::toggled, this, &ByteMonitorWidget::saveSettings);
+    setupFooter(mainLayout);
+    setupConnections();
 
+    updateRxEncodingVisibility();
     retranslateUi();
     updateStatsDisplay();
     updateStatsStyles();
@@ -124,29 +140,47 @@ void ByteMonitorWidget::setupToolbar(QVBoxLayout* mainLayout) {
     auto* asciiBtn = new QPushButton(toolbarLeft_);
     asciiBtn->setObjectName(QStringLiteral("byteMonitorAsciiBtn"));
     asciiBtn->setCheckable(true);
+    auto* hexAsciiBtn = new QPushButton(toolbarLeft_);
+    hexAsciiBtn->setObjectName(QStringLiteral("byteMonitorHexAsciiBtn"));
+    hexAsciiBtn->setCheckable(true);
 
     displayGroup_ = new QButtonGroup(this);
     displayGroup_->addButton(hexBtn, static_cast<int>(DisplayMode::Hex));
     displayGroup_->addButton(asciiBtn, static_cast<int>(DisplayMode::Ascii));
-    connect(displayGroup_, &QButtonGroup::idClicked, this, &ByteMonitorWidget::onDisplayModeChanged);
+    displayGroup_->addButton(hexAsciiBtn, static_cast<int>(DisplayMode::HexAscii));
     leftLayout->addWidget(hexBtn);
     leftLayout->addWidget(asciiBtn);
+    leftLayout->addWidget(hexAsciiBtn);
 
     timestampCombo_ = new QComboBox(toolbarLeft_);
-    timestampCombo_->setMinimumWidth(82);
-    connect(timestampCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
-            this, &ByteMonitorWidget::onTimestampFormatChanged);
+    timestampCombo_->setObjectName(QStringLiteral("byteMonitorTimestampCombo"));
+    timestampCombo_->setMinimumWidth(76);
     leftLayout->addWidget(timestampCombo_);
+
+    rxEncodingCombo_ = new QComboBox(toolbarLeft_);
+    rxEncodingCombo_->setObjectName(QStringLiteral("byteMonitorRxEncodingCombo"));
+    rxEncodingCombo_->addItem(QStringLiteral("UTF-8"), static_cast<int>(ui::common::byte_codec::TextEncoding::Utf8));
+    rxEncodingCombo_->addItem(QStringLiteral("Latin-1"), static_cast<int>(ui::common::byte_codec::TextEncoding::Latin1));
+    rxEncodingCombo_->addItem(QStringLiteral("ASCII"), static_cast<int>(ui::common::byte_codec::TextEncoding::Ascii));
+    rxEncodingCombo_->setMinimumWidth(68);
+    leftLayout->addWidget(rxEncodingCombo_);
 
     showTxCheck_ = new QCheckBox(toolbarLeft_);
     showTxCheck_->setChecked(true);
     showRxCheck_ = new QCheckBox(toolbarLeft_);
     showRxCheck_->setChecked(true);
-    autoScrollCheck_ = new QCheckBox(toolbarLeft_);
-    autoScrollCheck_->setChecked(true);
+    showSysCheck_ = new QCheckBox(toolbarLeft_);
+    showSysCheck_->setChecked(true);
     leftLayout->addWidget(showTxCheck_);
     leftLayout->addWidget(showRxCheck_);
-    leftLayout->addWidget(autoScrollCheck_);
+    leftLayout->addWidget(showSysCheck_);
+
+    filterEdit_ = new QLineEdit(toolbarLeft_);
+    filterEdit_->setObjectName(QStringLiteral("byteMonitorFilterEdit"));
+    filterEdit_->setClearButtonEnabled(true);
+    filterEdit_->setMinimumWidth(64);
+    filterEdit_->setMaximumWidth(140);
+    leftLayout->addWidget(filterEdit_);
     leftLayout->addStretch(1);
 
     toolbarRight_ = new QWidget(this);
@@ -154,22 +188,89 @@ void ByteMonitorWidget::setupToolbar(QVBoxLayout* mainLayout) {
     rightLayout->setContentsMargins(0, 0, 0, 0);
     rightLayout->setSpacing(4);
 
+    autoScrollCheck_ = new QCheckBox(toolbarRight_);
+    autoScrollCheck_->setChecked(true);
     pauseBtn_ = new QPushButton(toolbarRight_);
     pauseBtn_->setObjectName(QStringLiteral("byteMonitorPauseBtn"));
     pauseBtn_->setCheckable(true);
-    connect(pauseBtn_, &QPushButton::toggled, this, &ByteMonitorWidget::onPauseToggled);
     clearBtn_ = new QPushButton(toolbarRight_);
     clearBtn_->setObjectName(QStringLiteral("byteMonitorClearBtn"));
-    connect(clearBtn_, &QPushButton::clicked, this, &ByteMonitorWidget::onClearClicked);
     saveBtn_ = new QPushButton(toolbarRight_);
     saveBtn_->setObjectName(QStringLiteral("byteMonitorSaveBtn"));
-    connect(saveBtn_, &QPushButton::clicked, this, &ByteMonitorWidget::onSaveClicked);
+    rightLayout->addWidget(autoScrollCheck_);
     rightLayout->addWidget(pauseBtn_);
     rightLayout->addWidget(clearBtn_);
     rightLayout->addWidget(saveBtn_);
 
     applyToolbarLayout(false);
     mainLayout->addLayout(toolbarGrid_);
+}
+
+void ByteMonitorWidget::setupFooter(QVBoxLayout* mainLayout) {
+    statsBar_ = new QWidget(this);
+    statsBar_->setObjectName(QStringLiteral("byteMonitorFooter"));
+    auto* statsLayout = new QHBoxLayout(statsBar_);
+    statsLayout->setContentsMargins(2, 0, 2, 0);
+    statsLayout->setSpacing(10);
+
+    txStatsLabel_ = new QLabel(statsBar_);
+    rxStatsLabel_ = new QLabel(statsBar_);
+    droppedStatsLabel_ = new QLabel(statsBar_);
+    droppedStatsLabel_->setVisible(false);
+    resetStatsBtn_ = new QPushButton(statsBar_);
+    resetStatsBtn_->setObjectName(QStringLiteral("byteMonitorResetStatsBtn"));
+    resetStatsBtn_->setFlat(true);
+
+    statsLayout->addWidget(txStatsLabel_);
+    statsLayout->addWidget(rxStatsLabel_);
+    statsLayout->addWidget(droppedStatsLabel_);
+    statsLayout->addStretch(1);
+    statsLayout->addWidget(resetStatsBtn_);
+    mainLayout->addWidget(statsBar_);
+}
+
+void ByteMonitorWidget::setupConnections() {
+    connect(displayGroup_, &QButtonGroup::idClicked, this, &ByteMonitorWidget::onDisplayModeChanged);
+    connect(timestampCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, &ByteMonitorWidget::onTimestampFormatChanged);
+    connect(rxEncodingCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, &ByteMonitorWidget::onRxEncodingChanged);
+
+    connect(showTxCheck_, &QCheckBox::toggled, this, [this]() { applyLogFilter(); saveSettings(); });
+    connect(showRxCheck_, &QCheckBox::toggled, this, [this]() { applyLogFilter(); saveSettings(); });
+    connect(showSysCheck_, &QCheckBox::toggled, this, [this]() { applyLogFilter(); saveSettings(); });
+    connect(filterEdit_, &QLineEdit::textChanged, this, [this]() {
+        if (filterDebounceTimer_) {
+            filterDebounceTimer_->start();
+        }
+    });
+
+    connect(autoScrollCheck_, &QCheckBox::toggled, this, [this](bool checked) {
+        if (checked && logView_ && !autoScrollSyncing_) {
+            logView_->scrollToBottom();
+        }
+        saveSettings();
+    });
+    if (logView_ && logView_->verticalScrollBar()) {
+        connect(logView_->verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int value) {
+            if (autoScrollSyncing_ || !autoScrollCheck_ || !autoScrollCheck_->isChecked()) {
+                return;
+            }
+            const int maxVal = logView_->verticalScrollBar()->maximum();
+            if (maxVal > 0 && (maxVal - value) > 2) {
+                autoScrollSyncing_ = true;
+                autoScrollCheck_->setChecked(false);
+                autoScrollSyncing_ = false;
+            }
+        });
+    }
+
+    connect(pauseBtn_, &QPushButton::toggled, this, &ByteMonitorWidget::onPauseToggled);
+    connect(clearBtn_, &QPushButton::clicked, this, &ByteMonitorWidget::onClearClicked);
+    connect(saveBtn_, &QPushButton::clicked, this, &ByteMonitorWidget::onSaveClicked);
+    connect(resetStatsBtn_, &QPushButton::clicked, this, &ByteMonitorWidget::resetStats);
+    connect(logView_, &QListView::customContextMenuRequested,
+            this, &ByteMonitorWidget::onContextMenuRequested);
 }
 
 void ByteMonitorWidget::applyToolbarLayout(bool twoRow) {
@@ -182,11 +283,9 @@ void ByteMonitorWidget::applyToolbarLayout(bool twoRow) {
     toolbarGrid_->addWidget(toolbarLeft_, 0, 0);
     if (twoRow) {
         toolbarGrid_->addWidget(toolbarRight_, 1, 0, Qt::AlignLeft);
-        toolbarGrid_->setColumnStretch(0, 1);
-        toolbarGrid_->setColumnStretch(1, 0);
-        return;
+    } else {
+        toolbarGrid_->addWidget(toolbarRight_, 0, 1, Qt::AlignRight);
     }
-    toolbarGrid_->addWidget(toolbarRight_, 0, 1, Qt::AlignRight);
     toolbarGrid_->setColumnStretch(0, 1);
     toolbarGrid_->setColumnStretch(1, 0);
 }
@@ -200,6 +299,23 @@ void ByteMonitorWidget::updateToolbarLayout(int availableWidth) {
     } else if (toolbarTwoRow_ && availableWidth >= kToolbarExpandWidth) {
         applyToolbarLayout(false);
     }
+}
+
+void ByteMonitorWidget::updateRxEncodingVisibility() {
+    if (rxEncodingCombo_) {
+        rxEncodingCombo_->setVisible(displayMode_ != DisplayMode::Hex);
+    }
+}
+
+void ByteMonitorWidget::applyLogFilter() {
+    if (!logModel_) {
+        return;
+    }
+    const bool showTx = !showTxCheck_ || showTxCheck_->isChecked();
+    const bool showRx = !showRxCheck_ || showRxCheck_->isChecked();
+    const bool showSys = !showSysCheck_ || showSysCheck_->isChecked();
+    const QString keyword = filterEdit_ ? filterEdit_->text().trimmed() : QString();
+    logModel_->setFilter(showTx, showRx, showSys, keyword);
 }
 
 void ByteMonitorWidget::appendTx(const QByteArray& data) {
@@ -289,13 +405,7 @@ void ByteMonitorWidget::resetStats() {
 }
 
 bool ByteMonitorWidget::hasEntries() const {
-    return !pendingLines_.empty() || (logModel_ && logModel_->rowCount() > 0);
-}
-
-QString ByteMonitorWidget::currentWallTime() const {
-    return (timestampFormat_ == TimestampFormat::Absolute)
-        ? QDateTime::currentDateTimeUtc().toLocalTime().toString("HH:mm:ss.zzz")
-        : QString();
+    return !pendingLines_.empty() || (logModel_ && logModel_->totalCount() > 0);
 }
 
 void ByteMonitorWidget::enqueuePendingLine(PendingLine&& line) {
@@ -305,8 +415,14 @@ void ByteMonitorWidget::enqueuePendingLine(PendingLine&& line) {
         ++droppedPendingCount_;
     }
     pendingLines_.push_back(std::move(line));
-    if (!paused_ && flushTimer_ && !flushTimer_->isActive()) {
-        flushTimer_->start();
+    if (paused_) {
+        if (droppedPendingCount_ > 0) {
+            updateStatsDisplay();
+        }
+        return;
+    }
+    if (flushTimer_ && !flushTimer_->isActive()) {
+        flushTimer_->start(kUiFlushIntervalMs);
     }
 }
 
@@ -315,18 +431,11 @@ void ByteMonitorWidget::enqueueTraffic(bool isTx, QByteArray data, const QString
         return;
     }
     stats_.update(isTx ? TrafficStats::Direction::Tx : TrafficStats::Direction::Rx, data.size());
-    const bool show = isTx ? showTxCheck_->isChecked() : showRxCheck_->isChecked();
-    if (!show) {
-        if (!paused_ && flushTimer_ && !flushTimer_->isActive()) {
-            flushTimer_->start();
-        }
-        return;
-    }
     PendingLine line;
     line.kind = isTx ? PendingLine::Kind::Tx : PendingLine::Kind::Rx;
     line.payload = std::move(data);
     line.elapsedMs = elapsedTimer_.elapsed();
-    line.wallTimeString = currentWallTime();
+    line.timestampUtc = QDateTime::currentDateTimeUtc();
     line.clientLabel = clientLabel;
     enqueuePendingLine(std::move(line));
 }
@@ -336,7 +445,7 @@ void ByteMonitorWidget::enqueueStatusMessage(PendingLine::Kind kind, QString mes
     line.kind = kind;
     line.message = std::move(message);
     line.elapsedMs = elapsedTimer_.elapsed();
-    line.wallTimeString = currentWallTime();
+    line.timestampUtc = QDateTime::currentDateTimeUtc();
     enqueuePendingLine(std::move(line));
 }
 
@@ -375,13 +484,25 @@ void ByteMonitorWidget::onFlushPending() {
 }
 
 void ByteMonitorWidget::onDisplayModeChanged(int id) {
-    displayMode_ = static_cast<DisplayMode>(id);
+    displayMode_ = static_cast<DisplayMode>(qBound(0, id, 2));
+    updateRxEncodingVisibility();
+    rebuildDisplay();
+    saveSettings();
+}
+
+void ByteMonitorWidget::onRxEncodingChanged(int index) {
+    if (!rxEncodingCombo_ || index < 0) {
+        return;
+    }
+    rxEncoding_ = ui::common::byte_codec::textEncodingFromInt(
+        rxEncodingCombo_->itemData(index).toInt());
     rebuildDisplay();
     saveSettings();
 }
 
 void ByteMonitorWidget::onTimestampFormatChanged(int index) {
-    timestampFormat_ = static_cast<TimestampFormat>(index);
+    timestampFormat_ = static_cast<TimestampFormat>(qBound(0, index, 2));
+    rebuildDisplay();
     saveSettings();
 }
 
@@ -404,28 +525,28 @@ void ByteMonitorWidget::onClearClicked() {
     clear();
 }
 
-void ByteMonitorWidget::onSaveClicked() {
-    flushPending();
-    if (!logModel_) {
-        return;
+bool ByteMonitorWidget::exportToFile(const QString& filePath, QString* errorOut, bool filteredOnly) {
+    if (!paused_) {
+        flushPending();
     }
+    if (!logModel_) {
+        if (errorOut) {
+            *errorOut = tr("Log model unavailable");
+        }
+        return false;
+    }
+    return ui::common::exportLinesToFile(filePath, logModel_->exportLines(filteredOnly), errorOut);
+}
 
+void ByteMonitorWidget::onSaveClicked() {
     const QString path = QFileDialog::getSaveFileName(
         this, tr("Save Log"), QString(),
         tr("Text Files (*.txt);;All Files (*)"));
     if (path.isEmpty()) {
         return;
     }
-
-    QStringList lines;
-    const int count = logModel_->rowCount();
-    lines.reserve(count);
-    for (int i = 0; i < count; ++i) {
-        lines << logModel_->lineAt(i);
-    }
-
     QString error;
-    if (!ui::common::exportLinesToFile(path, lines, &error)) {
+    if (!exportToFile(path, &error, true)) {
         appendError(tr("Cannot write file: %1 (%2)").arg(path, error));
     }
 }
@@ -449,64 +570,116 @@ void ByteMonitorWidget::onCopyClicked() {
     }
 }
 
+void ByteMonitorWidget::onContextMenuRequested(const QPoint& pos) {
+    if (!logView_ || !logModel_) {
+        return;
+    }
+    const QModelIndexList selected = logView_->selectionModel()
+        ? logView_->selectionModel()->selectedRows()
+        : QModelIndexList{};
+    const bool hasSelection = !selected.isEmpty();
+    const bool singleRow = selected.size() == 1;
+    const LogEntry entry = singleRow ? logModel_->entryAt(selected.first().row()) : LogEntry{};
+    const bool hasPayload = singleRow && !entry.rawBytes.isEmpty() &&
+        (entry.kind == LogEntry::Kind::Tx || entry.kind == LogEntry::Kind::Rx);
+    const QString udpPeer = singleRow ? extractUdpPeerTag(entry.clientLabel) : QString();
+
+    QMenu menu(this);
+    QAction* copyAction = menu.addAction(tr("Copy"), this, &ByteMonitorWidget::onCopyClicked);
+    copyAction->setEnabled(hasSelection);
+
+    QAction* copyPayloadAction = menu.addAction(tr("Copy Payload"), this, [this, entry]() {
+        const QString payloadText = (displayMode_ == DisplayMode::Ascii)
+            ? ui::common::byte_codec::decodeText(entry.rawBytes, rxEncoding_)
+            : ui::common::byte_codec::formatHex(entry.rawBytes);
+        QApplication::clipboard()->setText(payloadText);
+        emit logCopied(payloadText);
+    });
+    copyPayloadAction->setEnabled(hasPayload);
+
+    QAction* fillAction = menu.addAction(tr("Fill to Send"), this, [this, entry]() {
+        emit fillToSendRequested(entry.rawBytes, displayMode_ != DisplayMode::Ascii);
+    });
+    fillAction->setEnabled(hasPayload);
+
+    QAction* resendAction = menu.addAction(tr("Resend"), this, [this, entry]() {
+        emit resendRequested(entry.rawBytes);
+    });
+    resendAction->setEnabled(hasPayload);
+
+    if (!udpPeer.isEmpty()) {
+        menu.addSeparator();
+        menu.addAction(tr("Reply to Peer"), this, [this, udpPeer]() {
+            emit replyToPeerRequested(udpPeer);
+        });
+    }
+    menu.exec(logView_->mapToGlobal(pos));
+}
+
+QString ByteMonitorWidget::formatEntryTimestamp(const LogEntry& entry) const {
+    switch (timestampFormat_) {
+    case TimestampFormat::Absolute:
+        return entry.timestampUtc.isValid()
+            ? entry.timestampUtc.toLocalTime().toString(QStringLiteral("HH:mm:ss.zzz"))
+            : entry.timestampText;
+    case TimestampFormat::Relative:
+        return QStringLiteral("+%1ms").arg(entry.deltaMs);
+    case TimestampFormat::None:
+        return {};
+    }
+    return {};
+}
+
 void ByteMonitorWidget::reformatLogEntry(LogEntry& entry) const {
-    const QString& ts = entry.timestampText;
+    const QString ts = formatEntryTimestamp(entry);
+    entry.timestampText = ts;
+    const QPalette& pal = palette();
     const auto formatTraffic = [&entry, this]() {
         const QString formatted = formatData(entry.rawBytes);
+        const QString sizeTag = QStringLiteral("[%1 B]").arg(entry.rawBytes.size());
         return entry.clientLabel.isEmpty()
-            ? formatted
-            : QStringLiteral("%1 %2").arg(entry.clientLabel, formatted);
+            ? QStringLiteral("%1 %2").arg(sizeTag, formatted)
+            : QStringLiteral("%1 %2 %3").arg(sizeTag, entry.clientLabel, formatted);
     };
-    const QPalette& pal = palette();
+
     switch (entry.kind) {
     case LogEntry::Kind::Tx: {
         const QString body = formatTraffic();
-        entry.text = ts.isEmpty() ? tr("[TX] %1").arg(body)
-                                  : tr("[%1] [TX] %2").arg(ts, body);
+        entry.text = ts.isEmpty() ? tr("[TX] %1").arg(body) : tr("[%1] [TX] %2").arg(ts, body);
         entry.color = ui::common::theme_ui::infoTextColor(pal);
         break;
     }
     case LogEntry::Kind::Rx: {
         const QString body = formatTraffic();
-        entry.text = ts.isEmpty() ? tr("[RX] %1").arg(body)
-                                  : tr("[%1] [RX] %2").arg(ts, body);
+        entry.text = ts.isEmpty() ? tr("[RX] %1").arg(body) : tr("[%1] [RX] %2").arg(ts, body);
         entry.color = ui::common::theme_ui::successTextColor(pal);
         break;
     }
     case LogEntry::Kind::Info:
-        entry.text = ts.isEmpty() ? tr("[INFO] %1").arg(entry.message)
-                                  : tr("[%1] [INFO] %2").arg(ts, entry.message);
+        entry.text = ts.isEmpty() ? tr("[INFO] %1").arg(entry.message) : tr("[%1] [INFO] %2").arg(ts, entry.message);
         entry.color = ui::common::theme_ui::mutedTextColor(pal);
         break;
     case LogEntry::Kind::Warn:
-        entry.text = ts.isEmpty() ? tr("[WARN] %1").arg(entry.message)
-                                  : tr("[%1] [WARN] %2").arg(ts, entry.message);
+        entry.text = ts.isEmpty() ? tr("[WARN] %1").arg(entry.message) : tr("[%1] [WARN] %2").arg(ts, entry.message);
         entry.color = ui::common::theme_ui::warningTextColor(pal);
         break;
     case LogEntry::Kind::Error:
-        entry.text = ts.isEmpty() ? tr("[ERROR] %1").arg(entry.message)
-                                  : tr("[%1] [ERROR] %2").arg(ts, entry.message);
+        entry.text = ts.isEmpty() ? tr("[ERROR] %1").arg(entry.message) : tr("[%1] [ERROR] %2").arg(ts, entry.message);
         entry.color = ui::common::theme_ui::errorTextColor(pal);
         break;
     }
 }
 
 LogEntry ByteMonitorWidget::buildLogEntry(const PendingLine& line) {
-    QString ts;
-    if (timestampFormat_ == TimestampFormat::Relative) {
-        const qint64 delta = (lastAppendTimeMs_ == 0) ? 0 : (line.elapsedMs - lastAppendTimeMs_);
-        lastAppendTimeMs_ = line.elapsedMs;
-        ts = QStringLiteral("+%1ms").arg(delta);
-    } else if (timestampFormat_ == TimestampFormat::Absolute) {
-        lastAppendTimeMs_ = line.elapsedMs;
-        ts = line.wallTimeString;
-    }
+    const qint64 delta = (lastAppendTimeMs_ == 0) ? 0 : qMax<qint64>(0, line.elapsedMs - lastAppendTimeMs_);
+    lastAppendTimeMs_ = line.elapsedMs;
 
     LogEntry entry;
     entry.kind = line.kind;
     entry.rawBytes = line.payload;
     entry.message = line.message;
-    entry.timestampText = ts;
+    entry.timestampUtc = line.timestampUtc;
+    entry.deltaMs = delta;
     entry.clientLabel = line.clientLabel;
     reformatLogEntry(entry);
     return entry;
@@ -521,33 +694,45 @@ void ByteMonitorWidget::flushPending() {
     }
 
     QList<LogEntry> batch;
-    batch.reserve(static_cast<qsizetype>(pendingLines_.size()) + (droppedPendingCount_ > 0 ? 1 : 0));
+    const int takeCount = qMin(kMaxBatchSize, static_cast<int>(pendingLines_.size()));
+    batch.reserve(takeCount + (droppedPendingCount_ > 0 ? 1 : 0));
     if (droppedPendingCount_ > 0) {
         PendingLine notice;
-        notice.kind = PendingLine::Kind::Info;
+        notice.kind = PendingLine::Kind::Warn;
         notice.message = tr("Paused overflow: dropped %1 buffered log entries").arg(droppedPendingCount_);
         notice.elapsedMs = elapsedTimer_.elapsed();
-        notice.wallTimeString = currentWallTime();
+        notice.timestampUtc = QDateTime::currentDateTimeUtc();
         batch.append(buildLogEntry(notice));
         droppedPendingCount_ = 0;
     }
-    for (const auto& line : pendingLines_) {
-        batch.append(buildLogEntry(line));
-    }
-    pendingLines_.clear();
-    if (flushTimer_) {
-        flushTimer_->stop();
+    for (int i = 0; i < takeCount; ++i) {
+        batch.append(buildLogEntry(pendingLines_.front()));
+        pendingLines_.pop_front();
     }
     logModel_->appendEntries(batch);
+
+    if (flushTimer_) {
+        if (pendingLines_.empty()) {
+            flushTimer_->stop();
+        } else {
+            flushTimer_->start(kBacklogFlushIntervalMs);
+        }
+    }
     if (autoScrollCheck_ && autoScrollCheck_->isChecked() && logView_) {
+        autoScrollSyncing_ = true;
         logView_->scrollToBottom();
+        autoScrollSyncing_ = false;
     }
 }
 
 QString ByteMonitorWidget::formatData(const QByteArray& data) const {
     if (displayMode_ == DisplayMode::Ascii) {
-        return ui::common::byte_codec::formatSingleLineAscii(
-            data, ui::common::byte_codec::TextEncoding::Utf8);
+        return ui::common::byte_codec::formatSingleLineAscii(data, rxEncoding_);
+    }
+    if (displayMode_ == DisplayMode::HexAscii) {
+        return QStringLiteral("%1 | %2").arg(
+            ui::common::byte_codec::formatHex(data),
+            ui::common::byte_codec::formatHexAsciiPreview(data));
     }
     return ui::common::byte_codec::formatHex(data);
 }
@@ -562,14 +747,26 @@ void ByteMonitorWidget::updateStatsStyles() {
         rxStatsLabel_->setStyleSheet(ui::common::theme_ui::colorTextStyleSheet(
             ui::common::theme_ui::successTextColor(pal), true));
     }
+    if (droppedStatsLabel_) {
+        droppedStatsLabel_->setStyleSheet(ui::common::theme_ui::colorTextStyleSheet(
+            ui::common::theme_ui::errorTextColor(pal), true));
+    }
 }
 
 void ByteMonitorWidget::updateStatsDisplay() {
     if (txStatsLabel_) {
-        txStatsLabel_->setText(tr("TX: %1").arg(TrafficStats::formatBytes(stats_.txBytes)));
+        txStatsLabel_->setText(
+            tr("TX: %1 (%2)").arg(TrafficStats::formatBytes(stats_.txBytes)).arg(stats_.txFrames));
     }
     if (rxStatsLabel_) {
-        rxStatsLabel_->setText(tr("RX: %1").arg(TrafficStats::formatBytes(stats_.rxBytes)));
+        rxStatsLabel_->setText(
+            tr("RX: %1 (%2)").arg(TrafficStats::formatBytes(stats_.rxBytes)).arg(stats_.rxFrames));
+    }
+    if (droppedStatsLabel_) {
+        droppedStatsLabel_->setVisible(droppedPendingCount_ > 0);
+        if (droppedPendingCount_ > 0) {
+            droppedStatsLabel_->setText(tr("Dropped: %1").arg(droppedPendingCount_));
+        }
     }
 }
 
@@ -580,21 +777,11 @@ void ByteMonitorWidget::rebuildDisplay() {
     if (!logModel_) {
         return;
     }
-
-    const int count = logModel_->rowCount();
-    QList<LogEntry> rebuilt;
-    rebuilt.reserve(count);
-    for (int i = 0; i < count; ++i) {
-        LogEntry entry = logModel_->entryAt(i);
-        if (!entry.rawBytes.isEmpty() || !entry.message.isEmpty() ||
-            entry.kind == LogEntry::Kind::Tx || entry.kind == LogEntry::Kind::Rx) {
-            reformatLogEntry(entry);
-        }
-        rebuilt.append(std::move(entry));
-    }
-    logModel_->replaceEntries(rebuilt);
+    logModel_->reformatAll([this](LogEntry& entry) { reformatLogEntry(entry); });
     if (autoScrollCheck_ && autoScrollCheck_->isChecked() && logView_ && !paused_) {
+        autoScrollSyncing_ = true;
         logView_->scrollToBottom();
+        autoScrollSyncing_ = false;
     }
 }
 
@@ -605,6 +792,7 @@ bool ByteMonitorWidget::isPaused() const {
 void ByteMonitorWidget::setSettingsGroup(const QString& group) {
     settingsGroup_ = group;
     loadSettings();
+    applyLogFilter();
     rebuildDisplay();
 }
 
@@ -612,37 +800,42 @@ void ByteMonitorWidget::loadSettings() {
     if (settingsGroup_.isEmpty() || !settingsService_) {
         return;
     }
-
     const int displayMode = settingsService_->value(settingsGroup_ + "/displayMode").toInt();
     const int timestampFormat = settingsService_->value(settingsGroup_ + "/timestampFormat").toInt();
+    const int rxEncoding = settingsService_->contains(settingsGroup_ + "/rxEncoding")
+        ? settingsService_->value(settingsGroup_ + "/rxEncoding").toInt() : 0;
     const bool showTx = settingsService_->contains(settingsGroup_ + "/showTx")
         ? settingsService_->value(settingsGroup_ + "/showTx").toBool() : true;
     const bool showRx = settingsService_->contains(settingsGroup_ + "/showRx")
         ? settingsService_->value(settingsGroup_ + "/showRx").toBool() : true;
+    const bool showSys = settingsService_->contains(settingsGroup_ + "/showSys")
+        ? settingsService_->value(settingsGroup_ + "/showSys").toBool() : true;
     const bool autoScroll = settingsService_->contains(settingsGroup_ + "/autoScroll")
         ? settingsService_->value(settingsGroup_ + "/autoScroll").toBool() : true;
 
-    {
-        QSignalBlocker b1(displayGroup_);
-        QSignalBlocker b2(timestampCombo_);
-        QSignalBlocker b3(showTxCheck_);
-        QSignalBlocker b4(showRxCheck_);
-        QSignalBlocker b5(autoScrollCheck_);
+    QSignalBlocker b1(displayGroup_);
+    QSignalBlocker b2(timestampCombo_);
+    QSignalBlocker b3(rxEncodingCombo_);
+    QSignalBlocker b4(showTxCheck_);
+    QSignalBlocker b5(showRxCheck_);
+    QSignalBlocker b6(showSysCheck_);
+    QSignalBlocker b7(autoScrollCheck_);
 
-        const int mode = qBound(0, displayMode, 1);
-        displayMode_ = static_cast<DisplayMode>(mode);
-        if (displayGroup_->button(mode)) {
-            displayGroup_->button(mode)->setChecked(true);
-        }
-
-        const int format = qBound(0, timestampFormat, 2);
-        timestampFormat_ = static_cast<TimestampFormat>(format);
-        timestampCombo_->setCurrentIndex(format);
-
-        showTxCheck_->setChecked(showTx);
-        showRxCheck_->setChecked(showRx);
-        autoScrollCheck_->setChecked(autoScroll);
+    const int mode = qBound(0, displayMode, 2);
+    displayMode_ = static_cast<DisplayMode>(mode);
+    if (auto* btn = displayGroup_->button(mode)) {
+        btn->setChecked(true);
     }
+    timestampFormat_ = static_cast<TimestampFormat>(qBound(0, timestampFormat, 2));
+    timestampCombo_->setCurrentIndex(static_cast<int>(timestampFormat_));
+    rxEncoding_ = ui::common::byte_codec::textEncodingFromInt(rxEncoding);
+    const int encIdx = rxEncodingCombo_->findData(static_cast<int>(rxEncoding_));
+    rxEncodingCombo_->setCurrentIndex(encIdx >= 0 ? encIdx : 0);
+    showTxCheck_->setChecked(showTx);
+    showRxCheck_->setChecked(showRx);
+    showSysCheck_->setChecked(showSys);
+    autoScrollCheck_->setChecked(autoScroll);
+    updateRxEncodingVisibility();
 }
 
 void ByteMonitorWidget::saveSettings() {
@@ -651,19 +844,18 @@ void ByteMonitorWidget::saveSettings() {
     }
     settingsService_->setValue(settingsGroup_ + "/displayMode", static_cast<int>(displayMode_));
     settingsService_->setValue(settingsGroup_ + "/timestampFormat", static_cast<int>(timestampFormat_));
+    settingsService_->setValue(settingsGroup_ + "/rxEncoding", static_cast<int>(rxEncoding_));
     settingsService_->setValue(settingsGroup_ + "/showTx", showTxCheck_->isChecked());
     settingsService_->setValue(settingsGroup_ + "/showRx", showRxCheck_->isChecked());
+    settingsService_->setValue(settingsGroup_ + "/showSys", showSysCheck_->isChecked());
     settingsService_->setValue(settingsGroup_ + "/autoScroll", autoScrollCheck_->isChecked());
 }
 
 void ByteMonitorWidget::retranslateUi() {
     if (displayGroup_) {
-        if (auto btn = displayGroup_->button(static_cast<int>(DisplayMode::Hex))) {
-            btn->setText(tr("HEX"));
-        }
-        if (auto btn = displayGroup_->button(static_cast<int>(DisplayMode::Ascii))) {
-            btn->setText(tr("ASCII"));
-        }
+        if (auto* btn = displayGroup_->button(static_cast<int>(DisplayMode::Hex))) btn->setText(tr("HEX"));
+        if (auto* btn = displayGroup_->button(static_cast<int>(DisplayMode::Ascii))) btn->setText(tr("ASCII"));
+        if (auto* btn = displayGroup_->button(static_cast<int>(DisplayMode::HexAscii))) btn->setText(tr("HEX+ASCII"));
     }
     if (timestampCombo_) {
         QSignalBlocker b(timestampCombo_);
@@ -673,15 +865,41 @@ void ByteMonitorWidget::retranslateUi() {
         timestampCombo_->addItem(tr("None"));
         timestampCombo_->setCurrentIndex(static_cast<int>(timestampFormat_));
     }
+    if (rxEncodingCombo_) {
+        rxEncodingCombo_->setToolTip(tr("Receive text decoding"));
+    }
     if (showTxCheck_) showTxCheck_->setText(tr("TX"));
     if (showRxCheck_) showRxCheck_->setText(tr("RX"));
+    if (showSysCheck_) showSysCheck_->setText(tr("SYS"));
+    if (filterEdit_) filterEdit_->setPlaceholderText(tr("Filter..."));
     if (autoScrollCheck_) autoScrollCheck_->setText(tr("Auto Scroll"));
-    if (pauseBtn_) {
-        pauseBtn_->setText(paused_ ? tr("Resume") : tr("Pause"));
-    }
+    if (pauseBtn_) pauseBtn_->setText(paused_ ? tr("Resume") : tr("Pause"));
     if (clearBtn_) clearBtn_->setText(tr("Clear"));
     if (saveBtn_) saveBtn_->setText(tr("Save"));
+    if (resetStatsBtn_) resetStatsBtn_->setText(tr("Reset"));
     updateStatsDisplay();
+}
+
+bool ByteMonitorWidget::eventFilter(QObject* watched, QEvent* event) {
+    if (watched == logView_ && event && event->type() == QEvent::KeyPress) {
+        if (isTextInputFocused()) {
+            return false;
+        }
+        auto* keyEvent = static_cast<QKeyEvent*>(event);
+        if (keyEvent->key() == Qt::Key_Space && keyEvent->modifiers() == Qt::NoModifier) {
+            if (pauseBtn_) pauseBtn_->toggle();
+            return true;
+        }
+        if (keyEvent->modifiers() == Qt::ControlModifier && keyEvent->key() == Qt::Key_C) {
+            onCopyClicked();
+            return true;
+        }
+        if (keyEvent->modifiers() == Qt::ControlModifier && keyEvent->key() == Qt::Key_L) {
+            onClearClicked();
+            return true;
+        }
+    }
+    return QWidget::eventFilter(watched, event);
 }
 
 void ByteMonitorWidget::changeEvent(QEvent* event) {

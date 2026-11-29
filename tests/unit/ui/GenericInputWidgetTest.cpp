@@ -11,95 +11,77 @@
 #include <QComboBox>
 #include <QDir>
 #include <QEvent>
+#include <QMenu>
 #include <QPushButton>
-#include <QRadioButton>
+#include <QShortcut>
 #include <QSignalSpy>
 #include <QSpinBox>
 #include <QTextEdit>
+#include <QToolButton>
 #include <QTranslator>
 
 namespace ui::widgets {
 
 TEST(GenericInputWidgetTest, UnsetIntervalFallsBackToDefaultConfigAndGroupSwitchClearsHistory) {
     tests::mocks::FakeSettingsService settings;
-    settings.setValue(QStringLiteral("groupA/sendHistory"), QStringList{QStringLiteral("AA BB"), QStringLiteral("CC DD")});
+    settings.setValue(QStringLiteral("groupA/sendHistory"),
+                      QStringList{QStringLiteral("AA BB"), QStringLiteral("CC DD")});
 
     GenericInputWidget widget(&settings);
     widget.setSettingsGroup(QStringLiteral("groupA"));
 
-    auto* intervalSpin = widget.findChild<QSpinBox*>();
+    auto* intervalSpin = widget.findChild<QSpinBox*>(QStringLiteral("genericInputIntervalSpin"));
     ASSERT_NE(intervalSpin, nullptr);
     EXPECT_EQ(intervalSpin->value(), ::config::GenericIo::kDefaultInputIntervalMs);
 
-    QComboBox* historyCombo = nullptr;
-    for (auto* combo : widget.findChildren<QComboBox*>()) {
-        if (combo->isEditable()) {
-            historyCombo = combo;
-            break;
-        }
-    }
-    ASSERT_NE(historyCombo, nullptr);
-    EXPECT_EQ(historyCombo->count(), 2);
+    auto* historyBtn = widget.findChild<QToolButton*>(QStringLiteral("genericInputHistoryBtn"));
+    ASSERT_NE(historyBtn, nullptr);
+    ASSERT_NE(historyBtn->menu(), nullptr);
+    EXPECT_TRUE(historyBtn->isEnabled());
+    EXPECT_EQ(historyBtn->menu()->actions().count(), 2);
 
     // Switching to another group with no saved history must clear prior items.
     widget.setSettingsGroup(QStringLiteral("groupB"));
-    EXPECT_EQ(historyCombo->count(), 0);
+    EXPECT_EQ(historyBtn->menu()->actions().count(), 0);
+    EXPECT_FALSE(historyBtn->isEnabled());
 }
 
-TEST(GenericInputWidgetTest, InvalidHexBlocksConversionWithoutDataLossAndRespectsLatin1) {
+TEST(GenericInputWidgetTest, ModeSwitchIsLosslessAndFormatButtonNormalizesValidHex) {
     tests::mocks::FakeSettingsService settings;
     GenericInputWidget widget(&settings);
 
-    auto* inputEdit = widget.findChild<QTextEdit*>();
+    auto* inputEdit = widget.findChild<QTextEdit*>(QStringLiteral("genericInputEdit"));
+    auto* hexBtn = widget.findChild<QPushButton*>(QStringLiteral("genericInputHexBtn"));
+    auto* asciiBtn = widget.findChild<QPushButton*>(QStringLiteral("genericInputAsciiBtn"));
+    auto* formatBtn = widget.findChild<QPushButton*>(QStringLiteral("genericInputFormatBtn"));
     ASSERT_NE(inputEdit, nullptr);
-    auto radios = widget.findChildren<QRadioButton*>();
-    ASSERT_GE(radios.size(), 2);
-    QRadioButton* hexRadio = radios.at(0);
-    QRadioButton* asciiRadio = radios.at(1);
+    ASSERT_NE(hexBtn, nullptr);
+    ASSERT_NE(asciiBtn, nullptr);
+    ASSERT_NE(formatBtn, nullptr);
 
-    QComboBox* encodingCombo = nullptr;
-    for (auto* combo : widget.findChildren<QComboBox*>()) {
-        if (!combo->isEditable() && combo->count() == 3) {
-            encodingCombo = combo;
-            break;
-        }
-    }
-    ASSERT_NE(encodingCombo, nullptr);
-
-    // Invalid hex (odd length / non-hex) must keep HEX selected and preserve user text.
-    hexRadio->setChecked(true);
+    // Switching HEX <-> ASCII must not overwrite user text even when invalid HEX is present.
+    hexBtn->setChecked(true);
     inputEdit->setPlainText(QStringLiteral("12 Z"));
-    asciiRadio->click();
-    EXPECT_TRUE(hexRadio->isChecked());
+    asciiBtn->click();
+    EXPECT_TRUE(asciiBtn->isChecked());
     EXPECT_EQ(inputEdit->toPlainText(), QStringLiteral("12 Z"));
 
-    // Valid Latin-1 hex 0xE9 -> 'é' and back to HEX "E9".
-    const int latin1Idx = encodingCombo->findData(1);
-    ASSERT_GE(latin1Idx, 0);
-    encodingCombo->setCurrentIndex(latin1Idx);
-    inputEdit->setPlainText(QStringLiteral("E9"));
-    asciiRadio->click();
-    EXPECT_TRUE(asciiRadio->isChecked());
-    EXPECT_EQ(inputEdit->toPlainText(), QString(QChar(0xE9)));
+    hexBtn->click();
+    EXPECT_TRUE(hexBtn->isChecked());
+    EXPECT_EQ(inputEdit->toPlainText(), QStringLiteral("12 Z"));
 
-    hexRadio->click();
-    EXPECT_TRUE(hexRadio->isChecked());
-    EXPECT_EQ(inputEdit->toPlainText(), QStringLiteral("E9"));
+    // Format button normalizes valid lowercase/compact hex into uppercase spaced pairs.
+    inputEdit->setPlainText(QStringLiteral("0a1b2c"));
+    formatBtn->click();
+    EXPECT_EQ(inputEdit->toPlainText(), QStringLiteral("0A 1B 2C"));
 }
 
 TEST(GenericInputWidgetTest, RetranslateUiUpdatesComboItemsAndTooltips) {
     tests::mocks::FakeSettingsService settings;
     GenericInputWidget widget(&settings);
 
-    QComboBox* lineEndingCombo = nullptr;
-    QComboBox* encodingCombo = nullptr;
-    for (auto* combo : widget.findChildren<QComboBox*>()) {
-        if (!combo->isEditable() && combo->count() == 4) {
-            lineEndingCombo = combo;
-        } else if (!combo->isEditable() && combo->count() == 3) {
-            encodingCombo = combo;
-        }
-    }
+    auto* lineEndingCombo = widget.findChild<QComboBox*>(QStringLiteral("genericInputLineEndingCombo"));
+    auto* encodingCombo = widget.findChild<QComboBox*>(QStringLiteral("genericInputEncodingCombo"));
     ASSERT_NE(lineEndingCombo, nullptr);
     ASSERT_NE(encodingCombo, nullptr);
     EXPECT_FALSE(lineEndingCombo->toolTip().isEmpty());
@@ -125,8 +107,10 @@ TEST(GenericInputWidgetTest, InvalidHexBlocksSendAndEmitsValidationFailed) {
     tests::mocks::FakeSettingsService settings;
     GenericInputWidget widget(&settings);
 
-    auto* inputEdit = widget.findChild<QTextEdit*>();
+    auto* inputEdit = widget.findChild<QTextEdit*>(QStringLiteral("genericInputEdit"));
+    auto* sendBtn = widget.findChild<QPushButton*>(QStringLiteral("genericInputSendBtn"));
     ASSERT_NE(inputEdit, nullptr);
+    ASSERT_NE(sendBtn, nullptr);
     inputEdit->setPlainText(QStringLiteral("01 02 3")); // odd length
 
     QString errorReceived;
@@ -141,16 +125,7 @@ TEST(GenericInputWidgetTest, InvalidHexBlocksSendAndEmitsValidationFailed) {
                          sendRequestedCalled = true;
                      });
 
-    QPushButton* sendBtn = nullptr;
-    for (auto* btn : widget.findChildren<QPushButton*>()) {
-        if (btn->text() == QStringLiteral("Send")) {
-            sendBtn = btn;
-            break;
-        }
-    }
-    ASSERT_NE(sendBtn, nullptr);
     sendBtn->click();
-
     EXPECT_FALSE(sendRequestedCalled);
     EXPECT_FALSE(errorReceived.isEmpty());
 }
@@ -159,26 +134,18 @@ TEST(GenericInputWidgetTest, PokaYokeDisablesSendControlsWhileKeepingEditorEdita
     tests::mocks::FakeSettingsService settings;
     GenericInputWidget widget(&settings);
 
-    auto* inputEdit = widget.findChild<QTextEdit*>();
-    QPushButton* sendBtn = nullptr;
-    QCheckBox* autoSendCheck = nullptr;
-    for (auto* btn : widget.findChildren<QPushButton*>()) {
-        if (btn->text() == QStringLiteral("Send")) sendBtn = btn;
-    }
-    for (auto* cb : widget.findChildren<QCheckBox*>()) {
-        if (cb->text() == QStringLiteral("Auto Send")) autoSendCheck = cb;
-    }
+    auto* inputEdit = widget.findChild<QTextEdit*>(QStringLiteral("genericInputEdit"));
+    auto* sendBtn = widget.findChild<QPushButton*>(QStringLiteral("genericInputSendBtn"));
+    auto* autoSendCheck = widget.findChild<QCheckBox*>(QStringLiteral("genericInputAutoSendCheck"));
     ASSERT_NE(inputEdit, nullptr);
     ASSERT_NE(sendBtn, nullptr);
     ASSERT_NE(autoSendCheck, nullptr);
 
-    // Disable send controls
     widget.setSendControlsEnabled(false, QStringLiteral("Channel not connected"));
     EXPECT_FALSE(sendBtn->isEnabled());
     EXPECT_FALSE(autoSendCheck->isEnabled());
-    EXPECT_FALSE(inputEdit->isReadOnly()); // Input editor must remain editable!
+    EXPECT_FALSE(inputEdit->isReadOnly());
 
-    // Toggling autoSend programmatic check should not re-enable send button
     autoSendCheck->setChecked(true);
     EXPECT_FALSE(sendBtn->isEnabled());
 }
@@ -190,13 +157,7 @@ TEST(GenericInputWidgetTest, LoadSettingsNeverRestoresAutoSendChecked) {
     GenericInputWidget widget(&settings);
     widget.setSettingsGroup(QStringLiteral("testGroup"));
 
-    QCheckBox* autoSendCheck = nullptr;
-    for (auto* cb : widget.findChildren<QCheckBox*>()) {
-        if (cb->text() == QStringLiteral("Auto Send")) {
-            autoSendCheck = cb;
-            break;
-        }
-    }
+    auto* autoSendCheck = widget.findChild<QCheckBox*>(QStringLiteral("genericInputAutoSendCheck"));
     ASSERT_NE(autoSendCheck, nullptr);
     EXPECT_FALSE(autoSendCheck->isChecked());
 }
@@ -205,18 +166,11 @@ TEST(GenericInputWidgetTest, InvalidInputErrorBorderAdaptsToPaletteChange) {
     tests::mocks::FakeSettingsService settings;
     GenericInputWidget widget(&settings);
 
-    auto* inputEdit = widget.findChild<QTextEdit*>();
+    auto* inputEdit = widget.findChild<QTextEdit*>(QStringLiteral("genericInputEdit"));
+    auto* sendBtn = widget.findChild<QPushButton*>(QStringLiteral("genericInputSendBtn"));
     ASSERT_NE(inputEdit, nullptr);
-    inputEdit->setPlainText(QStringLiteral("ZZ"));
-
-    QPushButton* sendBtn = nullptr;
-    for (auto* btn : widget.findChildren<QPushButton*>()) {
-        if (btn->text() == QStringLiteral("Send")) {
-            sendBtn = btn;
-            break;
-        }
-    }
     ASSERT_NE(sendBtn, nullptr);
+    inputEdit->setPlainText(QStringLiteral("ZZ"));
     sendBtn->click();
 
     QPalette darkPal = widget.palette();
@@ -228,7 +182,7 @@ TEST(GenericInputWidgetTest, InvalidInputErrorBorderAdaptsToPaletteChange) {
     EXPECT_TRUE(inputEdit->styleSheet().contains(expectedDarkErr));
 }
 
-TEST(GenericInputWidgetTest, HexModeDisablesLineEndingAndNeverAppendsCrLf) {
+TEST(GenericInputWidgetTest, HexModeHidesLineEndingAndNeverAppendsCrLf) {
     tests::mocks::FakeSettingsService settings;
     settings.setValue(QStringLiteral("hexCrLf/format"), QStringLiteral("ascii"));
     settings.setValue(QStringLiteral("hexCrLf/lineEnding"), 3); // CRLF
@@ -236,23 +190,24 @@ TEST(GenericInputWidgetTest, HexModeDisablesLineEndingAndNeverAppendsCrLf) {
     GenericInputWidget widget(&settings);
     widget.setSettingsGroup(QStringLiteral("hexCrLf"));
 
-    auto* inputEdit = widget.findChild<QTextEdit*>();
+    auto* inputEdit = widget.findChild<QTextEdit*>(QStringLiteral("genericInputEdit"));
+    auto* hexBtn = widget.findChild<QPushButton*>(QStringLiteral("genericInputHexBtn"));
+    auto* asciiBtn = widget.findChild<QPushButton*>(QStringLiteral("genericInputAsciiBtn"));
+    auto* formatBtn = widget.findChild<QPushButton*>(QStringLiteral("genericInputFormatBtn"));
+    auto* lineEndingCombo = widget.findChild<QComboBox*>(QStringLiteral("genericInputLineEndingCombo"));
+    auto* encodingCombo = widget.findChild<QComboBox*>(QStringLiteral("genericInputEncodingCombo"));
     ASSERT_NE(inputEdit, nullptr);
-    auto radios = widget.findChildren<QRadioButton*>();
-    ASSERT_GE(radios.size(), 2);
-    QRadioButton* hexRadio = radios.at(0);
-    QRadioButton* asciiRadio = radios.at(1);
-
-    QComboBox* lineEndingCombo = nullptr;
-    for (auto* combo : widget.findChildren<QComboBox*>()) {
-        if (!combo->isEditable() && combo->count() == 4) {
-            lineEndingCombo = combo;
-            break;
-        }
-    }
+    ASSERT_NE(hexBtn, nullptr);
+    ASSERT_NE(asciiBtn, nullptr);
+    ASSERT_NE(formatBtn, nullptr);
     ASSERT_NE(lineEndingCombo, nullptr);
-    EXPECT_TRUE(asciiRadio->isChecked());
+    ASSERT_NE(encodingCombo, nullptr);
+
+    EXPECT_TRUE(asciiBtn->isChecked());
     EXPECT_TRUE(lineEndingCombo->isEnabled());
+    EXPECT_FALSE(lineEndingCombo->isHidden());
+    EXPECT_FALSE(encodingCombo->isHidden());
+    EXPECT_TRUE(formatBtn->isHidden());
 
     // ASCII mode appends CRLF.
     inputEdit->setPlainText(QStringLiteral("AB"));
@@ -260,12 +215,15 @@ TEST(GenericInputWidgetTest, HexModeDisablesLineEndingAndNeverAppendsCrLf) {
     ASSERT_TRUE(widget.tryBuildPayload(&asciiOut));
     EXPECT_EQ(asciiOut, QByteArrayLiteral("AB\r\n"));
 
-    // Switching to HEX mode disables line ending and never appends CRLF.
-    hexRadio->click();
-    EXPECT_TRUE(hexRadio->isChecked());
+    // Switching to HEX mode hides/disables line ending & encoding, shows Format, and never appends CRLF.
+    hexBtn->click();
+    EXPECT_TRUE(hexBtn->isChecked());
     EXPECT_FALSE(lineEndingCombo->isEnabled());
-    EXPECT_EQ(inputEdit->toPlainText(), QStringLiteral("41 42"));
+    EXPECT_TRUE(lineEndingCombo->isHidden());
+    EXPECT_TRUE(encodingCombo->isHidden());
+    EXPECT_FALSE(formatBtn->isHidden());
 
+    inputEdit->setPlainText(QStringLiteral("41 42"));
     QByteArray hexOut;
     ASSERT_TRUE(widget.tryBuildPayload(&hexOut));
     EXPECT_EQ(hexOut, QByteArray::fromHex("4142"));
@@ -275,6 +233,31 @@ TEST(GenericInputWidgetTest, HexModeDisablesLineEndingAndNeverAppendsCrLf) {
     QMetaObject::invokeMethod(&widget, "onSendClicked");
     ASSERT_EQ(sendSpy.count(), 1);
     EXPECT_EQ(sendSpy.at(0).at(0).toByteArray(), QByteArray::fromHex("4142"));
+}
+
+TEST(GenericInputWidgetTest, AutoSendDualStateButtonAndEscShortcut) {
+    tests::mocks::FakeSettingsService settings;
+    GenericInputWidget widget(&settings);
+
+    auto* sendBtn = widget.findChild<QPushButton*>(QStringLiteral("genericInputSendBtn"));
+    auto* autoSendCheck = widget.findChild<QCheckBox*>(QStringLiteral("genericInputAutoSendCheck"));
+    auto* stopShortcut = widget.findChild<QShortcut*>();
+    ASSERT_NE(sendBtn, nullptr);
+    ASSERT_NE(autoSendCheck, nullptr);
+    ASSERT_NE(stopShortcut, nullptr);
+
+    EXPECT_EQ(sendBtn->text(), QStringLiteral("Send"));
+    EXPECT_FALSE(stopShortcut->isEnabled());
+
+    autoSendCheck->setChecked(true);
+    EXPECT_TRUE(sendBtn->text().contains(QStringLiteral("Stop")));
+    EXPECT_TRUE(stopShortcut->isEnabled());
+
+    // Clicking dual-state Stop button stops auto-send and restores Send state.
+    sendBtn->click();
+    EXPECT_FALSE(autoSendCheck->isChecked());
+    EXPECT_EQ(sendBtn->text(), QStringLiteral("Send"));
+    EXPECT_FALSE(stopShortcut->isEnabled());
 }
 
 } // namespace ui::widgets
