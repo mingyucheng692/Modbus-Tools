@@ -6,6 +6,7 @@
 #include <QEventLoop>
 #include <QFile>
 #include <QLabel>
+#include <QMenu>
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QApplication>
@@ -29,7 +30,7 @@ protected:
 
 TEST_F(ModbusTelemetryWidgetTest, InitialState) {
     EXPECT_TRUE(widget_->isAutoScrollEnabled());
-    EXPECT_TRUE(widget_->isLinkageActive());
+    EXPECT_FALSE(widget_->isLinkageActive());
     EXPECT_NE(widget_->tableModel(), nullptr);
     EXPECT_NE(widget_->tableView(), nullptr);
     EXPECT_EQ(widget_->tableModel()->rowCount(), 0);
@@ -78,15 +79,15 @@ TEST_F(ModbusTelemetryWidgetTest, QueueOverflowHardCeiling) {
 TEST_F(ModbusTelemetryWidgetTest, LinkageStateAndSignal) {
     QSignalSpy spy(widget_.get(), &ModbusTelemetryWidget::linkageToggled);
 
-    widget_->setLinkageState(false);
-    EXPECT_FALSE(widget_->isLinkageActive());
-    EXPECT_EQ(spy.count(), 1);
-    EXPECT_EQ(spy.takeFirst().at(0).toBool(), false);
-
     widget_->setLinkageState(true);
     EXPECT_TRUE(widget_->isLinkageActive());
     EXPECT_EQ(spy.count(), 1);
     EXPECT_EQ(spy.takeFirst().at(0).toBool(), true);
+
+    widget_->setLinkageState(false);
+    EXPECT_FALSE(widget_->isLinkageActive());
+    EXPECT_EQ(spy.count(), 1);
+    EXPECT_EQ(spy.takeFirst().at(0).toBool(), false);
 }
 
 TEST_F(ModbusTelemetryWidgetTest, MetricsUpdate) {
@@ -741,6 +742,53 @@ TEST_F(ModbusTelemetryWidgetTest, AsciiInspector_ShowsAsciiWireFrameAndStatusKin
 
     widget_->tableView()->selectRow(0);
     EXPECT_TRUE(widget_->inspectorDetailsText().contains(QStringLiteral("[ASCII Frame: :01030000000AF2]")));
+}
+
+TEST_F(ModbusTelemetryWidgetTest, TableContextMenu_CopiesPurePayloadAndDisablesPayloadOnSysRow) {
+    // 1. SYS row: Copy Payload and Inspect disabled; Copy Row Details enabled
+    TrafficEvent sysEv;
+    sysEv.direction = TrafficDirection::None;
+    sysEv.summary = QStringLiteral("Connected");
+    widget_->appendTrafficEvent(sysEv);
+    QMetaObject::invokeMethod(widget_.get(), "processBatchTimeout");
+    widget_->tableView()->selectRow(0);
+
+    QMenu sysMenu;
+    widget_->populateTableContextMenu(&sysMenu);
+    auto* sysCopyPayload = sysMenu.findChild<QAction*>(QStringLiteral("telemetryActionCopyPayload"));
+    auto* sysCopyRow = sysMenu.findChild<QAction*>(QStringLiteral("telemetryActionCopyRow"));
+    auto* sysInspect = sysMenu.findChild<QAction*>(QStringLiteral("telemetryActionInspectInAnalyzer"));
+    ASSERT_NE(sysCopyPayload, nullptr);
+    ASSERT_NE(sysCopyRow, nullptr);
+    ASSERT_NE(sysInspect, nullptr);
+    EXPECT_FALSE(sysCopyPayload->isEnabled());
+    EXPECT_TRUE(sysCopyRow->isEnabled());
+    EXPECT_FALSE(sysInspect->isEnabled());
+
+    // 2. ASCII RX row: Copy Payload (ASCII) enabled and emits pure ASCII wire payload
+    widget_->setProtocolType(::modbus::parser::ProtocolType::Ascii);
+    TrafficEvent asciiEv;
+    asciiEv.direction = TrafficDirection::Rx;
+    asciiEv.payload = QByteArrayLiteral(":010302006496\r\n");
+    widget_->appendTrafficEvent(asciiEv);
+    QMetaObject::invokeMethod(widget_.get(), "processBatchTimeout");
+    ASSERT_EQ(widget_->tableModel()->rowCount(), 2);
+    widget_->tableView()->selectRow(1);
+
+    QMenu asciiMenu;
+    widget_->populateTableContextMenu(&asciiMenu);
+    auto* asciiCopyPayload = asciiMenu.findChild<QAction*>(QStringLiteral("telemetryActionCopyPayload"));
+    auto* asciiInspect = asciiMenu.findChild<QAction*>(QStringLiteral("telemetryActionInspectInAnalyzer"));
+    ASSERT_NE(asciiCopyPayload, nullptr);
+    ASSERT_NE(asciiInspect, nullptr);
+    EXPECT_TRUE(asciiCopyPayload->isEnabled());
+    EXPECT_TRUE(asciiCopyPayload->text().contains(QStringLiteral("ASCII")));
+    EXPECT_TRUE(asciiInspect->isEnabled());
+
+    QSignalSpy payloadSpy(widget_.get(), &ModbusTelemetryWidget::payloadCopied);
+    asciiCopyPayload->trigger();
+    ASSERT_EQ(payloadSpy.count(), 1);
+    EXPECT_EQ(payloadSpy.takeFirst().at(0).toString(), QStringLiteral(":010302006496"));
 }
 
 

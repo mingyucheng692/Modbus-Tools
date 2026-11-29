@@ -227,3 +227,33 @@ TEST_F(ModbusPagePresenterTest, HandleLogMessage_RoutesToTrafficLogController) {
     EXPECT_NO_THROW(presenter_->handleLogMessage(QStringLiteral("Info msg"), false));
 }
 
+TEST_F(ModbusPagePresenterTest, StandardSuccess_OmitsRedundantProcessSysLogs_UnlessRetried) {
+    presenter_->sessionPresenter()->setConnectionStateForTest(SessionConnectionState::Connected);
+    QSignalSpy trafficSpy(presenter_->trafficLogController(), &TrafficLogController::trafficEvent);
+
+    ModbusExecuteSpec spec;
+    spec.slaveId = 1;
+    spec.functionCode = 0x03;
+    spec.startAddress = 0;
+    spec.quantity = 2;
+
+    // 1. 0-retry read emits zero SYS process rows (TX/RX wire frames carry the info).
+    presenter_->executeRequest(spec);
+    EXPECT_EQ(trafficSpy.count(), 0);
+    const auto pdu = ::modbus::base::Pdu(::modbus::base::FunctionCode::ReadHoldingRegisters,
+                                          QByteArray::fromHex("0400010002"));
+    const quint64 gen = presenter_->sessionPresenter()->connectionGeneration();
+    presenter_->sessionPresenter()->handleRequestFinishedForTest(
+        1, ::modbus::session::ModbusResponse::Success(pdu, 8, 1), gen);
+    EXPECT_EQ(trafficSpy.count(), 0);
+
+    // 2. Success after retries still surfaces SYS retry notice.
+    presenter_->executeRequest(spec);
+    EXPECT_EQ(trafficSpy.count(), 0);
+    presenter_->sessionPresenter()->handleRequestFinishedForTest(
+        2, ::modbus::session::ModbusResponse::Success(pdu, 12, 3), gen);
+    ASSERT_EQ(trafficSpy.count(), 1);
+    const auto ev = trafficSpy.takeFirst().at(0).value<ui::common::TrafficEvent>();
+    EXPECT_TRUE(ev.summary.contains(QStringLiteral("2 retries")));
+}
+

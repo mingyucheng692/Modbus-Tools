@@ -146,6 +146,7 @@ void ModbusWorkbenchWidget::setExecutionGuards(const ::ui::application::modbus::
         userConfirmedWritePoll_ = false;
     }
     updateExecuteButtonAppearance();
+    updateModeSwitchAvailability();
     validateInputs();
     updateGuardAppearance();
 }
@@ -217,8 +218,16 @@ uint8_t ModbusWorkbenchWidget::functionCode() const noexcept { return static_cas
 uint16_t ModbusWorkbenchWidget::quantity() const noexcept { return static_cast<uint16_t>(quantitySpin_->value()); }
 
 void ModbusWorkbenchWidget::setMode(int mode) {
-    (mode == 0 ? standardModeBtn_ : rawModeBtn_)->setChecked(true);
-    onModeChanged(mode == 0 ? 0 : 1);
+    const int normalized = (mode == 0) ? 0 : 1;
+    if (isPolling_ && normalized == 1) {
+        if (standardModeBtn_) {
+            const QSignalBlocker blocker(standardModeBtn_);
+            standardModeBtn_->setChecked(true);
+        }
+        return;
+    }
+    (normalized == 0 ? standardModeBtn_ : rawModeBtn_)->setChecked(true);
+    onModeChanged(normalized);
 }
 
 void ModbusWorkbenchWidget::setSlaveId(uint8_t slaveId) { slaveIdSpin_->setValue(slaveId); }
@@ -703,6 +712,13 @@ void ModbusWorkbenchWidget::setupRawButtons(QGroupBox* editGroup, QVBoxLayout* e
 }
 
 void ModbusWorkbenchWidget::onModeChanged(int id) {
+    if (isPolling_ && id == 1) {
+        if (standardModeBtn_) {
+            const QSignalBlocker blocker(standardModeBtn_);
+            standardModeBtn_->setChecked(true);
+        }
+        return;
+    }
     isRawMode_ = (id == 1);
     mainStackedLayout_->setCurrentIndex(isRawMode_ ? 1 : 0);
     const bool showPolling = !isRawMode_;
@@ -873,6 +889,7 @@ void ModbusWorkbenchWidget::stopPollingInternal(bool emitSignal) {
     userConfirmedWritePoll_ = false;
     writePollWarningBadge_->hide();
     updateExecuteButtonAppearance();
+    updateModeSwitchAvailability();
     {
         const QSignalBlocker blocker(pollCheckBox_);
         pollCheckBox_->setChecked(false);
@@ -1176,6 +1193,45 @@ void ModbusWorkbenchWidget::updateProtocolLabels() {
             isAscii ? tr("Enter ASCII frame (e.g. :01030000000AF2) or HEX bytes")
                     : tr("Enter HEX bytes (e.g. 01 03 00 00 00 0A)"));
     }
+    updateRawHelperButtonsState();
+}
+
+void ModbusWorkbenchWidget::updateRawHelperButtonsState() {
+    const bool isTcp = (protocolType_ == ::modbus::parser::ProtocolType::Tcp);
+    const bool isRtu = (protocolType_ == ::modbus::parser::ProtocolType::Rtu);
+    const bool isAscii = (protocolType_ == ::modbus::parser::ProtocolType::Ascii);
+    if (addMbapBtn_) {
+        addMbapBtn_->setEnabled(isTcp);
+        addMbapBtn_->setToolTip(isTcp ? tr("Wrap PDU with Modbus TCP MBAP header")
+                                      : tr("Available in Modbus TCP mode"));
+    }
+    if (addCrcBtn_) {
+        addCrcBtn_->setEnabled(isRtu);
+        addCrcBtn_->setToolTip(isRtu ? tr("Append Modbus RTU CRC-16")
+                                     : tr("Available in Modbus RTU mode"));
+    }
+    if (addLrcBtn_) {
+        addLrcBtn_->setEnabled(isAscii);
+        addLrcBtn_->setToolTip(isAscii ? tr("Append Modbus ASCII LRC and frame markers")
+                                       : tr("Available in Modbus ASCII mode"));
+    }
+    if (cleanHexBtn_) {
+        cleanHexBtn_->setEnabled(true);
+        cleanHexBtn_->setToolTip(isAscii ? tr("Normalize ASCII frame formatting")
+                                         : tr("Normalize HEX byte spacing and uppercase"));
+    }
+}
+
+void ModbusWorkbenchWidget::updateModeSwitchAvailability() {
+    if (rawModeBtn_) {
+        rawModeBtn_->setEnabled(!isPolling_);
+        rawModeBtn_->setToolTip(isPolling_ ? tr("Stop periodic polling before switching to Raw Frame mode.")
+                                           : QString());
+    }
+    if (standardModeBtn_) {
+        standardModeBtn_->setEnabled(true);
+        standardModeBtn_->setToolTip(QString());
+    }
 }
 
 void ModbusWorkbenchWidget::retranslateWriteAndRawUi() {
@@ -1201,6 +1257,7 @@ void ModbusWorkbenchWidget::retranslateWriteAndRawUi() {
 void ModbusWorkbenchWidget::retranslateExecutionUi() {
     executionGroup_->setTitle(tr("Execution & Polling").replace(QLatin1Char('&'), QStringLiteral("&&")));
     updateExecuteButtonAppearance();
+    updateModeSwitchAvailability();
     pollCheckBox_->setText(tr("Periodic Polling"));
     pollIntervalLabel_->setText(tr("Interval:"));
     if (writePollWarningBadge_) writePollWarningBadge_->setText(tr("[!] Write Polling Active"));

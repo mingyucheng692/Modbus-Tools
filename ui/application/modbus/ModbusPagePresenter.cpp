@@ -384,13 +384,13 @@ void ModbusPagePresenter::handleStandardExecute(const ModbusExecuteSpec& spec) {
 }
 
 void ModbusPagePresenter::logExecuteSubmission(const ModbusExecuteSpec& spec, RequestKind kind, TraceId traceId) {
-    if (!trafficLogController_) return;
     if (kind == RequestKind::Read) {
-        trafficLogController_->logSendingReadRequest(
-            spec.functionCode, spec.startAddress, spec.quantity, spec.slaveId, traceId);
+        SPDLOG_DEBUG("ModbusPagePresenter: trace={} Sending Read FC={} Addr={} Qty={} Slave={}",
+                     traceId, spec.functionCode, spec.startAddress, spec.quantity, spec.slaveId);
     } else {
-        trafficLogController_->logSendingWriteRequest(
-            spec.functionCode, spec.startAddress, QString::fromUtf8(spec.writeData.toHex(' ')), spec.slaveId, traceId);
+        SPDLOG_DEBUG("ModbusPagePresenter: trace={} Sending Write FC={} Addr={} Data={} Slave={}",
+                     traceId, spec.functionCode, spec.startAddress,
+                     spec.writeData.toHex(' ').toStdString(), spec.slaveId);
     }
 }
 
@@ -534,10 +534,12 @@ void ModbusPagePresenter::handleRequestFinished(int requestId,
         break;
     case ::modbus::session::ModbusResponseKind::Success:
         recordRx(response.rttMs);
-        if (kind == RequestKind::Read && trafficLogController_) {
-            trafficLogController_->logReadSuccess(response.retryCount(), traceId);
-        } else if (kind == RequestKind::Write && trafficLogController_) {
-            trafficLogController_->logWriteSuccess(response.retryCount(), traceId);
+        if (response.retryCount() > 0 && trafficLogController_) {
+            if (kind == RequestKind::Read) {
+                trafficLogController_->logReadSuccess(response.retryCount(), traceId);
+            } else if (kind == RequestKind::Write) {
+                trafficLogController_->logWriteSuccess(response.retryCount(), traceId);
+            }
         }
         break;
     case ::modbus::session::ModbusResponseKind::Error:

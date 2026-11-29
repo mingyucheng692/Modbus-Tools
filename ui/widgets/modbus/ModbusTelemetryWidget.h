@@ -20,6 +20,7 @@
 class QTableView;
 class QSortFilterProxyModel;
 class QLabel;
+class QMenu;
 class QPushButton;
 class QComboBox;
 class QTextEdit;
@@ -93,6 +94,7 @@ public:
         const QMap<uint16_t, ::modbus::analyzer::DataMetadata>& metadata = {},
         const QByteArray& rawPayload = {}) const;
     [[nodiscard]] static QString formatRowTextForCopy(const TelemetryRowView& row);
+    void populateTableContextMenu(QMenu* menu);
 
 signals:
     void linkageToggled(bool active);
@@ -100,6 +102,7 @@ signals:
     void inspectInAnalyzerRequested(const QString& hexString);
     void resetMetricsRequested();
     void rowCopied(const QString& text);
+    void payloadCopied(const QString& text);
 
 protected:
     void keyPressEvent(QKeyEvent* event) override;
@@ -112,10 +115,14 @@ private slots:
     void onFilterChanged(int index);
     void onExportClicked();
     void onCopySelectedRow();
+    void onCopySelectedPayload();
+    void onTableContextMenuRequested(const QPoint& pos);
     void onInspectInAnalyzerClicked();
     void onDecodeConfigChanged();
 
 private:
+    [[nodiscard]] const TelemetryRowView* selectedTelemetryRow() const noexcept;
+    [[nodiscard]] ::modbus::parser::ProtocolType effectiveRowProtocol(const TelemetryRowView* row) const noexcept;
     void setupUi();
     void setupToolbar();
     void applyToolbarLayout(bool twoRow);

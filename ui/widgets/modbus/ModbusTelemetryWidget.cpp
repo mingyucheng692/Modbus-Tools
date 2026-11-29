@@ -30,6 +30,7 @@
 #include <QGuiApplication>
 #include <QClipboard>
 #include <QKeyEvent>
+#include <QMenu>
 #include <QFontDatabase>
 
 namespace ui::widgets::modbus {
@@ -135,7 +136,7 @@ void ModbusTelemetryWidget::setupToolbar() {
     liveAnalyzerBtn_ = new QPushButton(tr("Live → Analyzer"), toolbarWidget_);
     liveAnalyzerBtn_->setObjectName(QStringLiteral("telemetryLiveAnalyzerBtn"));
     liveAnalyzerBtn_->setCheckable(true);
-    liveAnalyzerBtn_->setChecked(true);
+    liveAnalyzerBtn_->setChecked(false);
     liveAnalyzerBtn_->setToolTip(tr("Stream received responses directly to Frame Analyzer in real time"));
     connect(liveAnalyzerBtn_, &QPushButton::toggled, this, &ModbusTelemetryWidget::linkageToggled);
 
@@ -313,6 +314,10 @@ void ModbusTelemetryWidget::setupTableView() {
     connect(tableView_, &QTableView::doubleClicked, this, [this](const QModelIndex&) {
         onInspectInAnalyzerClicked();
     });
+
+    tableView_->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(tableView_, &QTableView::customContextMenuRequested,
+            this, &ModbusTelemetryWidget::onTableContextMenuRequested);
 
     splitter_->addWidget(tableView_);
 }
@@ -543,16 +548,24 @@ void ModbusTelemetryWidget::onDecodeConfigChanged() {
     }
 }
 
-void ModbusTelemetryWidget::onInspectInAnalyzerClicked() {
+const TelemetryRowView* ModbusTelemetryWidget::selectedTelemetryRow() const noexcept {
     if (!tableView_ || !proxyModel_ || !tableModel_) {
-        return;
+        return nullptr;
     }
-    const auto indexes = tableView_->selectionModel()->selectedRows();
+    const auto* selModel = tableView_->selectionModel();
+    if (!selModel) {
+        return nullptr;
+    }
+    const auto indexes = selModel->selectedRows();
     if (indexes.isEmpty()) {
-        return;
+        return nullptr;
     }
     const int sourceRow = proxyModel_->mapToSource(indexes.first()).row();
-    const TelemetryRowView* row = tableModel_->rowAt(sourceRow);
+    return tableModel_->rowAt(sourceRow);
+}
+
+void ModbusTelemetryWidget::onInspectInAnalyzerClicked() {
+    const TelemetryRowView* row = selectedTelemetryRow();
     if (!row || row->event.payload.isEmpty()) {
         return;
     }
@@ -947,17 +960,15 @@ QString ModbusTelemetryWidget::formatRowTextForCopy(const TelemetryRowView& row)
         .arg(payloadText);
 }
 
+::modbus::parser::ProtocolType ModbusTelemetryWidget::effectiveRowProtocol(const TelemetryRowView* row) const noexcept {
+    if (row && row->parseResult.protocol != ::modbus::parser::ProtocolType::Unknown) {
+        return row->parseResult.protocol;
+    }
+    return currentProtocol_;
+}
+
 void ModbusTelemetryWidget::onCopySelectedRow() {
-    auto* selModel = tableView_ ? tableView_->selectionModel() : nullptr;
-    if (!selModel) {
-        return;
-    }
-    const auto indexes = selModel->selectedRows();
-    if (indexes.isEmpty()) {
-        return;
-    }
-    const int sourceRow = proxyModel_->mapToSource(indexes.first()).row();
-    const TelemetryRowView* row = tableModel_->rowAt(sourceRow);
+    const TelemetryRowView* row = selectedTelemetryRow();
     if (!row) {
         return;
     }
@@ -965,6 +976,63 @@ void ModbusTelemetryWidget::onCopySelectedRow() {
     const QString text = formatRowTextForCopy(*row);
     QGuiApplication::clipboard()->setText(text);
     emit rowCopied(text);
+}
+
+void ModbusTelemetryWidget::onCopySelectedPayload() {
+    const TelemetryRowView* row = selectedTelemetryRow();
+    if (!row || row->event.payload.isEmpty()) {
+        return;
+    }
+    const QString payloadText = TelemetryTableModel::formatPayloadForDisplay(
+        row->event.payload,
+        effectiveRowProtocol(row) == ::modbus::parser::ProtocolType::Ascii
+            ? ::modbus::parser::ProtocolType::Ascii
+            : ::modbus::parser::ProtocolType::Rtu);
+    QGuiApplication::clipboard()->setText(payloadText);
+    emit payloadCopied(payloadText);
+}
+
+void ModbusTelemetryWidget::populateTableContextMenu(QMenu* menu) {
+    if (!menu) {
+        return;
+    }
+    const TelemetryRowView* row = selectedTelemetryRow();
+    const bool hasPayload = (row != nullptr && !row->event.payload.isEmpty());
+    const QString copyPayloadLabel = (effectiveRowProtocol(row) == ::modbus::parser::ProtocolType::Ascii)
+        ? tr("Copy Payload (ASCII)")
+        : tr("Copy Payload (HEX)");
+
+    auto* copyPayloadAction = menu->addAction(copyPayloadLabel, this, &ModbusTelemetryWidget::onCopySelectedPayload);
+    copyPayloadAction->setObjectName(QStringLiteral("telemetryActionCopyPayload"));
+    copyPayloadAction->setEnabled(hasPayload);
+
+    auto* copyRowAction = menu->addAction(tr("Copy Row Details"), this, &ModbusTelemetryWidget::onCopySelectedRow);
+    copyRowAction->setObjectName(QStringLiteral("telemetryActionCopyRow"));
+    copyRowAction->setEnabled(row != nullptr);
+
+    menu->addSeparator();
+
+    auto* inspectAction = menu->addAction(tr("Inspect in Analyzer"), this, &ModbusTelemetryWidget::onInspectInAnalyzerClicked);
+    inspectAction->setObjectName(QStringLiteral("telemetryActionInspectInAnalyzer"));
+    inspectAction->setEnabled(hasPayload);
+}
+
+void ModbusTelemetryWidget::onTableContextMenuRequested(const QPoint& pos) {
+    if (!tableView_ || !tableView_->viewport()) {
+        return;
+    }
+    const QModelIndex idx = tableView_->indexAt(pos);
+    if (idx.isValid()) {
+        tableView_->selectRow(idx.row());
+    }
+    if (!selectedTelemetryRow()) {
+        return;
+    }
+    QMenu menu(this);
+    populateTableContextMenu(&menu);
+    if (!menu.isEmpty()) {
+        menu.exec(tableView_->viewport()->mapToGlobal(pos));
+    }
 }
 
 void ModbusTelemetryWidget::keyPressEvent(QKeyEvent* event) {

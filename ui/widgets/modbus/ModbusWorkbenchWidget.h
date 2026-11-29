@@ -147,6 +147,8 @@ private:
     void setupPollControls(QVBoxLayout* gl);
     void setupRawButtons(QGroupBox* editGroup, QVBoxLayout* el);
     void updateExecuteButtonAppearance();
+    void updateModeSwitchAvailability();
+    void updateRawHelperButtonsState();
     void updateGuardAppearance();
     void updateAddressDisplay();
     void updateRequestDataState(uint8_t fc);

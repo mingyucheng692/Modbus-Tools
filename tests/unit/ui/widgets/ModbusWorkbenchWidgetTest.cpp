@@ -651,29 +651,38 @@ TEST_F(ModbusWorkbenchWidgetTest, Polling_AutoStopsOnParameterChanges) {
     ASSERT_EQ(stopSpy.count(), 1);
 }
 
-TEST_F(ModbusWorkbenchWidgetTest, Polling_StopButtonAndShortcutWorkInStandardAndRawModes) {
+TEST_F(ModbusWorkbenchWidgetTest, Polling_ForbidsRawModeSwitchWhileActiveAndReenablesOnStop) {
     auto* execBtn = widget_->findChild<QPushButton*>(QStringLiteral("workbenchExecuteBtn"));
-    auto* stopShortcut = widget_->findChild<QShortcut*>(QStringLiteral("workbenchStopPollShortcut"));
+    auto* stdBtn = widget_->findChild<QPushButton*>(QStringLiteral("workbenchStandardModeBtn"));
+    auto* rawBtn = widget_->findChild<QPushButton*>(QStringLiteral("workbenchRawModeBtn"));
     ASSERT_NE(execBtn, nullptr);
-    ASSERT_NE(stopShortcut, nullptr);
+    ASSERT_NE(stdBtn, nullptr);
+    ASSERT_NE(rawBtn, nullptr);
+    EXPECT_TRUE(rawBtn->isEnabled());
 
     widget_->setPollingChecked(true);
     ASSERT_TRUE(widget_->isPolling());
     EXPECT_TRUE(execBtn->isEnabled());
-    EXPECT_FALSE(stopShortcut->isEnabled());
+    EXPECT_FALSE(rawBtn->isEnabled());
+    EXPECT_FALSE(rawBtn->toolTip().isEmpty());
 
-    // Switch to Raw mode while polling stays active: shortcut enables and stops polling cleanly.
+    // Programmatic switch to Raw mode is blocked while polling is active.
     widget_->setMode(1);
-    EXPECT_TRUE(widget_->isRawMode());
-    EXPECT_TRUE(execBtn->isEnabled());
-    EXPECT_TRUE(stopShortcut->isEnabled());
+    EXPECT_FALSE(widget_->isRawMode());
+    EXPECT_TRUE(stdBtn->isChecked());
+    EXPECT_FALSE(rawBtn->isChecked());
 
     QSignalSpy stopSpy(widget_.get(), &ModbusWorkbenchWidget::pollToggleRequested);
-    emit stopShortcut->activated();
+    execBtn->click();
     EXPECT_FALSE(widget_->isPolling());
     ASSERT_EQ(stopSpy.count(), 1);
     EXPECT_FALSE(stopSpy.last().at(0).toBool());
-    EXPECT_FALSE(stopShortcut->isEnabled());
+    EXPECT_TRUE(rawBtn->isEnabled());
+    EXPECT_TRUE(rawBtn->toolTip().isEmpty());
+
+    // After polling stops, switching to Raw mode succeeds.
+    widget_->setMode(1);
+    EXPECT_TRUE(widget_->isRawMode());
 }
 
 TEST_F(ModbusWorkbenchWidgetTest, Validation_EmptyFc0fDisablesExecuteWithActionableHintWithoutPrematureWarning) {
@@ -897,6 +906,35 @@ TEST_F(ModbusWorkbenchWidgetTest, AsciiRawMode_ParsesTextAndLrcIntoWireAdu) {
     EXPECT_TRUE(widget_->currentSpec().rawAdu.isEmpty());
     ASSERT_NE(widget_->executeButton(), nullptr);
     EXPECT_FALSE(widget_->executeButton()->isEnabled());
+}
+
+TEST_F(ModbusWorkbenchWidgetTest, RawHelperButtons_FollowProtocolType) {
+    auto* addMbapBtn = widget_->findChild<QPushButton*>(QStringLiteral("workbenchAddMbapBtn"));
+    auto* addCrcBtn = widget_->findChild<QPushButton*>(QStringLiteral("workbenchAddCrcBtn"));
+    auto* addLrcBtn = widget_->findChild<QPushButton*>(QStringLiteral("workbenchAddLrcBtn"));
+    auto* cleanHexBtn = widget_->findChild<QPushButton*>(QStringLiteral("workbenchCleanHexBtn"));
+    ASSERT_NE(addMbapBtn, nullptr);
+    ASSERT_NE(addCrcBtn, nullptr);
+    ASSERT_NE(addLrcBtn, nullptr);
+    ASSERT_NE(cleanHexBtn, nullptr);
+
+    widget_->setProtocolType(::modbus::parser::ProtocolType::Tcp);
+    EXPECT_TRUE(addMbapBtn->isEnabled());
+    EXPECT_FALSE(addCrcBtn->isEnabled());
+    EXPECT_FALSE(addLrcBtn->isEnabled());
+    EXPECT_TRUE(cleanHexBtn->isEnabled());
+
+    widget_->setProtocolType(::modbus::parser::ProtocolType::Rtu);
+    EXPECT_FALSE(addMbapBtn->isEnabled());
+    EXPECT_TRUE(addCrcBtn->isEnabled());
+    EXPECT_FALSE(addLrcBtn->isEnabled());
+    EXPECT_TRUE(cleanHexBtn->isEnabled());
+
+    widget_->setProtocolType(::modbus::parser::ProtocolType::Ascii);
+    EXPECT_FALSE(addMbapBtn->isEnabled());
+    EXPECT_FALSE(addCrcBtn->isEnabled());
+    EXPECT_TRUE(addLrcBtn->isEnabled());
+    EXPECT_TRUE(cleanHexBtn->isEnabled());
 }
 
 
