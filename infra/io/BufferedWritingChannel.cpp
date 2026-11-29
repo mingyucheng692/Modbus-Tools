@@ -10,15 +10,6 @@
 
 namespace io {
 
-namespace {
-
-unsigned long long threadToken(QThread* thread)
-{
-    return static_cast<unsigned long long>(reinterpret_cast<quintptr>(thread));
-}
-
-} // namespace
-
 BufferedWritingChannel::BufferedWritingChannel() {
     writeTimeoutTimer_.setSingleShot(true);
     // Functor-based connect with an explicit connection type requires a context
@@ -35,15 +26,12 @@ BufferedWritingChannel::~BufferedWritingChannel() noexcept = default;
 
 bool BufferedWritingChannel::write(QByteArrayView data) {
     QIODevice* dev = device();
-    if (QThread::currentThread() != dev->thread()) {
-        QThread* ownerThread = dev->thread();
-        if (!ownerThread || !ownerThread->isRunning()) {
-            return false;
-        }
-        QByteArray dataCopy(data.data(), data.size());
-        return QMetaObject::invokeMethod(dev, [this, dataCopy]() {
+    QByteArray dataCopy(data.data(), data.size());
+    bool queued = false;
+    if (marshalToOwner(*dev, [this, dataCopy]() {
             write(dataCopy);
-        }, Qt::QueuedConnection);
+        }, &queued)) {
+        return queued;
     }
 
     if (!isWritable()) {
@@ -73,14 +61,11 @@ bool BufferedWritingChannel::flushPendingWrites() {
     if (!dev) {
         return false;
     }
-    if (QThread::currentThread() != dev->thread()) {
-        QThread* ownerThread = dev->thread();
-        if (!ownerThread || !ownerThread->isRunning()) {
-            return false;
-        }
-        return QMetaObject::invokeMethod(dev, [this]() {
+    bool queued = false;
+    if (marshalToOwner(*dev, [this]() {
             flushPendingWrites();
-        }, Qt::QueuedConnection);
+        }, &queued)) {
+        return queued;
     }
 
     if (!isWritable() || pendingWrites_.empty()) {
@@ -126,7 +111,7 @@ bool BufferedWritingChannel::flushPendingWrites() {
 }
 
 void BufferedWritingChannel::onBytesWritten(qint64 bytes) {
-    if (closing_ || !isWritable() || state() == ChannelState::Error) {
+    if (isClosing() || !isWritable() || state() == ChannelState::Error) {
         return;
     }
     if (bytes > 0) {
@@ -146,14 +131,13 @@ void BufferedWritingChannel::onBytesWritten(qint64 bytes) {
 
 void BufferedWritingChannel::onWriteTimeout() {
     QIODevice* dev = device();
-    if (QThread::currentThread() != dev->thread()) {
-        QMetaObject::invokeMethod(dev, [this]() {
+    if (marshalToOwner(*dev, [this]() {
             onWriteTimeout();
-        }, Qt::QueuedConnection);
+        })) {
         return;
     }
 
-    if (closing_ || !isWritable()) {
+    if (isClosing() || !isWritable()) {
         disarmWriteTimeout();
         return;
     }
@@ -177,7 +161,7 @@ void BufferedWritingChannel::onWriteTimeout() {
 void BufferedWritingChannel::failWrite(ChannelErrorCode code, const QString& errorMessage) {
     resetWriteState();
     disarmWriteTimeout();
-    setState(ChannelState::Error);
+    transitionTo(ChannelState::Error);
     onChannelError();
     emitError(code, errorMessage);
 }

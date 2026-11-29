@@ -56,8 +56,7 @@ protected:
     void moveWriteInfrastructureToThread(QThread* thread);
 
     // --- State accessors for subclasses ---
-    bool isClosing() const { return closing_; }
-    void setClosing(bool v) { closing_ = v; }
+    bool isClosing() const { return state() == ChannelState::Closing; }
     bool& openThreadLoggedFlag() { return openThreadLogged_; }
     bool& ioThreadLoggedFlag() { return ioThreadLogged_; }
 
@@ -67,7 +66,6 @@ private:
     QTimer writeTimeoutTimer_;
     std::deque<QByteArray> pendingWrites_;
     qsizetype currentWriteOffset_ = 0;
-    bool closing_ = false;
     bool openThreadLogged_ = false;
     bool ioThreadLogged_ = false;
 };

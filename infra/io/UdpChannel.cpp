@@ -96,24 +96,30 @@ void UdpChannel::moveToThread(QThread* thread)
 
 void UdpChannel::close()
 {
-    if (QThread::currentThread() != socket_.thread()) {
-        QThread* ownerThread = socket_.thread();
-        if (!ownerThread || !ownerThread->isRunning()) {
-            closing_ = false;
-            setState(ChannelState::Closed);
-            return;
-        }
-        QMetaObject::invokeMethod(&socket_, [this]() {
+    bool queued = false;
+    if (marshalToOwner(socket_, [this]() {
             this->close();
-        }, Qt::QueuedConnection);
+        }, &queued)) {
+        if (!queued) {
+            closing_ = false;
+            if (state() != ChannelState::Closed) {
+                transitionTo(ChannelState::Closing);
+                transitionTo(ChannelState::Closed);
+            }
+        }
         return;
     }
 
-    setState(ChannelState::Closing);
+    if (state() == ChannelState::Closed &&
+        socket_.state() == QAbstractSocket::UnconnectedState) {
+        return;
+    }
+
+    transitionTo(ChannelState::Closing);
     closing_ = true;
     socket_.close();
     closing_ = false;
-    setState(ChannelState::Closed);
+    transitionTo(ChannelState::Closed);
 }
 
 bool UdpChannel::write(QByteArrayView data)

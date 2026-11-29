@@ -93,20 +93,21 @@ public:
         if (!dev_.isOpen()) {
             dev_.open(QIODevice::ReadWrite | QIODevice::Unbuffered);
         }
-        setClosing(false);
         resetWriteState();
         setState(io::ChannelState::Open);
         return true;
     }
 
     void close() override {
-        setClosing(true);
+        if (state() == io::ChannelState::Closed && !dev_.isOpen()) {
+            return;
+        }
+        setState(io::ChannelState::Closing);
         resetWriteState();
         disarmWriteTimeout();
         if (dev_.isOpen()) {
             dev_.close();
         }
-        setClosing(false);
         setState(io::ChannelState::Closed);
     }
 

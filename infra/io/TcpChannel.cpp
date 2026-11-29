@@ -13,11 +13,6 @@ namespace io {
 
 namespace {
 
-unsigned long long threadToken(QThread* thread)
-{
-    return static_cast<unsigned long long>(reinterpret_cast<quintptr>(thread));
-}
-
 ChannelErrorCode mapSocketError(QAbstractSocket::SocketError error,
                                 ChannelState stateBeforeError)
 {
@@ -126,7 +121,6 @@ bool TcpChannel::open() {
         socket_->abort();
     }
 
-    setClosing(false);
     resetWriteState();
 
     QHostAddress addr(ip_);
@@ -177,18 +171,18 @@ void TcpChannel::moveToThread(QThread* thread) {
 }
 
 void TcpChannel::close() {
-    if (QThread::currentThread() != socket_->thread()) {
-        QThread* ownerThread = socket_->thread();
-        if (!ownerThread || !ownerThread->isRunning()) {
-            socketDropIsError_ = false;
-            setClosing(false);
-            resetWriteState();
-            setState(ChannelState::Closed);
-            return;
-        }
-        QMetaObject::invokeMethod(socket_, [this]() {
+    bool queued = false;
+    if (marshalToOwner(*socket_, [this]() {
             this->close();
-        }, Qt::QueuedConnection);
+        }, &queued)) {
+        if (!queued) {
+            socketDropIsError_ = false;
+            resetWriteState();
+            if (state() != ChannelState::Closed) {
+                transitionTo(ChannelState::Closing);
+                transitionTo(ChannelState::Closed);
+            }
+        }
         return;
     }
 
@@ -196,8 +190,12 @@ void TcpChannel::close() {
     resetWriteState();
     disarmWriteTimeout();
     connectTimer_.stop();
-    setState(ChannelState::Closing);
-    setClosing(true);
+    if (state() == ChannelState::Closed &&
+        socket_->state() == QAbstractSocket::UnconnectedState) {
+        lingerTimer_.stop();
+        return;
+    }
+    transitionTo(ChannelState::Closing);
 
     const auto sockState = socket_->state();
     if (sockState == QAbstractSocket::HostLookupState ||
@@ -212,8 +210,7 @@ void TcpChannel::close() {
 
     if (socket_->state() == QAbstractSocket::UnconnectedState) {
         socket_->close();
-        setClosing(false);
-        setState(ChannelState::Closed);
+        transitionTo(ChannelState::Closed);
         return;
     }
     // disconnectFromHost() could not complete synchronously (typically the
@@ -236,8 +233,7 @@ void TcpChannel::onLingerTimeout() {
     if (socket_->state() == QAbstractSocket::UnconnectedState) {
         socket_->close();
     }
-    setClosing(false);
-    setState(ChannelState::Closed);
+    transitionTo(ChannelState::Closed);
 }
 
 void TcpChannel::setEndpoint(const QString& ip, int port) {
@@ -287,9 +283,8 @@ void TcpChannel::onConnected() {
     }
     logThreadContextOnce("TcpChannel::onConnected", ioThreadLoggedFlag());
     connectTimer_.stop();
-    setClosing(false);
     socketDropIsError_ = true;
-    setState(ChannelState::Open);
+    transitionTo(ChannelState::Open);
     flushPendingWrites();
 }
 
@@ -378,8 +373,7 @@ void TcpChannel::onStateChanged(QAbstractSocket::SocketState socketState) {
             // delivers events to objects owned by the dead thread). abort()
             // on an unconnected socket only discards leftover engine state.
             socket_->abort();
-            setClosing(false);
-            setState(ChannelState::Closed);
+            transitionTo(ChannelState::Closed);
             break;
         case QAbstractSocket::ConnectingState:
             setState(ChannelState::Opening);
@@ -404,7 +398,6 @@ bool TcpChannel::adoptSocket(QTcpSocket* socket) {
     }
     connectTimer_.stop();
     lingerTimer_.stop();
-    setClosing(false);
     resetWriteState();
     disarmWriteTimeout();
     // Detach from the QTcpServer: nextPendingConnection() parents the socket

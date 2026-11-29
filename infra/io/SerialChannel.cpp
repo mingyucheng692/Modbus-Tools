@@ -8,13 +8,6 @@
 
 namespace io {
 
-namespace {
-unsigned long long threadToken(QThread* thread)
-{
-    return static_cast<unsigned long long>(reinterpret_cast<quintptr>(thread));
-}
-}
-
 SerialChannel::SerialChannel() {
     QObject::connect(&serial_, &QSerialPort::bytesWritten, &serial_, [this](qint64 bytes) {
         onBytesWritten(bytes);
@@ -37,14 +30,11 @@ QString SerialChannel::logContext() const {
 }
 
 bool SerialChannel::open() {
-    if (QThread::currentThread() != serial_.thread()) {
-        QThread* ownerThread = serial_.thread();
-        if (!ownerThread || !ownerThread->isRunning()) {
-            return false;
-        }
-        return QMetaObject::invokeMethod(&serial_, [this]() {
+    bool queued = false;
+    if (marshalToOwner(serial_, [this]() {
             open();
-        }, Qt::QueuedConnection);
+        }, &queued)) {
+        return queued;
     }
 
     logThreadContextOnce("SerialChannel::open", openThreadLoggedFlag());
@@ -58,18 +48,17 @@ bool SerialChannel::open() {
         serial_.clearError();
     }
 
-    setClosing(false);
     resetWriteState();
 
     QString errorMsg;
     if (!config_.isValid(&errorMsg)) {
         SPDLOG_WARN("SerialChannel: invalid config: {}", errorMsg.toStdString());
-        setState(ChannelState::Error);
+        transitionTo(ChannelState::Error);
         emitError(ChannelErrorCode::ConnectionFailed, errorMsg);
         return false;
     }
 
-    setState(ChannelState::Opening);
+    transitionTo(ChannelState::Opening);
 
     const QString portName = config_.portName.trimmed();
     serial_.setPortName(portName);
@@ -81,12 +70,10 @@ bool SerialChannel::open() {
     // Block-oriented reading delegates intra-character (t1.5) inter-frame timing
     // to kernel/UART drivers, minimizing context switches and CPU consumption at high baud rates.
 
-    opening_ = true;
     const bool opened = serial_.open(QIODevice::ReadWrite);
-    opening_ = false;
     if (opened) {
         serial_.clear(QSerialPort::Input);
-        setState(ChannelState::Open);
+        transitionTo(ChannelState::Open);
         return true;
     } else {
         const auto serialErr = serial_.error();
@@ -101,7 +88,7 @@ bool SerialChannel::open() {
         }
         SPDLOG_WARN("SerialChannel: open failed port={} baud={} error={}",
                      portName.toStdString(), config_.baudRate, err.toStdString());
-        setState(ChannelState::Error);
+        transitionTo(ChannelState::Error);
         emitError(errCode, err);
         return false;
     }
@@ -117,29 +104,30 @@ void SerialChannel::moveToThread(QThread* thread) {
 }
 
 void SerialChannel::close() {
-    if (QThread::currentThread() != serial_.thread()) {
-        QThread* ownerThread = serial_.thread();
-        if (!ownerThread || !ownerThread->isRunning()) {
-            setClosing(false);
-            resetWriteState();
-            setState(ChannelState::Closed);
-            return;
-        }
-        QMetaObject::invokeMethod(&serial_, [this]() {
+    bool queued = false;
+    if (marshalToOwner(serial_, [this]() {
             this->close();
-        }, Qt::QueuedConnection);
+        }, &queued)) {
+        if (!queued) {
+            resetWriteState();
+            if (state() != ChannelState::Closed) {
+                transitionTo(ChannelState::Closing);
+                transitionTo(ChannelState::Closed);
+            }
+        }
         return;
     }
 
     resetWriteState();
     disarmWriteTimeout();
-    setState(ChannelState::Closing);
-    setClosing(true);
+    if (state() == ChannelState::Closed && !serial_.isOpen()) {
+        return;
+    }
+    transitionTo(ChannelState::Closing);
     if (serial_.isOpen()) {
         serial_.close();
     }
-    setClosing(false);
-    setState(ChannelState::Closed);
+    transitionTo(ChannelState::Closed);
 }
 
 void SerialChannel::setConfig(const SerialConfig& config) {
@@ -147,14 +135,11 @@ void SerialChannel::setConfig(const SerialConfig& config) {
 }
 
 bool SerialChannel::setDtr(bool set) {
-    if (QThread::currentThread() != serial_.thread()) {
-        QThread* ownerThread = serial_.thread();
-        if (!ownerThread || !ownerThread->isRunning()) {
-            return false;
-        }
-        return QMetaObject::invokeMethod(&serial_, [this, set]() {
+    bool queued = false;
+    if (marshalToOwner(serial_, [this, set]() {
             this->setDtr(set);
-        }, Qt::QueuedConnection);
+        }, &queued)) {
+        return queued;
     }
     if (!serial_.isOpen()) {
         return false;
@@ -163,14 +148,11 @@ bool SerialChannel::setDtr(bool set) {
 }
 
 bool SerialChannel::setRts(bool set) {
-    if (QThread::currentThread() != serial_.thread()) {
-        QThread* ownerThread = serial_.thread();
-        if (!ownerThread || !ownerThread->isRunning()) {
-            return false;
-        }
-        return QMetaObject::invokeMethod(&serial_, [this, set]() {
+    bool queued = false;
+    if (marshalToOwner(serial_, [this, set]() {
             this->setRts(set);
-        }, Qt::QueuedConnection);
+        }, &queued)) {
+        return queued;
     }
     if (!serial_.isOpen()) {
         return false;
@@ -203,7 +185,7 @@ void SerialChannel::onReadyRead() {
 
 void SerialChannel::onErrorOccurred(QSerialPort::SerialPortError error) {
     if (error != QSerialPort::NoError) {
-        if (isClosing() || opening_ || state() == ChannelState::Error) {
+        if (isClosing() || state() == ChannelState::Opening || state() == ChannelState::Error) {
             return;
         }
         QString errorText = serial_.errorString().isEmpty()
@@ -223,7 +205,7 @@ void SerialChannel::onErrorOccurred(QSerialPort::SerialPortError error) {
                      errorText.toStdString());
         resetWriteState();
         disarmWriteTimeout();
-        setState(ChannelState::Error);
+        transitionTo(ChannelState::Error);
         onChannelError();
         emitError(errCode, errorText);
     }

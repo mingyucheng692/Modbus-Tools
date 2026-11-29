@@ -30,6 +30,7 @@ public:
     ChannelStats stats() const override;
 
 protected:
+    bool transitionTo(ChannelState nextState);
     void setState(ChannelState state);
     void addTx(qsizetype bytes);
     void addRx(qsizetype bytes);
@@ -38,15 +39,34 @@ protected:
     void emitWriteDrained();
     void emitMonitor(bool isTx, const QByteArray& data);
 
+    [[nodiscard]] static unsigned long long threadToken(const QThread* thread) noexcept {
+        return static_cast<unsigned long long>(reinterpret_cast<quintptr>(thread));
+    }
+
     // Marshals func onto the owner QObject's thread via Qt::QueuedConnection if called from another thread.
+    // Returns true if the caller is NOT on the owner thread; *queued (when non-null) reports whether
+    // the invocation was successfully queued onto a running owner thread.
     template <typename QObj, typename Func>
-    static bool marshalToOwner(QObj& owner, Func&& func) {
-        if (QThread::currentThread() != owner.thread()) {
-            QMetaObject::invokeMethod(&owner, std::forward<Func>(func),
-                                      Qt::QueuedConnection);
+    static bool marshalToOwner(QObj& owner, Func&& func, bool* queued = nullptr) {
+        QThread* ownerThread = owner.thread();
+        if (QThread::currentThread() == ownerThread) {
+            if (queued) {
+                *queued = false;
+            }
+            return false;
+        }
+        if (!ownerThread || !ownerThread->isRunning()) {
+            if (queued) {
+                *queued = false;
+            }
             return true;
         }
-        return false;
+        const bool ok = QMetaObject::invokeMethod(&owner, std::forward<Func>(func),
+                                                  Qt::QueuedConnection);
+        if (queued) {
+            *queued = ok;
+        }
+        return true;
     }
 
     /// Asserts (debug-only) that the current thread is the owner's thread.
@@ -83,7 +103,7 @@ private:
     // it. Starting at the creator (not nullptr) keeps the destruction guard
     // from firing for channels that are never moved off their birth thread
     // (e.g. unit tests constructing and destroying in main()).
-    QThread* deviceThread_ = QThread::currentThread();
+    std::atomic<QThread*> deviceThread_{QThread::currentThread()};
 };
 
 }

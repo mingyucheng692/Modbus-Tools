@@ -45,7 +45,6 @@ private:
 
     QSerialPort serial_;
     SerialConfig config_;
-    bool opening_ = false;
 };
 
 }

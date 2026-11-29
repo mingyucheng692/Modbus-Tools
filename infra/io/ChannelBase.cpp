@@ -4,9 +4,45 @@
 #include "infra/logging/Logger.h"
 #include <spdlog/spdlog.h>
 #include <algorithm>
+#include <array>
 #include <cstdio>
 
 namespace io {
+
+namespace {
+
+struct StateTransition {
+    ChannelState from;
+    ChannelState to;
+};
+
+constexpr std::array<StateTransition, 13> kValidTransitions = {{
+    {ChannelState::Closed, ChannelState::Opening},
+    {ChannelState::Closed, ChannelState::Open},
+    {ChannelState::Closed, ChannelState::Error},
+    {ChannelState::Error, ChannelState::Opening},
+    {ChannelState::Error, ChannelState::Closing},
+    {ChannelState::Opening, ChannelState::Open},
+    {ChannelState::Opening, ChannelState::Closing},
+    {ChannelState::Opening, ChannelState::Closed},
+    {ChannelState::Opening, ChannelState::Error},
+    {ChannelState::Open, ChannelState::Closing},
+    {ChannelState::Open, ChannelState::Closed},
+    {ChannelState::Open, ChannelState::Error},
+    {ChannelState::Closing, ChannelState::Closed},
+}};
+
+bool isValidTransition(ChannelState from, ChannelState to) noexcept
+{
+    for (const auto& edge : kValidTransitions) {
+        if (edge.from == from && edge.to == to) {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
 
 ChannelState ChannelBase::state() const
 {
@@ -18,7 +54,7 @@ void ChannelBase::moveToThread(QThread* thread)
     if (thread == nullptr) {
         return;
     }
-    deviceThread_ = thread;
+    deviceThread_.store(thread, std::memory_order_release);
 }
 
 bool ChannelBase::isOpen() const
@@ -96,11 +132,24 @@ ChannelStats ChannelBase::stats() const
                         bytesRx_.load(std::memory_order_relaxed)};
 }
 
-void ChannelBase::setState(ChannelState state)
+bool ChannelBase::transitionTo(ChannelState nextState)
 {
-    const ChannelState previous = state_.exchange(state);
-    if (previous == state) {
-        return;
+    ChannelState current = state_.load(std::memory_order_acquire);
+    for (;;) {
+        if (current == nextState) {
+            return true;
+        }
+        if (!isValidTransition(current, nextState)) {
+            SPDLOG_WARN("ChannelBase: rejected invalid state transition {} -> {}",
+                        static_cast<int>(current),
+                        static_cast<int>(nextState));
+            return false;
+        }
+        if (state_.compare_exchange_weak(current, nextState,
+                                         std::memory_order_acq_rel,
+                                         std::memory_order_acquire)) {
+            break;
+        }
     }
 
     std::vector<std::function<void(ChannelState)>> handlers;
@@ -115,8 +164,14 @@ void ChannelBase::setState(ChannelState state)
     }
 
     for (const auto& handler : handlers) {
-        handler(state);
+        handler(nextState);
     }
+    return true;
+}
+
+void ChannelBase::setState(ChannelState state)
+{
+    transitionTo(state);
 }
 
 void ChannelBase::addTx(qsizetype bytes)
@@ -183,10 +238,11 @@ void ChannelBase::emitMonitor(bool isTx, const QByteArray& data)
 
 void ChannelBase::assertOwnerThreadForDestruction(const char* className)
 {
-    if (deviceThread_ == QThread::currentThread()) {
+    QThread* ownerThread = deviceThread_.load(std::memory_order_acquire);
+    if (ownerThread == QThread::currentThread()) {
         return;
     }
-    if (deviceThread_ && !deviceThread_->isRunning()) {
+    if (ownerThread && !ownerThread->isRunning()) {
         // Owner thread's event loop already terminated (quit()+wait()
         // establishes happens-before) or never started: no concurrent
         // access is possible, so destruction from the joining thread is
