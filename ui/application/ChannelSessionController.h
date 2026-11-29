@@ -46,9 +46,11 @@ struct Transition {
 };
 
 // Compile-time table of legitimate state transitions.
-inline constexpr std::array<Transition, 11> kValidTransitions = {{
+inline constexpr std::array<Transition, 14> kValidTransitions = {{
     {io::ChannelState::Closed, io::ChannelState::Opening},
+    {io::ChannelState::Closed, io::ChannelState::Open},
     {io::ChannelState::Error, io::ChannelState::Opening},
+    {io::ChannelState::Error, io::ChannelState::Closed},
     {io::ChannelState::Opening, io::ChannelState::Open},
     {io::ChannelState::Opening, io::ChannelState::Error},
     {io::ChannelState::Opening, io::ChannelState::Closing},
@@ -56,6 +58,7 @@ inline constexpr std::array<Transition, 11> kValidTransitions = {{
     {io::ChannelState::Open, io::ChannelState::Closing},
     {io::ChannelState::Open, io::ChannelState::Error},
     {io::ChannelState::Open, io::ChannelState::Closed},
+    {io::ChannelState::Closing, io::ChannelState::Opening},
     {io::ChannelState::Closing, io::ChannelState::Closed},
     {io::ChannelState::Closing, io::ChannelState::Error}
 }};
@@ -103,6 +106,7 @@ public:
     void disconnectAllClients();
 
     // State & Snapshot inspection
+    void refreshSnapshot();
     [[nodiscard]] const SessionUiSnapshot& currentSnapshot() const noexcept { return currentSnapshot_; }
     [[nodiscard]] io::ChannelState state() const noexcept { return state_; }
     [[nodiscard]] ChannelRole role() const noexcept { return activeRole_; }
@@ -134,6 +138,9 @@ private slots:
 private:
     io::ChannelOperationWorker* ensureOperationWorker();
     io::ServerChannelWorker* ensureServerWorker();
+    quint64 beginOpen(ChannelRole role);
+    void dispatchWorkerClose();
+    [[nodiscard]] bool canSendPayload(const QByteArray& data) const noexcept;
 
     void transitionTo(io::ChannelState nextState);
     void updateSnapshot(bool stateChangedFlag);

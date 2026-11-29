@@ -5,6 +5,7 @@
 #include "infra/io/ChannelOperationWorker.h"
 #include "infra/io/ServerChannelWorker.h"
 #include "core/common/ThreadGuard.h"
+#include <spdlog/spdlog.h>
 #include <QThread>
 #include <QTimer>
 #include <QMetaObject>
@@ -12,6 +13,15 @@
 namespace ui::application {
 
 namespace {
+
+bool isValidSessionTransition(io::ChannelState from, io::ChannelState to) noexcept {
+    for (const auto& edge : kValidTransitions) {
+        if (edge.from == from && edge.to == to) {
+            return true;
+        }
+    }
+    return false;
+}
 
 template <typename Worker, typename CloseFn>
 void releaseWorkerPair(QObject* receiver,
@@ -127,11 +137,31 @@ io::ServerChannelWorker* ChannelSessionController::ensureServerWorker() {
     return serverWorker_.get();
 }
 
+quint64 ChannelSessionController::beginOpen(ChannelRole role) {
+    if (state_ == io::ChannelState::Opening || state_ == io::ChannelState::Open) {
+        closeChannel();
+    }
+    activeRole_ = role;
+    const quint64 gen = ++generation_;
+    transitionTo(io::ChannelState::Opening);
+    return gen;
+}
+
+void ChannelSessionController::dispatchWorkerClose() {
+    if (activeRole_ == ChannelRole::TcpServer && serverWorker_) {
+        QMetaObject::invokeMethod(serverWorker_.get(), "stopServer", Qt::QueuedConnection);
+    } else if (operationWorker_) {
+        QMetaObject::invokeMethod(operationWorker_.get(), "close", Qt::QueuedConnection);
+    }
+}
+
+bool ChannelSessionController::canSendPayload(const QByteArray& data) const noexcept {
+    return currentSnapshot_.sendControlsEnabled && !data.isEmpty();
+}
+
 void ChannelSessionController::openTcp(const QString& host, int port) {
     auto* worker = ensureOperationWorker();
-    const quint64 gen = ++generation_;
-    activeRole_ = ChannelRole::TcpClient;
-    transitionTo(io::ChannelState::Opening);
+    const quint64 gen = beginOpen(ChannelRole::TcpClient);
 
     QMetaObject::invokeMethod(worker, "openTcp",
                               Qt::QueuedConnection,
@@ -142,9 +172,7 @@ void ChannelSessionController::openTcp(const QString& host, int port) {
 
 void ChannelSessionController::openUdp(const QString& localIp, int localPort, const QString& remoteIp, int remotePort) {
     auto* worker = ensureOperationWorker();
-    const quint64 gen = ++generation_;
-    activeRole_ = ChannelRole::Udp;
-    transitionTo(io::ChannelState::Opening);
+    const quint64 gen = beginOpen(ChannelRole::Udp);
 
     QMetaObject::invokeMethod(worker, "openUdp",
                               Qt::QueuedConnection,
@@ -157,9 +185,7 @@ void ChannelSessionController::openUdp(const QString& localIp, int localPort, co
 
 void ChannelSessionController::openSerial(const io::SerialConfig& config) {
     auto* worker = ensureOperationWorker();
-    const quint64 gen = ++generation_;
-    activeRole_ = ChannelRole::Serial;
-    transitionTo(io::ChannelState::Opening);
+    const quint64 gen = beginOpen(ChannelRole::Serial);
 
     QMetaObject::invokeMethod(worker, "openSerial",
                               Qt::QueuedConnection,
@@ -169,9 +195,7 @@ void ChannelSessionController::openSerial(const io::SerialConfig& config) {
 
 void ChannelSessionController::openTcpServer(const QString& listenIp, int port, int maxClients) {
     auto* worker = ensureServerWorker();
-    const quint64 gen = ++generation_;
-    activeRole_ = ChannelRole::TcpServer;
-    transitionTo(io::ChannelState::Opening);
+    const quint64 gen = beginOpen(ChannelRole::TcpServer);
 
     QMetaObject::invokeMethod(worker, "openTcpServer",
                               Qt::QueuedConnection,
@@ -187,25 +211,13 @@ void ChannelSessionController::closeChannel() {
         emit autoSendStateChanged(false);
     }
 
-    if (state_ == io::ChannelState::Opening) {
-        // Discard any in-flight connection response from an earlier generation
-        ++generation_;
-        transitionTo(io::ChannelState::Closing);
-        if (activeRole_ == ChannelRole::TcpServer && serverWorker_) {
-            QMetaObject::invokeMethod(serverWorker_.get(), "stopServer", Qt::QueuedConnection);
-        } else if (operationWorker_) {
-            QMetaObject::invokeMethod(operationWorker_.get(), "close", Qt::QueuedConnection);
+    if (state_ == io::ChannelState::Opening || state_ == io::ChannelState::Open) {
+        if (state_ == io::ChannelState::Opening) {
+            // Discard any in-flight connection response from an earlier generation.
+            ++generation_;
         }
-        return;
-    }
-
-    if (state_ == io::ChannelState::Open) {
         transitionTo(io::ChannelState::Closing);
-        if (activeRole_ == ChannelRole::TcpServer && serverWorker_) {
-            QMetaObject::invokeMethod(serverWorker_.get(), "stopServer", Qt::QueuedConnection);
-        } else if (operationWorker_) {
-            QMetaObject::invokeMethod(operationWorker_.get(), "close", Qt::QueuedConnection);
-        }
+        dispatchWorkerClose();
         return;
     }
 
@@ -215,7 +227,7 @@ void ChannelSessionController::closeChannel() {
 }
 
 void ChannelSessionController::write(const QByteArray& data) {
-    if (!currentSnapshot_.sendControlsEnabled || data.isEmpty()) {
+    if (!canSendPayload(data)) {
         return;
     }
     if (activeRole_ == ChannelRole::TcpServer) {
@@ -229,7 +241,7 @@ void ChannelSessionController::write(const QByteArray& data) {
 }
 
 void ChannelSessionController::writeToClient(int clientId, const QByteArray& data) {
-    if (!currentSnapshot_.sendControlsEnabled || data.isEmpty()) {
+    if (!canSendPayload(data)) {
         return;
     }
     if (serverWorker_) {
@@ -241,7 +253,7 @@ void ChannelSessionController::writeToClient(int clientId, const QByteArray& dat
 }
 
 void ChannelSessionController::writeToClients(const QList<int>& clientIds, const QByteArray& data) {
-    if (!currentSnapshot_.sendControlsEnabled || data.isEmpty() || clientIds.isEmpty()) {
+    if (!canSendPayload(data) || clientIds.isEmpty()) {
         return;
     }
     for (int clientId : clientIds) {
@@ -373,8 +385,18 @@ void ChannelSessionController::onWorkerStateChanged(io::ChannelState nextState, 
     transitionTo(nextState);
 }
 
+void ChannelSessionController::refreshSnapshot() {
+    updateSnapshot(false);
+}
+
 void ChannelSessionController::transitionTo(io::ChannelState nextState) {
     if (nextState == state_) {
+        return;
+    }
+    if (!isValidSessionTransition(state_, nextState)) {
+        SPDLOG_WARN("ChannelSessionController: rejected invalid state transition {} -> {}",
+                    static_cast<int>(state_),
+                    static_cast<int>(nextState));
         return;
     }
 
