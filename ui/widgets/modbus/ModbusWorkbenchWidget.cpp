@@ -23,6 +23,7 @@
 
 #include "Config.h"
 #include "common/ModbusDataHelper.h"
+#include "common/ThemeUi.h"
 #include "infra/config/ISettingsService.h"
 #include "core/common/SettingsKeys.h"
 #include "modbus/base/ModbusAduBuilder.h"
@@ -339,6 +340,7 @@ void ModbusWorkbenchWidget::setupUi() {
     connect(stopPollShortcut_, &QShortcut::activated, this, [this]() { if (isPolling_) onExecuteClicked(); });
     updateRequestDataState(functionCode());
     retranslateUi();
+    applyThemeStyles();
 }
 
 QWidget* ModbusWorkbenchWidget::createStandardWidget() {
@@ -364,7 +366,6 @@ void ModbusWorkbenchWidget::setupAddressingSection(QWidget* parent, QVBoxLayout*
 
     addressWarningLabel_ = new QLabel(addressingGroup_);
     addressWarningLabel_->setObjectName(QStringLiteral("workbenchAddressWarning"));
-    addressWarningLabel_->setStyleSheet(QStringLiteral("color: #d32f2f; font-weight: bold;"));
     addressWarningLabel_->setWordWrap(true);
     addressWarningLabel_->hide();
     gl->addWidget(addressWarningLabel_);
@@ -472,7 +473,6 @@ void ModbusWorkbenchWidget::setupAddressAndQuantityRows(QGroupBox* group, QFormL
 
     addressPreviewLabel_ = new QLabel(addrContainer);
     addressPreviewLabel_->setObjectName(QStringLiteral("workbenchAddressPreview"));
-    addressPreviewLabel_->setStyleSheet(QStringLiteral("color: #757575; font-size: 11px;"));
     addrLayout->addWidget(addressPreviewLabel_);
     form->addRow(startAddrLabel_, addrContainer);
 
@@ -502,7 +502,6 @@ void ModbusWorkbenchWidget::setupWriteSection(QWidget* parent, QVBoxLayout* layo
 
     writeWarningLabel_ = new QLabel(requestDataGroup_);
     writeWarningLabel_->setObjectName(QStringLiteral("workbenchWriteWarning"));
-    writeWarningLabel_->setStyleSheet(QStringLiteral("color: #d32f2f; font-weight: bold;"));
     writeWarningLabel_->setWordWrap(true);
     writeWarningLabel_->hide();
     wl->addWidget(writeWarningLabel_);
@@ -556,7 +555,6 @@ void ModbusWorkbenchWidget::setupReadPlaceholderPage(QWidget* stackWidget) {
     layout->setSpacing(2);
     readPlaceholderLabel_ = new QLabel(page);
     readPlaceholderLabel_->setObjectName(QStringLiteral("workbenchReadPlaceholder"));
-    readPlaceholderLabel_->setStyleSheet(QStringLiteral("color: #757575; font-size: 11px; font-style: italic;"));
     readPlaceholderLabel_->setWordWrap(true);
     layout->addWidget(readPlaceholderLabel_);
     requestDataStackedLayout_->addWidget(page);
@@ -656,13 +654,11 @@ void ModbusWorkbenchWidget::setupExecutionSection(QWidget* parent, QVBoxLayout* 
 
     writePollWarningBadge_ = new QLabel(executionGroup_);
     writePollWarningBadge_->setObjectName(QStringLiteral("workbenchWritePollBadge"));
-    writePollWarningBadge_->setStyleSheet(QStringLiteral("color: #e65100; font-weight: bold;"));
     writePollWarningBadge_->hide();
     gl->addWidget(writePollWarningBadge_);
 
     guardHintLabel_ = new QLabel(executionGroup_);
     guardHintLabel_->setObjectName(QStringLiteral("workbenchGuardHint"));
-    guardHintLabel_->setStyleSheet(QStringLiteral("color: #757575; font-size: 11px;"));
     guardHintLabel_->setWordWrap(true);
     guardHintLabel_->hide();
     gl->addWidget(guardHintLabel_);
@@ -1040,11 +1036,43 @@ bool ModbusWorkbenchWidget::validateInputs() {
     return addrValid && writeValid;
 }
 
+void ModbusWorkbenchWidget::updateAddressErrorBorder() {
+    if (!addressEdit_) return;
+    if (lastAddressValid_) {
+        addressEdit_->setStyleSheet(QString());
+        return;
+    }
+    const QString errHex = ui::common::theme_ui::errorTextColor(palette()).name(QColor::HexRgb);
+    addressEdit_->setStyleSheet(QStringLiteral("border: 1px solid %1;").arg(errHex));
+}
+
+void ModbusWorkbenchWidget::applyThemeStyles() {
+    const QPalette& pal = palette();
+    const QString errStyle = QStringLiteral("color: %1; font-weight: bold;")
+        .arg(ui::common::theme_ui::errorTextColor(pal).name(QColor::HexRgb));
+    const QString mutedHex = ui::common::theme_ui::mutedTextColor(pal).name(QColor::HexRgb);
+    const QString mutedStyle = QStringLiteral("color: %1; font-size: 11px;").arg(mutedHex);
+    const QString warnStyle = QStringLiteral("color: %1; font-weight: bold;")
+        .arg(ui::common::theme_ui::warningTextColor(pal).name(QColor::HexRgb));
+
+    if (addressWarningLabel_) addressWarningLabel_->setStyleSheet(errStyle);
+    if (writeWarningLabel_) writeWarningLabel_->setStyleSheet(errStyle);
+    if (addressPreviewLabel_) addressPreviewLabel_->setStyleSheet(mutedStyle);
+    if (guardHintLabel_) guardHintLabel_->setStyleSheet(mutedStyle);
+    if (readPlaceholderLabel_) {
+        readPlaceholderLabel_->setStyleSheet(QStringLiteral("color: %1; font-size: 11px; font-style: italic;").arg(mutedHex));
+    }
+    if (writePollWarningBadge_) writePollWarningBadge_->setStyleSheet(warnStyle);
+    updateAddressErrorBorder();
+    updateExecuteButtonAppearance();
+}
+
 void ModbusWorkbenchWidget::updateWarningAndActionState(
     bool addrValid, const QString& addrError, bool writeValid, const QString& writeError, uint8_t sid) {
+    lastAddressValid_ = addrValid;
     addressWarningLabel_->setVisible(!addrValid);
     if (!addrValid) addressWarningLabel_->setText(addrError);
-    addressEdit_->setStyleSheet(!addrValid ? QStringLiteral("border: 1px solid #d32f2f;") : QString());
+    updateAddressErrorBorder();
 
     const bool showWriteErr = !writeValid && writePayloadDirty_;
     writeWarningLabel_->setVisible(showWriteErr);
@@ -1278,7 +1306,8 @@ void ModbusWorkbenchWidget::updateExecuteButtonAppearance() {
     } else if (::modbus::base::function_traits::isWriteOperation(functionCode())) {
         executeBtn_->setText(tr("Write (F5)"));
         executeBtn_->setShortcut(QKeySequence(Qt::Key_F5));
-        executeBtn_->setStyleSheet(QStringLiteral("border: 1px solid #e65100; font-weight: bold;"));
+        const QString warnHex = ui::common::theme_ui::warningTextColor(palette()).name(QColor::HexRgb);
+        executeBtn_->setStyleSheet(QStringLiteral("border: 1px solid %1; font-weight: bold;").arg(warnHex));
     } else {
         executeBtn_->setText(tr("Execute (F5)"));
         executeBtn_->setShortcut(QKeySequence(Qt::Key_F5));
@@ -1316,6 +1345,8 @@ void ModbusWorkbenchWidget::retranslateUi() {
 void ModbusWorkbenchWidget::changeEvent(QEvent* event) {
     if (event->type() == QEvent::LanguageChange) {
         retranslateUi();
+    } else if (event->type() == QEvent::PaletteChange) {
+        applyThemeStyles();
     }
     QWidget::changeEvent(event);
 }

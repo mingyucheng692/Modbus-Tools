@@ -13,9 +13,11 @@
 #include "infra/io/SerialConfig.h"
 
 class QComboBox;
+class QFrame;
 class QLabel;
 class QStackedWidget;
 class QSplitter;
+class QToolButton;
 class QVBoxLayout;
 
 namespace infra::config {
@@ -78,6 +80,7 @@ public:
     [[nodiscard]] ui::widgets::modbus::ModbusTelemetryWidget* telemetryWidget() const noexcept { return telemetryWidget_; }
     [[nodiscard]] QLabel* protocolLabel() const noexcept { return protocolLabel_; }
     [[nodiscard]] QLabel* statusBannerLabel() const noexcept { return statusBannerLabel_; }
+    [[nodiscard]] QToolButton* statusBannerCloseButton() const noexcept { return statusBannerCloseBtn_; }
     [[nodiscard]] QComboBox* protocolCombo() const noexcept { return protocolCombo_; }
 
 signals:
@@ -104,6 +107,7 @@ private:
     void setupSplitterBody();
     void switchToProtocol(::modbus::base::ModbusMode mode);
     void applyProtocolSettingsGroup(::modbus::base::ModbusMode mode);
+    void applyStatusBannerTheme();
     void retranslateUi();
 
     infra::config::ISettingsService* settingsService_ = nullptr;
@@ -122,7 +126,10 @@ private:
 
     ui::widgets::modbus::ModbusWorkbenchWidget* workbenchWidget_ = nullptr;
     ui::widgets::modbus::ModbusTelemetryWidget* telemetryWidget_ = nullptr;
+    QFrame* statusBannerWidget_ = nullptr;
     QLabel* statusBannerLabel_ = nullptr;
+    QToolButton* statusBannerCloseBtn_ = nullptr;
+    bool statusBannerIsError_ = false;
     QSplitter* splitter_ = nullptr;
 };
 

@@ -315,6 +315,39 @@ TEST(I18nWidgets, ModbusPage_StatusBannerAndProtocolComboGuard)
     EXPECT_TRUE(combo->isEnabled());
 }
 
+TEST(I18nWidgets, ModbusPage_StatusBannerDismissClearsOnProtocolSwitchAndAdaptsDarkPalette) {
+    tests::mocks::FakeSettingsService settingsService;
+    ui::views::modbus::ModbusPage page(&settingsService);
+
+    auto* banner = page.statusBannerLabel();
+    auto* closeBtn = page.statusBannerCloseButton();
+    auto* bannerFrame = page.findChild<QFrame*>(QStringLiteral("modbusStatusBannerWidget"));
+    ASSERT_NE(banner, nullptr);
+    ASSERT_NE(closeBtn, nullptr);
+    ASSERT_NE(bannerFrame, nullptr);
+
+    // Dismiss via close button
+    page.showStatusMessage(QStringLiteral("Timed out"), true);
+    EXPECT_FALSE(banner->isHidden());
+    closeBtn->click();
+    EXPECT_TRUE(banner->isHidden());
+
+    // Protocol switch clears stale banner
+    page.showStatusMessage(QStringLiteral("Old TCP error"), true);
+    EXPECT_FALSE(banner->isHidden());
+    page.setProtocolType(::modbus::parser::ProtocolType::Rtu);
+    EXPECT_TRUE(banner->isHidden());
+
+    // Dark palette adapts banner stylesheet colors
+    QPalette darkPal = page.palette();
+    darkPal.setColor(QPalette::Window, QColor(0x1E, 0x1E, 0x1E));
+    page.setPalette(darkPal);
+    page.showStatusMessage(QStringLiteral("Dark error"), true);
+    QCoreApplication::processEvents();
+    EXPECT_TRUE(bannerFrame->styleSheet().contains(QStringLiteral("#3b1c20")));
+    EXPECT_TRUE(bannerFrame->styleSheet().contains(QStringLiteral("#ffb4ab")));
+}
+
 TEST(I18nWidgets, DisclaimerDialog_RetranslatesAcrossThreeLocales)
 {
     ui::widgets::DisclaimerDialog dialog;

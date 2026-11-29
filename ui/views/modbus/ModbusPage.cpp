@@ -6,6 +6,7 @@
 #include "infra/config/ISettingsService.h"
 #include "../../application/modbus/ModbusPagePresenter.h"
 #include "../../common/ConnectionAlert.h"
+#include "../../common/ThemeUi.h"
 #include "../../widgets/BaseConnectionWidget.h"
 #include "../../widgets/CompactStackedWidget.h"
 #include "../../widgets/CollapsibleSection.h"
@@ -15,10 +16,12 @@
 #include "../../widgets/modbus/ModbusTelemetryWidget.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
+#include <QFrame>
 #include <QLabel>
 #include <QComboBox>
 #include <QStackedWidget>
 #include <QSplitter>
+#include <QToolButton>
 #include <QEvent>
 #include <QSignalBlocker>
 
@@ -179,11 +182,30 @@ void ModbusPage::bindConnectionBarSignals() {
 }
 
 void ModbusPage::setupStatusBanner(QVBoxLayout* mainLayout) {
-    statusBannerLabel_ = new QLabel(this);
+    statusBannerWidget_ = new QFrame(this);
+    statusBannerWidget_->setObjectName(QStringLiteral("modbusStatusBannerWidget"));
+    auto* bannerLayout = new QHBoxLayout(statusBannerWidget_);
+    bannerLayout->setContentsMargins(8, 4, 4, 4);
+    bannerLayout->setSpacing(6);
+
+    statusBannerLabel_ = new QLabel(statusBannerWidget_);
     statusBannerLabel_->setObjectName(QStringLiteral("modbusStatusBannerLabel"));
     statusBannerLabel_->setWordWrap(true);
     statusBannerLabel_->hide();
-    mainLayout->addWidget(statusBannerLabel_);
+    bannerLayout->addWidget(statusBannerLabel_, 1);
+
+    statusBannerCloseBtn_ = new QToolButton(statusBannerWidget_);
+    statusBannerCloseBtn_->setObjectName(QStringLiteral("modbusStatusBannerCloseBtn"));
+    statusBannerCloseBtn_->setText(QStringLiteral("×"));
+    statusBannerCloseBtn_->setAutoRaise(true);
+    statusBannerCloseBtn_->setCursor(Qt::PointingHandCursor);
+    connect(statusBannerCloseBtn_, &QToolButton::clicked, this, [this]() {
+        showStatusMessage(QString(), false);
+    });
+    bannerLayout->addWidget(statusBannerCloseBtn_, 0, Qt::AlignTop);
+
+    statusBannerWidget_->hide();
+    mainLayout->addWidget(statusBannerWidget_);
 }
 
 void ModbusPage::setupSplitterBody() {
@@ -274,6 +296,7 @@ void ModbusPage::setProtocolType(::modbus::parser::ProtocolType protocol) {
 
     if (workbenchWidget_) workbenchWidget_->setProtocolType(protocol);
     if (telemetryWidget_) telemetryWidget_->setProtocolType(protocol);
+    showStatusMessage(QString(), false);
 }
 
 void ModbusPage::appendTrafficTelemetry(const ::ui::common::TrafficEvent& event) {
@@ -295,20 +318,26 @@ void ModbusPage::setLinkageState(bool active) {
     if (telemetryWidget_) telemetryWidget_->setLinkageState(active);
 }
 
+void ModbusPage::applyStatusBannerTheme() {
+    if (!statusBannerWidget_) return;
+    statusBannerWidget_->setStyleSheet(
+        ui::common::theme_ui::statusBannerStyleSheet(palette(), statusBannerIsError_));
+}
+
 void ModbusPage::showStatusMessage(const QString& message, bool isError) {
     setToolTip(message);
     if (!statusBannerLabel_) return;
     if (message.trimmed().isEmpty()) {
         statusBannerLabel_->clear();
         statusBannerLabel_->hide();
+        if (statusBannerWidget_) statusBannerWidget_->hide();
         return;
     }
-    const QString style = isError
-        ? QStringLiteral("background-color: #ffebee; color: #b71c1c; border: 1px solid #ef9a9a; border-radius: 3px; padding: 4px 8px;")
-        : QStringLiteral("background-color: #fff8e1; color: #5d4037; border: 1px solid #ffe082; border-radius: 3px; padding: 4px 8px;");
-    statusBannerLabel_->setStyleSheet(style);
+    statusBannerIsError_ = isError;
+    applyStatusBannerTheme();
     statusBannerLabel_->setText(message);
     statusBannerLabel_->show();
+    if (statusBannerWidget_) statusBannerWidget_->show();
 }
 
 void ModbusPage::updateModbusSettings(int timeoutMs, int retries, int retryIntervalMs) {
@@ -384,10 +413,17 @@ void ModbusPage::retranslateUi() {
     if (protoSection_) {
         protoSection_->setTitle(tr("Protocol:"));
     }
+    if (statusBannerCloseBtn_) {
+        statusBannerCloseBtn_->setToolTip(tr("Dismiss message"));
+    }
 }
 
 void ModbusPage::changeEvent(QEvent* event) {
-    if (event->type() == QEvent::LanguageChange) retranslateUi();
+    if (event->type() == QEvent::LanguageChange) {
+        retranslateUi();
+    } else if (event->type() == QEvent::PaletteChange && statusBannerWidget_ && !statusBannerWidget_->isHidden()) {
+        applyStatusBannerTheme();
+    }
     QWidget::changeEvent(event);
 }
 

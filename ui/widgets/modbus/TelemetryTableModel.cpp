@@ -5,6 +5,36 @@
 
 namespace ui::widgets::modbus {
 
+namespace {
+
+[[nodiscard]] QColor statusForegroundColor(StatusCategory category, bool dark) noexcept {
+    switch (category) {
+    case StatusCategory::Error:
+        return dark ? QColor(0xF2, 0x8B, 0x82) : QColor(220, 53, 69);
+    case StatusCategory::Warning:
+        return dark ? QColor(0xFF, 0xC1, 0x07) : QColor(180, 100, 0);
+    case StatusCategory::Info:
+        return dark ? QColor(0x58, 0xA6, 0xFF) : QColor(13, 110, 253);
+    case StatusCategory::Success:
+        return dark ? QColor(0x3F, 0xB9, 0x50) : QColor(25, 135, 84);
+    case StatusCategory::None:
+    default:
+        return dark ? QColor(0x9A, 0xA4, 0xB2) : QColor(108, 117, 125);
+    }
+}
+
+[[nodiscard]] QColor directionForegroundColor(::ui::common::TrafficDirection dir, bool dark) noexcept {
+    if (dir == ::ui::common::TrafficDirection::Tx) {
+        return dark ? QColor(0x58, 0xA6, 0xFF) : QColor(13, 110, 253);
+    }
+    if (dir == ::ui::common::TrafficDirection::Rx) {
+        return dark ? QColor(0x3F, 0xB9, 0x50) : QColor(25, 135, 84);
+    }
+    return dark ? QColor(0x9A, 0xA4, 0xB2) : QColor(108, 117, 125);
+}
+
+} // namespace
+
 TelemetryTableModel::TelemetryTableModel(QObject* parent)
     : QAbstractTableModel(parent) {
 }
@@ -83,12 +113,13 @@ QVariant TelemetryTableModel::data(const QModelIndex& index, int role) const {
 
     if (role == Qt::ForegroundRole) {
         if (index.column() == ColStatus) {
+            if (row.statusKind != RowStatusKind::Custom) {
+                return statusForegroundColor(row.statusCategory, darkMode_);
+            }
             return row.statusColor;
         }
         if (index.column() == ColDirection) {
-            if (row.event.direction == ::ui::common::TrafficDirection::Tx) return QColor(13, 110, 253);
-            if (row.event.direction == ::ui::common::TrafficDirection::Rx) return QColor(25, 135, 84);
-            return QColor(108, 117, 125);
+            return directionForegroundColor(row.event.direction, darkMode_);
         }
     }
 
@@ -190,6 +221,17 @@ void TelemetryTableModel::setProtocolType(::modbus::parser::ProtocolType protoco
     emit headerDataChanged(Qt::Horizontal, ColPayload, ColPayload);
     if (!rows_.empty()) {
         emit dataChanged(index(0, ColPayload), index(rowCount() - 1, ColPayload), {Qt::DisplayRole});
+    }
+}
+
+void TelemetryTableModel::setDarkMode(bool dark) {
+    if (darkMode_ == dark) {
+        return;
+    }
+    darkMode_ = dark;
+    if (!rows_.empty()) {
+        emit dataChanged(index(0, ColDirection), index(rowCount() - 1, ColDirection), {Qt::ForegroundRole});
+        emit dataChanged(index(0, ColStatus), index(rowCount() - 1, ColStatus), {Qt::ForegroundRole});
     }
 }
 

@@ -149,6 +149,8 @@ private:
     void updateExecuteButtonAppearance();
     void updateModeSwitchAvailability();
     void updateRawHelperButtonsState();
+    void applyThemeStyles();
+    void updateAddressErrorBorder();
     void updateGuardAppearance();
     void updateAddressDisplay();
     void updateRequestDataState(uint8_t fc);
@@ -189,6 +191,7 @@ private:
     int registerDataRadix_ = 10;
     bool writePayloadDirty_ = false;
     bool fc05IsOn_ = true;
+    bool lastAddressValid_ = true;
 
     // UI Widgets
     QButtonGroup* modeGroup_ = nullptr;

@@ -3,6 +3,7 @@
 #include "ModbusTelemetryWidget.h"
 #include "Config.h"
 #include "common/FileExporter.h"
+#include "common/ThemeUi.h"
 #include "modbus/base/ModbusFunctionTraits.h"
 #include "analyzer/AnalyzerExporter.h"
 #include <QVBoxLayout>
@@ -75,6 +76,7 @@ void ModbusTelemetryWidget::setupUi() {
     batchTimer_ = new QTimer(this);
     batchTimer_->setInterval(kBatchIntervalMs);
     connect(batchTimer_, &QTimer::timeout, this, &ModbusTelemetryWidget::processBatchTimeout);
+    applyThemeStyles();
 }
 
 void ModbusTelemetryWidget::setupToolbar() {
@@ -142,7 +144,6 @@ void ModbusTelemetryWidget::setupToolbar() {
 
     overflowLabel_ = new QLabel(toolbarWidget_);
     overflowLabel_->setObjectName(QStringLiteral("telemetryOverflowLabel"));
-    overflowLabel_->setStyleSheet(QStringLiteral("color: #DC3545; font-weight: bold;"));
     overflowLabel_->hide();
 
     applyToolbarLayout(isTwoRowToolbar_);
@@ -244,12 +245,10 @@ void ModbusTelemetryWidget::setupMetricsRibbon() {
 
     txStatsLabel_ = new QLabel(metricsRibbon_);
     txStatsLabel_->setObjectName(QStringLiteral("telemetryTxStatsLabel"));
-    txStatsLabel_->setStyleSheet(QStringLiteral("color: #1976D2; font-weight: bold; font-family: monospace;"));
     ribbonLayout->addWidget(txStatsLabel_);
 
     rxStatsLabel_ = new QLabel(metricsRibbon_);
     rxStatsLabel_->setObjectName(QStringLiteral("telemetryRxStatsLabel"));
-    rxStatsLabel_->setStyleSheet(QStringLiteral("color: #388E3C; font-weight: bold; font-family: monospace;"));
     ribbonLayout->addWidget(rxStatsLabel_);
 
     errStatsLabel_ = new QLabel(metricsRibbon_);
@@ -258,7 +257,6 @@ void ModbusTelemetryWidget::setupMetricsRibbon() {
 
     rttStatsLabel_ = new QLabel(metricsRibbon_);
     rttStatsLabel_->setObjectName(QStringLiteral("telemetryRttStatsLabel"));
-    rttStatsLabel_->setStyleSheet(QStringLiteral("color: #616161; font-family: monospace;"));
     ribbonLayout->addWidget(rttStatsLabel_);
 
     ribbonLayout->addStretch(1);
@@ -637,7 +635,35 @@ void ModbusTelemetryWidget::updateMetrics(int tx, int rx, int err, int rttMs) {
     updateMetricsRibbon();
 }
 
+void ModbusTelemetryWidget::applyThemeStyles() {
+    const QPalette& pal = palette();
+    const QString errHex = ui::common::theme_ui::errorTextColor(pal).name(QColor::HexRgb);
+    const QString infoHex = ui::common::theme_ui::infoTextColor(pal).name(QColor::HexRgb);
+    const QString successHex = ui::common::theme_ui::successTextColor(pal).name(QColor::HexRgb);
+    const QString mutedHex = ui::common::theme_ui::mutedTextColor(pal).name(QColor::HexRgb);
+
+    if (overflowLabel_) {
+        overflowLabel_->setStyleSheet(QStringLiteral("color: %1; font-weight: bold;").arg(errHex));
+    }
+    if (txStatsLabel_) {
+        txStatsLabel_->setStyleSheet(QStringLiteral("color: %1; font-weight: bold; font-family: monospace;").arg(infoHex));
+    }
+    if (rxStatsLabel_) {
+        rxStatsLabel_->setStyleSheet(QStringLiteral("color: %1; font-weight: bold; font-family: monospace;").arg(successHex));
+    }
+    if (rttStatsLabel_) {
+        rttStatsLabel_->setStyleSheet(QStringLiteral("color: %1; font-family: monospace;").arg(mutedHex));
+    }
+    if (tableModel_) {
+        tableModel_->setDarkMode(ui::common::theme_ui::isDarkPalette(pal));
+    }
+    updateMetricsRibbon();
+}
+
 void ModbusTelemetryWidget::updateMetricsRibbon() {
+    const QPalette& pal = palette();
+    const QString errHex = ui::common::theme_ui::errorTextColor(pal).name(QColor::HexRgb);
+    const QString mutedHex = ui::common::theme_ui::mutedTextColor(pal).name(QColor::HexRgb);
     if (txStatsLabel_) {
         txStatsLabel_->setText(tr("TX: %1").arg(txCount_));
     }
@@ -647,8 +673,8 @@ void ModbusTelemetryWidget::updateMetricsRibbon() {
     if (errStatsLabel_) {
         errStatsLabel_->setText(tr("ERR: %1").arg(errCount_));
         errStatsLabel_->setStyleSheet(errCount_ > 0
-            ? QStringLiteral("color: #D32F2F; font-weight: bold; font-family: monospace;")
-            : QStringLiteral("color: #757575; font-family: monospace;"));
+            ? QStringLiteral("color: %1; font-weight: bold; font-family: monospace;").arg(errHex)
+            : QStringLiteral("color: %1; font-family: monospace;").arg(mutedHex));
     }
     if (rttStatsLabel_) {
         rttStatsLabel_->setText(rttMs_ > 0 ? tr("RTT: %1 ms").arg(rttMs_) : tr("RTT: --"));
@@ -1057,6 +1083,8 @@ void ModbusTelemetryWidget::keyPressEvent(QKeyEvent* event) {
 void ModbusTelemetryWidget::changeEvent(QEvent* event) {
     if (event->type() == QEvent::LanguageChange) {
         retranslateUi();
+    } else if (event->type() == QEvent::PaletteChange) {
+        applyThemeStyles();
     }
     QWidget::changeEvent(event);
 }

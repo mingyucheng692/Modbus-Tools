@@ -136,3 +136,41 @@ TEST(TelemetryTableModelTest, AsciiProtocol_FormatsWireTextAndLocalTimestamp) {
               row.event.timestamp.toLocalTime().toString(QStringLiteral("hh:mm:ss.zzz")));
 }
 
+TEST(TelemetryTableModelTest, DarkMode_AdaptsDirectionAndDerivedStatusColors) {
+    TelemetryTableModel model;
+
+    TelemetryRowView txRow;
+    txRow.rowId = model.nextRowId();
+    txRow.event.direction = TrafficDirection::Tx;
+    txRow.event.payload = QByteArray::fromHex("010300000002");
+    deriveRowStatus(txRow);
+
+    TelemetryRowView sysErrRow;
+    sysErrRow.rowId = model.nextRowId();
+    sysErrRow.event.direction = TrafficDirection::None;
+    sysErrRow.event.level = TrafficEventLevel::Error;
+    sysErrRow.event.summary = QStringLiteral("Timeout");
+    deriveRowStatus(sysErrRow);
+
+    TelemetryRowView customRow;
+    customRow.rowId = model.nextRowId();
+    customRow.event.direction = TrafficDirection::None;
+    customRow.statusText = QStringLiteral("Custom");
+    customRow.statusColor = QColor(12, 34, 56);
+
+    model.appendRows({txRow, sysErrRow, customRow});
+    EXPECT_FALSE(model.isDarkMode());
+    EXPECT_EQ(model.data(model.index(0, TelemetryTableModel::ColDirection), Qt::ForegroundRole).value<QColor>(),
+              QColor(13, 110, 253));
+
+    model.setDarkMode(true);
+    EXPECT_TRUE(model.isDarkMode());
+    EXPECT_EQ(model.data(model.index(0, TelemetryTableModel::ColDirection), Qt::ForegroundRole).value<QColor>(),
+              QColor(0x58, 0xA6, 0xFF));
+    EXPECT_EQ(model.data(model.index(1, TelemetryTableModel::ColStatus), Qt::ForegroundRole).value<QColor>(),
+              QColor(0xF2, 0x8B, 0x82));
+    // Custom status rows keep caller-provided color
+    EXPECT_EQ(model.data(model.index(2, TelemetryTableModel::ColStatus), Qt::ForegroundRole).value<QColor>(),
+              QColor(12, 34, 56));
+}
+

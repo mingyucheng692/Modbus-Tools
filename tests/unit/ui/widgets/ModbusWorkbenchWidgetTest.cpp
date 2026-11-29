@@ -937,6 +937,26 @@ TEST_F(ModbusWorkbenchWidgetTest, RawHelperButtons_FollowProtocolType) {
     EXPECT_TRUE(cleanHexBtn->isEnabled());
 }
 
+TEST_F(ModbusWorkbenchWidgetTest, PaletteChange_AdaptsColorsForDarkAndLightModes) {
+    QPalette lightPal = widget_->palette();
+    lightPal.setColor(QPalette::Window, QColor(0xF5, 0xF5, 0xF5));
+    widget_->setPalette(lightPal);
+    QCoreApplication::processEvents();
+
+    widget_->setFunctionCode(0x06);
+    EXPECT_TRUE(widget_->executeButton()->styleSheet().contains(QStringLiteral("#e65100")));
+    EXPECT_TRUE(widget_->addressPreviewLabel()->styleSheet().contains(QStringLiteral("#616161")));
+
+    QPalette darkPal = widget_->palette();
+    darkPal.setColor(QPalette::Window, QColor(0x1E, 0x1E, 0x1E));
+    widget_->setPalette(darkPal);
+    QCoreApplication::processEvents();
+
+    EXPECT_TRUE(widget_->executeButton()->styleSheet().contains(QStringLiteral("#ffb74d")));
+    EXPECT_TRUE(widget_->addressPreviewLabel()->styleSheet().contains(QStringLiteral("#9aa4b2")));
+    EXPECT_TRUE(widget_->addressWarningLabel()->styleSheet().contains(QStringLiteral("#f28b82")));
+}
+
 
 
 

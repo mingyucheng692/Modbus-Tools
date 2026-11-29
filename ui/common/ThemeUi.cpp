@@ -117,6 +117,46 @@ QIcon buildModeIcon(const QPalette& palette, Theme::Mode mode, int baseSize) {
 
 // --- Static UI helpers (formerly ThemeUiHelpers.cpp + ThemeVisuals.cpp) ---
 
+bool ui::common::theme_ui::isDarkPalette(const QPalette& palette) noexcept {
+    return palette.color(QPalette::Window).lightness() < 128;
+}
+
+QColor ui::common::theme_ui::mutedTextColor(const QPalette& palette) noexcept {
+    return isDarkPalette(palette) ? QColor(0x9A, 0xA4, 0xB2) : QColor(0x61, 0x61, 0x61);
+}
+
+QColor ui::common::theme_ui::errorTextColor(const QPalette& palette) noexcept {
+    return isDarkPalette(palette) ? QColor(0xF2, 0x8B, 0x82) : QColor(0xD3, 0x2F, 0x2F);
+}
+
+QColor ui::common::theme_ui::warningTextColor(const QPalette& palette) noexcept {
+    return isDarkPalette(palette) ? QColor(0xFF, 0xB7, 0x4D) : QColor(0xE6, 0x51, 0x00);
+}
+
+QColor ui::common::theme_ui::infoTextColor(const QPalette& palette) noexcept {
+    return isDarkPalette(palette) ? QColor(0x58, 0xA6, 0xFF) : QColor(0x19, 0x76, 0xD2);
+}
+
+QColor ui::common::theme_ui::successTextColor(const QPalette& palette) noexcept {
+    return isDarkPalette(palette) ? QColor(0x3F, 0xB9, 0x50) : QColor(0x38, 0x8E, 0x3C);
+}
+
+QString ui::common::theme_ui::statusBannerStyleSheet(const QPalette& palette, bool isError) {
+    const bool dark = isDarkPalette(palette);
+    if (isError) {
+        return dark
+            ? QStringLiteral("QFrame#modbusStatusBannerWidget { background-color: #3b1c20; border: 1px solid #8c3740; border-radius: 3px; } "
+                             "QFrame#modbusStatusBannerWidget QLabel, QFrame#modbusStatusBannerWidget QToolButton { color: #ffb4ab; background: transparent; border: none; }")
+            : QStringLiteral("QFrame#modbusStatusBannerWidget { background-color: #ffebee; border: 1px solid #ef9a9a; border-radius: 3px; } "
+                             "QFrame#modbusStatusBannerWidget QLabel, QFrame#modbusStatusBannerWidget QToolButton { color: #b71c1c; background: transparent; border: none; }");
+    }
+    return dark
+        ? QStringLiteral("QFrame#modbusStatusBannerWidget { background-color: #362c14; border: 1px solid #8a6d1f; border-radius: 3px; } "
+                         "QFrame#modbusStatusBannerWidget QLabel, QFrame#modbusStatusBannerWidget QToolButton { color: #ffe082; background: transparent; border: none; }")
+        : QStringLiteral("QFrame#modbusStatusBannerWidget { background-color: #fff8e1; border: 1px solid #ffe082; border-radius: 3px; } "
+                         "QFrame#modbusStatusBannerWidget QLabel, QFrame#modbusStatusBannerWidget QToolButton { color: #5d4037; background: transparent; border: none; }");
+}
+
 void ui::common::theme_ui::applyNavigationTheme(const QPalette& palette,
                                                  QWidget* navigationPane,
                                                  QToolButton* navigationToggleButton,

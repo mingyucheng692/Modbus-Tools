@@ -791,4 +791,22 @@ TEST_F(ModbusTelemetryWidgetTest, TableContextMenu_CopiesPurePayloadAndDisablesP
     EXPECT_EQ(payloadSpy.takeFirst().at(0).toString(), QStringLiteral(":010302006496"));
 }
 
+TEST_F(ModbusTelemetryWidgetTest, PaletteChange_UpdatesMetricsStylesAndModelDarkMode) {
+    QPalette lightPal = widget_->palette();
+    lightPal.setColor(QPalette::Window, QColor(0xF5, 0xF5, 0xF5));
+    widget_->setPalette(lightPal);
+    QCoreApplication::processEvents();
+    EXPECT_FALSE(widget_->tableModel()->isDarkMode());
+    EXPECT_TRUE(widget_->txStatsLabel()->styleSheet().contains(QStringLiteral("#1976d2")));
+
+    QPalette darkPal = widget_->palette();
+    darkPal.setColor(QPalette::Window, QColor(0x1E, 0x1E, 0x1E));
+    widget_->setPalette(darkPal);
+    QCoreApplication::processEvents();
+    EXPECT_TRUE(widget_->tableModel()->isDarkMode());
+    EXPECT_TRUE(widget_->txStatsLabel()->styleSheet().contains(QStringLiteral("#58a6ff")));
+    EXPECT_TRUE(widget_->rxStatsLabel()->styleSheet().contains(QStringLiteral("#3fb950")));
+    EXPECT_TRUE(widget_->rttStatsLabel()->styleSheet().contains(QStringLiteral("#9aa4b2")));
+}
+
 

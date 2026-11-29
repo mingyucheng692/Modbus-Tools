@@ -132,6 +132,7 @@ private:
     void setupMetricsRibbon();
     void updateInspectorContent(const TelemetryRowView* row);
     void updateMetricsRibbon();
+    void applyThemeStyles();
     void retranslateUi();
     void retranslateToolbarUi();
     void retranslateInspectorUi();
