@@ -22,9 +22,9 @@ constexpr char kDisclaimerBodySource[] = QT_TRANSLATE_NOOP(
     "This tool is provided \"AS IS\" for testing and analysis only.\n\n"
     "Improper operations may cause equipment damage or data loss.\n\n"
     "You are solely responsible for all operations.");
-constexpr char kLearnMoreSource[] = QT_TRANSLATE_NOOP("ui::widgets::DisclaimerDialog", "📄 Learn more");
-constexpr char kAgreeSource[] = QT_TRANSLATE_NOOP("ui::widgets::DisclaimerDialog", "✅ Agree");
-constexpr char kExitSource[] = QT_TRANSLATE_NOOP("ui::widgets::DisclaimerDialog", "❌ Exit");
+constexpr char kLearnMoreSource[] = QT_TRANSLATE_NOOP("ui::widgets::DisclaimerDialog", "Learn more");
+constexpr char kAgreeSource[] = QT_TRANSLATE_NOOP("ui::widgets::DisclaimerDialog", "Agree");
+constexpr char kExitSource[] = QT_TRANSLATE_NOOP("ui::widgets::DisclaimerDialog", "Exit");
 
 QString systemDisclaimerLocale() {
     QLocale locale = QLocale::system();
@@ -59,7 +59,7 @@ DisclaimerDialog::DisclaimerDialog(QWidget* parent)
 }
 
 void DisclaimerDialog::setupUi() {
-    setWindowTitle("⚠️ WARNING");
+    setWindowTitle("WARNING");
     setMinimumWidth(560);
 
     auto layout = new QVBoxLayout(this);
@@ -67,7 +67,7 @@ void DisclaimerDialog::setupUi() {
     layout->setSpacing(12);
 
     titleLabel_ = new QLabel(this);
-    titleLabel_->setText("⚠️ Disclaimer / 免责声明 / 免責聲明");
+    titleLabel_->setText("Disclaimer / 免责声明 / 免責聲明");
     titleLabel_->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     layout->addWidget(titleLabel_);
 

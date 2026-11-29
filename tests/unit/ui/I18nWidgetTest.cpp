@@ -360,18 +360,18 @@ TEST(I18nWidgets, DisclaimerDialog_RetranslatesAcrossThreeLocales)
 
     dialog.applyLanguage(QStringLiteral("en_US"));
     EXPECT_EQ(dialog.currentLanguage(), QStringLiteral("en_US"));
-    EXPECT_TRUE(hasButtonText(QStringLiteral("✅ Agree")));
+    EXPECT_TRUE(hasButtonText(QStringLiteral("Agree")));
 
     dialog.applyLanguage(QStringLiteral("zh_CN"));
     EXPECT_EQ(dialog.currentLanguage(), QStringLiteral("zh_CN"));
-    EXPECT_TRUE(hasButtonText(QStringLiteral("✅ 同意并继续")));
+    EXPECT_TRUE(hasButtonText(QStringLiteral("同意并继续")));
 
     dialog.applyLanguage(QStringLiteral("zh_TW"));
     EXPECT_EQ(dialog.currentLanguage(), QStringLiteral("zh_TW"));
-    EXPECT_TRUE(hasButtonText(QStringLiteral("✅ 同意並繼續")));
+    EXPECT_TRUE(hasButtonText(QStringLiteral("同意並繼續")));
 
     dialog.applyLanguage(QStringLiteral("en_US"));
-    EXPECT_TRUE(hasButtonText(QStringLiteral("✅ Agree")));
+    EXPECT_TRUE(hasButtonText(QStringLiteral("Agree")));
 }
 
 TEST(I18nWidgets, MainWindow_RetranslateUiUpdatesThemeToggleTooltip)

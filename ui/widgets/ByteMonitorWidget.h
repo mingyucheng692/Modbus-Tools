@@ -18,8 +18,11 @@ class QComboBox;
 class QPushButton;
 class QLabel;
 class QButtonGroup;
+class QGridLayout;
+class QResizeEvent;
 class QTimer;
 class QEvent;
+class QVBoxLayout;
 
 namespace infra::config {
 class ISettingsService;
@@ -46,14 +49,19 @@ public:
     explicit ByteMonitorWidget(infra::config::ISettingsService* settingsService, QWidget* parent = nullptr);
     ~ByteMonitorWidget() noexcept override;
 
+    [[nodiscard]] QSize minimumSizeHint() const override;
+
     void appendTx(const QByteArray& data);
     void appendRx(const QByteArray& data);
     void appendInfo(const QString& message);
     void appendError(const QString& message);
     void appendWarn(const QString& message);
     void clear();
+    void resetStats();
+    [[nodiscard]] bool hasEntries() const;
     void appendMessage(bool isTx, const QByteArray& data);
     void appendMessageWithClient(bool isTx, const QByteArray& data, int clientId);
+    void appendMessageWithPeer(bool isTx, const QByteArray& data, const QString& peerLabel);
     void setSettingsGroup(const QString& group);
 
 signals:
@@ -63,6 +71,7 @@ private slots:
     void onTxData(QByteArray data);
     void onRxData(QByteArray data);
     void onClientTrafficData(bool isTx, QByteArray data, int clientId);
+    void onPeerTrafficData(bool isTx, QByteArray data, const QString& peerLabel);
     void onInfoMessage(QString message);
     void onErrorMessage(QString message);
     void onWarnMessage(QString message);
@@ -87,6 +96,9 @@ private:
     };
 
     void setupUi();
+    void setupToolbar(QVBoxLayout* mainLayout);
+    void applyToolbarLayout(bool twoRow);
+    void updateToolbarLayout(int availableWidth);
     void enqueueTraffic(bool isTx, QByteArray data, const QString& clientLabel);
     void enqueueStatusMessage(PendingLine::Kind kind, QString message);
     void enqueuePendingLine(PendingLine&& line);
@@ -103,6 +115,7 @@ private:
     void saveSettings();
     void retranslateUi();
     void changeEvent(QEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
 
     LogListModel* logModel_ = nullptr;
     TrafficStats stats_;
@@ -110,6 +123,10 @@ private:
     qint64 lastAppendTimeMs_ = 0;
 
     QListView* logView_ = nullptr;
+    QGridLayout* toolbarGrid_ = nullptr;
+    QWidget* toolbarLeft_ = nullptr;
+    QWidget* toolbarRight_ = nullptr;
+    bool toolbarTwoRow_ = false;
     QButtonGroup* displayGroup_ = nullptr;
     QComboBox* timestampCombo_ = nullptr;
     QCheckBox* showTxCheck_ = nullptr;

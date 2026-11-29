@@ -5,11 +5,14 @@
 #include "ChannelBase.h"
 #include <QUdpSocket>
 #include <QHostAddress>
+#include <functional>
 
 namespace io {
 
 class UdpChannel : public ChannelBase {
 public:
+    using DatagramMonitor = std::function<void(bool isTx, const QByteArray& data, const QString& peerLabel)>;
+
     UdpChannel();
     ~UdpChannel() noexcept override;
 
@@ -21,6 +24,7 @@ public:
 
     void setBindEndpoint(const QString& localIp, int localPort);
     void setRemotePeer(const QString& remoteIp, int remotePort);
+    void setDatagramMonitor(DatagramMonitor monitor);
 
 private:
     [[nodiscard]] bool hasRemotePeer() const noexcept {
@@ -35,6 +39,7 @@ private:
     quint16 localPort_ = 0;
     QHostAddress remoteAddress_;
     quint16 remotePort_ = 0;
+    DatagramMonitor datagramMonitor_;
 };
 
 } // namespace io

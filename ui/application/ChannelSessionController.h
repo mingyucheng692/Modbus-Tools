@@ -137,6 +137,7 @@ signals:
     void unexpectedDisconnectDetected();
     void errorOccurred(const QString& deviceHint, io::ChannelErrorCode code, const QString& message);
     void trafficOccurred(bool isTx, const QByteArray& data);
+    void peerTrafficOccurred(bool isTx, const QByteArray& data, const QString& peerLabel);
     void clientTrafficOccurred(bool isTx, const QByteArray& data, int clientId);
     void clientConnected(int clientId, const QString& peerInfo);
     void clientDisconnected(int clientId);

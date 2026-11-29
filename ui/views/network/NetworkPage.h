@@ -92,7 +92,6 @@ private:
     widgets::ServerClientPanel* serverClientPanel_ = nullptr;
     widgets::ByteMonitorWidget* monitor_ = nullptr;
     widgets::GenericInputWidget* inputWidget_ = nullptr;
-    widgets::CollapsibleSection* inputSection_ = nullptr;
 };
 
 } // namespace ui::views::network

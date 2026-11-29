@@ -15,6 +15,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QEventLoop>
+#include <QLabel>
 #include <QLineEdit>
 #include <QListView>
 #include <QNetworkDatagram>
@@ -22,6 +23,7 @@
 #include <QScrollArea>
 #include <QSignalSpy>
 #include <QSpinBox>
+#include <QSplitter>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTextEdit>
@@ -78,7 +80,39 @@ TEST(NetworkPageTest, Layout_720x480_NoOuterScrollAreaAndSectionsSync) {
     EXPECT_EQ(combo->count(), 3);
 
     auto sections = view.findChildren<ui::widgets::CollapsibleSection*>();
-    EXPECT_GE(sections.size(), 2);
+    EXPECT_EQ(sections.size(), 4);
+
+    auto* bodySplitter = view.findChild<QSplitter*>(QStringLiteral("networkBodySplitter"));
+    auto* centerSplitter = view.findChild<QSplitter*>(QStringLiteral("networkCenterSplitter"));
+    ASSERT_NE(bodySplitter, nullptr);
+    ASSERT_NE(centerSplitter, nullptr);
+    EXPECT_EQ(bodySplitter->orientation(), Qt::Vertical);
+    EXPECT_EQ(centerSplitter->orientation(), Qt::Horizontal);
+}
+
+TEST(NetworkPageTest, SwitchProtocol_PreservesLogsResetsStatsAndAppendsSeparator) {
+    tests::mocks::FakeSettingsService settings;
+    Network view(&settings);
+    auto* monitor = view.findChild<ui::widgets::ByteMonitorWidget*>();
+    auto* combo = view.findChild<QComboBox*>(QStringLiteral("networkProtocolCombo"));
+    ASSERT_NE(monitor, nullptr);
+    ASSERT_NE(combo, nullptr);
+
+    monitor->appendTx(QByteArrayLiteral("ABCD"));
+    ASSERT_TRUE(await([&]() { return monitorContains(view, QStringLiteral("41 42 43 44")); }));
+
+    combo->setCurrentIndex(2); // Switch to UDP
+    ASSERT_TRUE(await([&]() { return monitorContains(view, QStringLiteral("Session switched to UDP")); }));
+    EXPECT_TRUE(monitorContains(view, QStringLiteral("41 42 43 44")));
+
+    bool foundZeroTx = false;
+    for (auto* label : monitor->findChildren<QLabel*>()) {
+        if (label->text() == QStringLiteral("TX: 0 B")) {
+            foundZeroTx = true;
+            break;
+        }
+    }
+    EXPECT_TRUE(foundZeroTx);
 }
 
 TEST(NetworkPageTest, ProtocolChoiceRestoredFromSettings) {
@@ -514,6 +548,9 @@ TEST(NetworkDebuggerLoopback, Udp_EmptyRemoteBindThenLiveEditSendWithoutBlur) {
     sendBtn->click();
     ASSERT_TRUE(await([&]() { return peer.hasPendingDatagrams(); }));
     EXPECT_EQ(peer.receiveDatagram().data(), QByteArray::fromHex("1234ABCD"));
+    EXPECT_TRUE(await([&]() {
+        return monitorContains(view, QStringLiteral("[127.0.0.1:%1]").arg(peer.localPort()));
+    }));
 
     ASSERT_TRUE(QMetaObject::invokeMethod(&view, "onUnbindClicked", Qt::DirectConnection));
     EXPECT_TRUE(await([&]() { return !view.isConnected(); }));

@@ -11,7 +11,6 @@
 #include "../../widgets/GenericInputWidget.h"
 #include "../../widgets/CollapsibleSection.h"
 #include "../../widgets/ServerClientPanel.h"
-#include "../../common/ConnectionAlert.h"
 #include "../../common/ChannelSessionViewBinding.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -52,7 +51,11 @@ NetworkPage::NetworkPage(infra::config::ISettingsService* settingsService, QWidg
     : QWidget(parent),
       settingsService_(settingsService),
       sessionCtrl_(this),
-      disconnectAlertHandler_([this]() { ui::common::connection_alert::showDisconnected(this); }) {
+      disconnectAlertHandler_([this]() {
+          if (monitor_) {
+              monitor_->appendWarn(tr("Connection lost unexpectedly"));
+          }
+      }) {
     setupUi();
 }
 
@@ -79,13 +82,13 @@ widgets::BaseConnectionWidget* NetworkPage::activeConnectionWidget() const noexc
 
 void NetworkPage::setupUi() {
     auto* mainLayout = new QVBoxLayout(this);
-    mainLayout->setContentsMargins(6, 6, 6, 6);
+    mainLayout->setContentsMargins(4, 4, 4, 4);
     mainLayout->setSpacing(4);
 
     // 1. Protocol section & Connection widgets (Top Bar)
     auto* connRow = new QWidget(this);
     auto* connLayout = new QHBoxLayout(connRow);
-    connLayout->setContentsMargins(0, 0, 0, 4);
+    connLayout->setContentsMargins(0, 0, 0, 0);
     connLayout->setSpacing(4);
     connLayout->setAlignment(Qt::AlignTop);
 
@@ -146,8 +149,9 @@ void NetworkPage::setupUi() {
     connect(udpWidget_, &widgets::BaseConnectionWidget::sectionExpandedChanged,
             this, syncSectionExpanded);
 
-    // 2. Central Area (Traffic Monitor + Server Client Panel)
+    // 2. Central & Bottom Area (Traffic Monitor + Server Client Panel | Input in QSplitter)
     auto* centerSplitter = new QSplitter(Qt::Horizontal, this);
+    centerSplitter->setObjectName(QStringLiteral("networkCenterSplitter"));
     centerSplitter->setChildrenCollapsible(false);
 
     monitor_ = new widgets::ByteMonitorWidget(settingsService_, centerSplitter);
@@ -160,18 +164,16 @@ void NetworkPage::setupUi() {
     centerSplitter->addWidget(serverClientPanel_);
     centerSplitter->setStretchFactor(0, 1);
     centerSplitter->setStretchFactor(1, 0);
-    mainLayout->addWidget(centerSplitter, 1);
+    ui::common::bindSplitterPersistence(
+        centerSplitter, settingsService_, QStringLiteral("network/server/ui/centerSplitterState"), {460, 200});
 
-    // 3. Input Section (Bottom)
-    inputSection_ = new widgets::CollapsibleSection(settingsService_, this);
-    inputSection_->setSettingsKey(QStringLiteral("network/client/ui/inputCollapsed"));
-    auto* inputLayout = new QVBoxLayout(inputSection_->contentWidget());
-    inputLayout->setContentsMargins(0, 0, 0, 0);
-
-    inputWidget_ = new widgets::GenericInputWidget(settingsService_, inputSection_->contentWidget());
+    inputWidget_ = new widgets::GenericInputWidget(settingsService_, this);
     inputWidget_->setSettingsGroup(QStringLiteral("network/client/input"));
-    inputLayout->addWidget(inputWidget_);
-    mainLayout->addWidget(inputSection_, 0);
+
+    auto* bodySplitter = ui::common::createVerticalSessionSplitter(
+        this, centerSplitter, inputWidget_, settingsService_, QStringLiteral("network/ui/splitterState"));
+    bodySplitter->setObjectName(QStringLiteral("networkBodySplitter"));
+    mainLayout->addWidget(bodySplitter, 1);
 
     // Initial snapshot projection
     onSessionSnapshotChanged(sessionCtrl_.currentSnapshot());
@@ -227,6 +229,8 @@ void NetworkPage::setupUi() {
     // Session controller signals
     connect(&sessionCtrl_, &application::ChannelSessionController::snapshotChanged,
             this, &NetworkPage::onSessionSnapshotChanged);
+    connect(&sessionCtrl_, &application::ChannelSessionController::peerTrafficOccurred,
+            monitor_, &widgets::ByteMonitorWidget::appendMessageWithPeer);
     connect(&sessionCtrl_, &application::ChannelSessionController::clientTrafficOccurred,
             monitor_, &widgets::ByteMonitorWidget::appendMessageWithClient);
     connect(&sessionCtrl_, &application::ChannelSessionController::clientConnected,
@@ -283,9 +287,6 @@ void NetworkPage::retranslateUi() {
     if (protocolSection_) {
         protocolSection_->setTitle(tr("Protocol:"));
     }
-    if (inputSection_) {
-        inputSection_->setTitle(tr("Send Data"));
-    }
     populateProtocolOptions(protocolCombo_);
 }
 
@@ -296,24 +297,28 @@ void NetworkPage::switchToProtocol(Protocol protocol) {
     if (inputWidget_) {
         inputWidget_->setAutoSendEnabled(false);
     }
+    const bool logSeparator = (protocol != currentProtocol_) && monitor_ && monitor_->hasEntries();
     currentProtocol_ = protocol;
+    if (monitor_) {
+        monitor_->resetStats();
+    }
 
+    QString protocolLabel;
     switch (protocol) {
     case Protocol::TcpClient:
         connectionStack_->setCurrentWidget(tcpClientWidget_);
         monitor_->setSettingsGroup(QStringLiteral("network/client/traffic"));
-        inputSection_->setSettingsKey(QStringLiteral("network/client/ui/inputCollapsed"));
         inputWidget_->setSettingsGroup(QStringLiteral("network/client/input"));
         if (serverClientPanel_) {
             serverClientPanel_->clearClients();
             serverClientPanel_->hide();
         }
         sessionCtrl_.setRole(application::ChannelRole::TcpClient);
+        protocolLabel = QCoreApplication::translate("ui::views::network::Protocol", kTcpClientText);
         break;
     case Protocol::TcpServer:
         connectionStack_->setCurrentWidget(tcpServerWidget_);
         monitor_->setSettingsGroup(QStringLiteral("network/server/traffic"));
-        inputSection_->setSettingsKey(QStringLiteral("network/server/ui/inputCollapsed"));
         inputWidget_->setSettingsGroup(QStringLiteral("network/server/input"));
         if (serverClientPanel_) {
             serverClientPanel_->show();
@@ -322,11 +327,11 @@ void NetworkPage::switchToProtocol(Protocol protocol) {
                 serverClientPanel_->broadcastEnabled());
         }
         sessionCtrl_.setRole(application::ChannelRole::TcpServer);
+        protocolLabel = QCoreApplication::translate("ui::views::network::Protocol", kTcpServerText);
         break;
     case Protocol::Udp:
         connectionStack_->setCurrentWidget(udpWidget_);
         monitor_->setSettingsGroup(QStringLiteral("network/udp/traffic"));
-        inputSection_->setSettingsKey(QStringLiteral("network/udp/ui/inputCollapsed"));
         inputWidget_->setSettingsGroup(QStringLiteral("network/udp/input"));
         if (serverClientPanel_) {
             serverClientPanel_->clearClients();
@@ -336,7 +341,12 @@ void NetworkPage::switchToProtocol(Protocol protocol) {
             sessionCtrl_.updateUdpRemotePeer(udpWidget_->getRemoteIp(), udpWidget_->getRemotePort(), true);
         }
         sessionCtrl_.setRole(application::ChannelRole::Udp);
+        protocolLabel = QCoreApplication::translate("ui::views::network::Protocol", kUdpText);
         break;
+    }
+
+    if (logSeparator && monitor_ && !protocolLabel.isEmpty()) {
+        monitor_->appendInfo(tr("--- Session switched to %1 ---").arg(protocolLabel));
     }
 
     if (protocolSection_ && activeConnectionWidget()) {
@@ -354,17 +364,14 @@ void NetworkPage::onProtocolChanged(int index) {
     if (protocolCombo_ && !protocolCombo_->isEnabled()) {
         return;
     }
-    currentProtocol_ = static_cast<Protocol>(protocolCombo_->itemData(index).toInt());
+    const Protocol nextProtocol = static_cast<Protocol>(protocolCombo_->itemData(index).toInt());
     if (settingsService_) {
-        settingsService_->setValue(core::common::settings_keys::kNetworkProtocol, static_cast<int>(currentProtocol_));
+        settingsService_->setValue(core::common::settings_keys::kNetworkProtocol, static_cast<int>(nextProtocol));
     }
-    switchToProtocol(currentProtocol_);
+    switchToProtocol(nextProtocol);
 }
 
 void NetworkPage::onConnectClicked(const QString& ip, int port) {
-    if (monitor_) {
-        monitor_->appendInfo(tr("Connecting to %1:%2...").arg(ip).arg(port));
-    }
     sessionCtrl_.openTcp(ip, port);
 }
 
@@ -373,30 +380,15 @@ void NetworkPage::onDisconnectClicked() {
 }
 
 void NetworkPage::onStartListenClicked(const QString& ip, int port) {
-    if (monitor_) {
-        monitor_->appendInfo(tr("Starting TCP server on %1:%2...").arg(ip).arg(port));
-    }
     sessionCtrl_.openTcpServer(ip, port);
 }
 
 void NetworkPage::onStopListenClicked() {
-    if (monitor_) {
-        monitor_->appendInfo(tr("Stopping TCP server..."));
-    }
     sessionCtrl_.closeChannel();
 }
 
 void NetworkPage::onBindClicked(const QString& localIp, int localPort,
                                 const QString& remoteIp, int remotePort) {
-    if (monitor_) {
-        if (!remoteIp.isEmpty()) {
-            monitor_->appendInfo(tr("Binding UDP %1:%2 -> %3:%4...")
-                                     .arg(localIp).arg(localPort)
-                                     .arg(remoteIp).arg(remotePort));
-        } else {
-            monitor_->appendInfo(tr("Binding UDP %1:%2...").arg(localIp).arg(localPort));
-        }
-    }
     sessionCtrl_.openUdp(localIp, localPort, remoteIp, remotePort);
 }
 
@@ -437,13 +429,37 @@ void NetworkPage::onSessionSnapshotChanged(const application::SessionUiSnapshot&
     if (auto* active = activeConnectionWidget()) {
         active->applyChannelState(snap.state);
     }
-    ui::common::applyCommonSessionSnapshot(
-        snap, inputWidget_, monitor_, tr("State changed: %1").arg(snap.stateText));
+    QString milestoneText;
+    if (snap.stateChanged) {
+        if (snap.state == io::ChannelState::Open) {
+            if (currentProtocol_ == Protocol::TcpClient && tcpClientWidget_) {
+                milestoneText = tr("Connected: %1:%2")
+                    .arg(tcpClientWidget_->getIpAddress())
+                    .arg(tcpClientWidget_->getPort());
+            } else if (currentProtocol_ == Protocol::TcpServer && tcpServerWidget_) {
+                milestoneText = tr("Listening: %1:%2")
+                    .arg(tcpServerWidget_->getIpAddress())
+                    .arg(tcpServerWidget_->getPort());
+            } else if (currentProtocol_ == Protocol::Udp && udpWidget_) {
+                const QString remoteIp = udpWidget_->getRemoteIp().trimmed();
+                const int remotePort = udpWidget_->getRemotePort();
+                milestoneText = (!remoteIp.isEmpty() && remotePort > 0)
+                    ? tr("Bound: %1:%2 -> %3:%4")
+                          .arg(udpWidget_->getIpAddress()).arg(udpWidget_->getPort())
+                          .arg(remoteIp).arg(remotePort)
+                    : tr("Bound: %1:%2")
+                          .arg(udpWidget_->getIpAddress()).arg(udpWidget_->getPort());
+            }
+        } else if (snap.state == io::ChannelState::Closed) {
+            milestoneText = snap.stateText;
+        }
+    }
+    ui::common::applyCommonSessionSnapshot(snap, inputWidget_, monitor_, milestoneText);
 }
 
-void NetworkPage::onWorkerError(const QString& /*deviceHint*/, io::ChannelErrorCode code, const QString& error) {
+void NetworkPage::onWorkerError(const QString& deviceHint, io::ChannelErrorCode code, const QString& error) {
     ui::common::appendLocalizedChannelError(
-        monitor_, tr("Error: %1"), static_cast<int>(code), error);
+        monitor_, static_cast<int>(code), error, deviceHint);
 }
 
 void NetworkPage::changeEvent(QEvent* event) {

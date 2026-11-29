@@ -31,9 +31,9 @@ void AboutDialog::setupUi() {
                             "This project is developed in spare time, completely free and open-source.<br>"
                             "Feel free to star on GitHub or submit issues.<br>"
                             "Your feedback keeps the project improving!<br><br>"
-                            "<a href=\"https://github.com/mingyucheng692/Modbus-Tools\">🌐 Visit GitHub Repository</a>"
+                            "<a href=\"https://github.com/mingyucheng692/Modbus-Tools\">Visit GitHub Repository</a>"
                             "&nbsp;&nbsp;&nbsp;"
-                            "<a href=\"https://github.com/mingyucheng692/Modbus-Tools/issues\">🐛 Issue Tracker</a>"
+                            "<a href=\"https://github.com/mingyucheng692/Modbus-Tools/issues\">Issue Tracker</a>"
                             "<br><br>"
                             "--------------------------<br>"
                             "This software is provided &quot;as is&quot; without warranty of any kind.")

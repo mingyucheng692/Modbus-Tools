@@ -3,6 +3,8 @@
 #pragma once
 
 #include "BaseConnectionWidget.h"
+#include <QList>
+#include <QPair>
 #include <QSerialPort>
 #include "../../../infra/io/SerialConfig.h" // For SerialConfig
 
@@ -60,9 +62,13 @@ private:
     void retranslateUi() override;
     void stripOfflinePortEntries();
     void ensureOfflinePortEntry(const QString& portName);
+    void startAsyncPortScan();
+    void onAsyncPortScanFinished(const QList<QPair<QString, QString>>& ports);
+    void applyAvailablePorts(const QList<QPair<QString, QString>>& ports, bool incremental);
 
     QGridLayout* gridLayout_ = nullptr;
     bool isTwoRow_ = true;
+    bool portScanInFlight_ = false;
     QLabel* portLabel_ = nullptr;
     QComboBox* portCombo_ = nullptr;
     QPushButton* refreshBtn_ = nullptr;

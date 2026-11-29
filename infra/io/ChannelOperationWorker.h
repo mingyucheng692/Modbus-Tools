@@ -43,6 +43,7 @@ signals:
     void stateChanged(ChannelState state, quint64 generation = 0);
     void errorOccurred(const QString& deviceHint, io::ChannelErrorCode code, const QString& error);
     void monitor(bool isTx, const QByteArray& data);
+    void peerMonitor(bool isTx, const QByteArray& data, const QString& peerLabel);
 
 private:
     void openChannelWith(const QString& deviceHint,

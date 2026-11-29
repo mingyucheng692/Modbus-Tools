@@ -132,6 +132,8 @@ io::ChannelOperationWorker* ChannelSessionController::ensureOperationWorker() {
                 this, &ChannelSessionController::errorOccurred);
         connect(operationWorker_.get(), &io::ChannelOperationWorker::monitor,
                 this, &ChannelSessionController::trafficOccurred);
+        connect(operationWorker_.get(), &io::ChannelOperationWorker::peerMonitor,
+                this, &ChannelSessionController::peerTrafficOccurred);
 
         operationThread_->start();
     }

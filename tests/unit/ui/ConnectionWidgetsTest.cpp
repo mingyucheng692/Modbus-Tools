@@ -10,6 +10,8 @@
 #include "ui/widgets/modbus/ModbusWorkbenchWidget.h"
 #include "ui/widgets/modbus/ModbusTelemetryWidget.h"
 #include "ui/views/modbus/ModbusPage.h"
+#include "ui/views/serial/SerialPage.h"
+#include "ui/widgets/ByteMonitorWidget.h"
 #include "ui/application/modbus/ModbusPagePresenter.h"
 #include "ui/MainWindow.h"
 #include "ui/common/ThemeController.h"
@@ -609,6 +611,64 @@ TEST(ConnectionWidgets, StatusLabelAdaptsToPaletteChangeViaThemeUi) {
         }
     }
     EXPECT_TRUE(foundSuccessStyle);
+}
+
+TEST(ConnectionWidgets, SerialPageAndResponsiveToolbars_ZeroHorizontalClippingAtMinimumWidth) {
+    auto verifySerialPageAtNarrowWidth = []() {
+        tests::mocks::FakeSettingsService settings;
+        ui::views::serial::SerialPage page(&settings);
+        page.setFixedSize(652, 456);
+        page.show();
+        QCoreApplication::processEvents();
+
+        auto* controlStrip = page.findChild<QWidget*>(QStringLiteral("serialControlStrip"));
+        auto* conn = page.findChild<ui::widgets::SerialConnectionWidget*>();
+        ASSERT_NE(controlStrip, nullptr);
+        ASSERT_NE(conn, nullptr);
+        EXPECT_LE(controlStrip->width(), 72);
+        EXPECT_GE(conn->width(), 560);
+        EXPECT_TRUE(conn->isTwoRowLayout());
+
+        auto* section = conn->findChild<ui::widgets::CollapsibleSection*>();
+        ASSERT_NE(section, nullptr);
+        const int contentW = section->contentWidget()->width();
+        for (auto* child : section->contentWidget()->findChildren<QWidget*>()) {
+            if (child->isVisibleTo(section->contentWidget())) {
+                EXPECT_LE(child->geometry().right(), contentW) << child->objectName().toStdString();
+            }
+        }
+    };
+
+    verifySerialPageAtNarrowWidth();
+    ScopedTranslator zhCn(QStringLiteral("Modbus-Tools_zh_CN.qm"));
+    ASSERT_TRUE(zhCn.isLoaded());
+    verifySerialPageAtNarrowWidth();
+
+    tests::mocks::FakeSettingsService settings;
+    ui::widgets::UdpConnectionWidget udp(&settings);
+    udp.show();
+    udp.resize(480, 120);
+    QCoreApplication::processEvents();
+    EXPECT_TRUE(udp.isTwoRowLayout());
+    udp.resize(700, 80);
+    QCoreApplication::processEvents();
+    EXPECT_FALSE(udp.isTwoRowLayout());
+
+    ui::widgets::ByteMonitorWidget monitor(&settings);
+    monitor.show();
+    monitor.resize(480, 240);
+    QCoreApplication::processEvents();
+    auto* pauseBtn = monitor.findChild<QPushButton*>(QStringLiteral("byteMonitorPauseBtn"));
+    auto* hexBtn = monitor.findChild<QPushButton*>(QStringLiteral("byteMonitorHexBtn"));
+    ASSERT_NE(pauseBtn, nullptr);
+    ASSERT_NE(hexBtn, nullptr);
+    EXPECT_GT(pauseBtn->mapTo(&monitor, QPoint(0, 0)).y(),
+              hexBtn->mapTo(&monitor, QPoint(0, 0)).y());
+
+    monitor.resize(660, 240);
+    QCoreApplication::processEvents();
+    EXPECT_LE(std::abs(pauseBtn->mapTo(&monitor, QPoint(0, 0)).y()
+                       - hexBtn->mapTo(&monitor, QPoint(0, 0)).y()), 4);
 }
 
 } // namespace

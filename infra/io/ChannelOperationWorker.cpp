@@ -48,6 +48,9 @@ void ChannelOperationWorker::openUdp(const QString& localIp, int localPort,
     auto udp = std::make_shared<UdpChannel>();
     udp->setBindEndpoint(localIp, localPort);
     udp->setRemotePeer(remoteIp, remotePort);
+    udp->setDatagramMonitor([this](bool isTx, const QByteArray& data, const QString& peerLabel) {
+        emit peerMonitor(isTx, data, peerLabel);
+    });
     std::weak_ptr<UdpChannel> weakUdp = udp;
     openChannelWith(QString("UDP %1:%2").arg(localIp).arg(localPort),
                     generation,
@@ -123,9 +126,11 @@ void ChannelOperationWorker::setupChannel()
         emitError(err.code, err.message);
     });
 
-    channel_->setMonitor([this](bool isTx, const QByteArray& data) {
-        emit monitor(isTx, data);
-    });
+    if (channel_->kind() != ChannelKind::Udp) {
+        channel_->setMonitor([this](bool isTx, const QByteArray& data) {
+            emit monitor(isTx, data);
+        });
+    }
 
     stateHandlerId_ = channel_->addStateHandler([this](ChannelState state) {
         emit stateChanged(state, channelGeneration_);
@@ -134,6 +139,9 @@ void ChannelOperationWorker::setupChannel()
 
 void ChannelOperationWorker::cleanupChannel()
 {
+    if (const auto udp = udpChannel_.lock()) {
+        udp->setDatagramMonitor(nullptr);
+    }
     udpChannel_.reset();
     if (channel_) {
         // Order matters: removeStateHandler() BEFORE close(). close()

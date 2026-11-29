@@ -18,7 +18,6 @@ namespace ui::widgets {
 class SerialConnectionWidget;
 class ByteMonitorWidget;
 class GenericInputWidget;
-class CollapsibleSection;
 }
 
 namespace ui::views::serial {
@@ -55,6 +54,7 @@ private slots:
 
 private:
     void setupUi();
+    void setupConnections();
     void updateSerialControlLinesEnabled(bool serialControlLinesEnabled);
     [[nodiscard]] bool isHardwareFlowControl() const noexcept;
     void retranslateUi();
@@ -67,13 +67,12 @@ private:
 
     // UI Components
     widgets::SerialConnectionWidget* connectionWidget_ = nullptr;
-    widgets::CollapsibleSection* controlSection_ = nullptr;
+    QWidget* controlStrip_ = nullptr;
     QCheckBox* dtrCheck_ = nullptr;
     QCheckBox* rtsCheck_ = nullptr;
 
     widgets::ByteMonitorWidget* monitor_ = nullptr;
     widgets::GenericInputWidget* inputWidget_ = nullptr;
-    widgets::CollapsibleSection* inputSection_ = nullptr;
 };
 
 } // namespace ui::views::serial

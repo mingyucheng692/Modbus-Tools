@@ -7,6 +7,8 @@
 #include "infra/config/ISettingsService.h"
 #include <QHBoxLayout>
 #include <QBoxLayout>
+#include <QGridLayout>
+#include <QResizeEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QSpinBox>
@@ -26,16 +28,19 @@ UdpConnectionWidget::UdpConnectionWidget(infra::config::ISettingsService* settin
     // setupNetworkUi() so the layout is built first.
     setupCommonUi();
 
-    auto* layout = section_->contentWidget()->layout();
-    if (layout) {
-        if (ipEdit_) ipEdit_->setObjectName(QStringLiteral("udpLocalIpEdit"));
+    if (section_ && section_->contentWidget()) {
+        if (ipEdit_) {
+            ipEdit_->setObjectName(QStringLiteral("udpLocalIpEdit"));
+            ipEdit_->setMinimumWidth(104);
+        }
         if (portEdit_) portEdit_->setObjectName(QStringLiteral("udpLocalPortSpin"));
 
         remoteIpLabel_ = new QLabel(this);
         remoteIpEdit_ = new QLineEdit(this);
         remoteIpEdit_->setObjectName(QStringLiteral("udpRemoteIpEdit"));
-        remoteIpEdit_->setMinimumWidth(112);
-        remoteIpEdit_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        remoteIpEdit_->setMinimumWidth(104);
+        remoteIpEdit_->setMaximumWidth(196);
+        remoteIpEdit_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
 
         remotePortLabel_ = new QLabel(this);
         remotePortEdit_ = new QSpinBox(this);
@@ -47,16 +52,13 @@ UdpConnectionWidget::UdpConnectionWidget(infra::config::ISettingsService* settin
         remotePortEdit_->setFixedWidth(54);
         remotePortEdit_->setSpecialValueText(QStringLiteral("-"));
 
-        auto* boxLayout = qobject_cast<QBoxLayout*>(layout);
-        if (boxLayout) {
-            int portIdx = boxLayout->indexOf(portEdit_);
-            if (portIdx >= 0) {
-                boxLayout->insertWidget(portIdx + 1, remoteIpLabel_);
-                boxLayout->insertWidget(portIdx + 2, remoteIpEdit_);
-                boxLayout->insertWidget(portIdx + 3, remotePortLabel_);
-                boxLayout->insertWidget(portIdx + 4, remotePortEdit_);
-            }
-        }
+        delete section_->contentWidget()->layout();
+        gridLayout_ = new QGridLayout(section_->contentWidget());
+        gridLayout_->setSizeConstraint(QLayout::SetNoConstraint);
+        gridLayout_->setContentsMargins(4, 0, 4, 0);
+        gridLayout_->setHorizontalSpacing(4);
+        gridLayout_->setVerticalSpacing(2);
+        applyLayoutMode(true);
     }
 
     // Now run the template-method setup
@@ -68,6 +70,76 @@ UdpConnectionWidget::UdpConnectionWidget(infra::config::ISettingsService* settin
 }
 
 UdpConnectionWidget::~UdpConnectionWidget() = default;
+
+QSize UdpConnectionWidget::minimumSizeHint() const {
+    if (section_) {
+        return QSize(320, section_->minimumSizeHint().height());
+    }
+    return NetworkConnectionWidget::minimumSizeHint();
+}
+
+void UdpConnectionWidget::resizeEvent(QResizeEvent* event) {
+    NetworkConnectionWidget::resizeEvent(event);
+    if (event) {
+        updateResponsiveLayout(event->size().width());
+    }
+}
+
+void UdpConnectionWidget::updateResponsiveLayout(int availableWidth) {
+    if (availableWidth <= 0) {
+        return;
+    }
+    static constexpr int kCollapseThreshold = 610;
+    static constexpr int kExpandThreshold = 640;
+
+    if (isTwoRow_ && availableWidth >= kExpandThreshold) {
+        applyLayoutMode(false);
+        updateGeometry();
+        if (section_) section_->updateGeometry();
+    } else if (!isTwoRow_ && availableWidth < kCollapseThreshold) {
+        applyLayoutMode(true);
+        updateGeometry();
+        if (section_) section_->updateGeometry();
+    }
+}
+
+void UdpConnectionWidget::applyLayoutMode(bool twoRow) {
+    isTwoRow_ = twoRow;
+    if (!gridLayout_) {
+        return;
+    }
+    if (twoRow) {
+        gridLayout_->addWidget(hostLabel_, 0, 0);
+        gridLayout_->addWidget(ipEdit_, 0, 1);
+        gridLayout_->addWidget(portLabel_, 0, 2);
+        gridLayout_->addWidget(portEdit_, 0, 3);
+        gridLayout_->addWidget(connectBtn_, 0, 4);
+        gridLayout_->addWidget(statusLabel_, 0, 5);
+
+        gridLayout_->addWidget(remoteIpLabel_, 1, 0);
+        gridLayout_->addWidget(remoteIpEdit_, 1, 1);
+        gridLayout_->addWidget(remotePortLabel_, 1, 2);
+        gridLayout_->addWidget(remotePortEdit_, 1, 3);
+
+        gridLayout_->setColumnStretch(10, 0);
+        gridLayout_->setColumnStretch(6, 1);
+        return;
+    }
+
+    gridLayout_->addWidget(hostLabel_, 0, 0);
+    gridLayout_->addWidget(ipEdit_, 0, 1);
+    gridLayout_->addWidget(portLabel_, 0, 2);
+    gridLayout_->addWidget(portEdit_, 0, 3);
+    gridLayout_->addWidget(remoteIpLabel_, 0, 4);
+    gridLayout_->addWidget(remoteIpEdit_, 0, 5);
+    gridLayout_->addWidget(remotePortLabel_, 0, 6);
+    gridLayout_->addWidget(remotePortEdit_, 0, 7);
+    gridLayout_->addWidget(connectBtn_, 0, 8);
+    gridLayout_->addWidget(statusLabel_, 0, 9);
+
+    gridLayout_->setColumnStretch(6, 0);
+    gridLayout_->setColumnStretch(10, 1);
+}
 
 // ---- Protocol-specific UI ----
 

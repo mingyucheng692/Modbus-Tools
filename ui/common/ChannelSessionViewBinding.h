@@ -7,6 +7,12 @@
 #include <functional>
 
 class QObject;
+class QSplitter;
+class QWidget;
+
+namespace infra::config {
+class ISettingsService;
+}
 
 namespace ui::application {
 class ChannelSessionController;
@@ -44,8 +50,23 @@ void applyCommonSessionSnapshot(
 // Formats and appends a localized channel error message to the byte monitor.
 void appendLocalizedChannelError(
     widgets::ByteMonitorWidget* monitor,
-    const QString& errorLineFormat,
     int codeValue,
-    const QString& detail);
+    const QString& detail,
+    const QString& deviceHint = {});
+
+// Creates a non-collapsible vertical QSplitter and persists its geometry state.
+[[nodiscard]] QSplitter* createVerticalSessionSplitter(
+    QWidget* parent,
+    QWidget* topWidget,
+    QWidget* bottomWidget,
+    infra::config::ISettingsService* settingsService,
+    const QString& settingsKey);
+
+// Restores and persists a QSplitter's state when moved.
+void bindSplitterPersistence(
+    QSplitter* splitter,
+    infra::config::ISettingsService* settingsService,
+    const QString& settingsKey,
+    const QList<int>& defaultSizes);
 
 } // namespace ui::common

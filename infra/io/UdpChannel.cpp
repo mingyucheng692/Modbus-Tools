@@ -7,6 +7,18 @@
 
 namespace io {
 
+namespace {
+
+QString formatPeerEndpoint(const QHostAddress& address, quint16 port)
+{
+    if (address.isNull() || port == 0) {
+        return {};
+    }
+    return QStringLiteral("%1:%2").arg(address.toString()).arg(port);
+}
+
+} // namespace
+
 UdpChannel::UdpChannel()
 {
     // Functor-based connect with an explicit connection type requires a context
@@ -63,6 +75,11 @@ void UdpChannel::setRemotePeer(const QString& remoteIp, int remotePort)
     }
     remoteAddress_ = parsed;
     remotePort_ = static_cast<quint16>(remotePort);
+}
+
+void UdpChannel::setDatagramMonitor(DatagramMonitor monitor)
+{
+    datagramMonitor_ = std::move(monitor);
 }
 
 bool UdpChannel::open()
@@ -165,6 +182,9 @@ bool UdpChannel::write(QByteArrayView data)
     }
 
     emitMonitor(true, dataCopy);
+    if (datagramMonitor_) {
+        datagramMonitor_(true, dataCopy, formatPeerEndpoint(remoteAddress_, remotePort_));
+    }
     addTx(dataCopy.size());
     return true;
 }
@@ -208,6 +228,9 @@ void UdpChannel::onReadyRead()
         }
 
         emitMonitor(false, buffer);
+        if (datagramMonitor_) {
+            datagramMonitor_(false, buffer, formatPeerEndpoint(senderAddr, senderPort));
+        }
         addRx(buffer.size());
         emitRead(buffer);
     }

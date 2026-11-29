@@ -5,7 +5,9 @@
 #include "../widgets/ByteMonitorWidget.h"
 #include "../widgets/GenericInputWidget.h"
 #include "core/common/TrContext.h"
+#include "infra/config/ISettingsService.h"
 #include <QObject>
+#include <QSplitter>
 
 namespace ui::common {
 
@@ -93,22 +95,72 @@ void applyCommonSessionSnapshot(
         }
         inputWidget->setSendControlsEnabled(snap.sendControlsEnabled, disabledReason);
     }
-    if (snap.stateChanged && monitor) {
+    if (snap.stateChanged && !stateChangedText.isEmpty() && monitor) {
         monitor->appendInfo(stateChangedText);
     }
 }
 
 void appendLocalizedChannelError(
     widgets::ByteMonitorWidget* monitor,
-    const QString& errorLineFormat,
     int codeValue,
-    const QString& detail) {
+    const QString& detail,
+    const QString& deviceHint) {
     if (!monitor) {
         return;
     }
     const QString localized = application::ChannelSessionController::formatChannelError(
         static_cast<io::ChannelErrorCode>(codeValue), detail);
-    monitor->appendError(errorLineFormat.arg(localized));
+    if (deviceHint.trimmed().isEmpty()) {
+        monitor->appendError(TrContext<kBindingTrContext>::tr("Error: %1").arg(localized));
+        return;
+    }
+    monitor->appendError(
+        TrContext<kBindingTrContext>::tr("[%1] Error: %2").arg(deviceHint.trimmed(), localized));
+}
+
+void bindSplitterPersistence(
+    QSplitter* splitter,
+    infra::config::ISettingsService* settingsService,
+    const QString& settingsKey,
+    const QList<int>& defaultSizes) {
+    if (!splitter) {
+        return;
+    }
+    const QByteArray savedState = (settingsService && !settingsKey.isEmpty())
+        ? settingsService->value(settingsKey).toByteArray()
+        : QByteArray();
+    if (!savedState.isEmpty()) {
+        splitter->restoreState(savedState);
+    } else if (!defaultSizes.isEmpty()) {
+        splitter->setSizes(defaultSizes);
+    }
+    if (settingsService && !settingsKey.isEmpty()) {
+        QObject::connect(splitter, &QSplitter::splitterMoved, splitter,
+                         [splitter, settingsService, settingsKey](int, int) {
+            settingsService->setValue(settingsKey, splitter->saveState());
+        });
+    }
+}
+
+QSplitter* createVerticalSessionSplitter(
+    QWidget* parent,
+    QWidget* topWidget,
+    QWidget* bottomWidget,
+    infra::config::ISettingsService* settingsService,
+    const QString& settingsKey) {
+    auto* splitter = new QSplitter(Qt::Vertical, parent);
+    splitter->setChildrenCollapsible(false);
+    splitter->setHandleWidth(4);
+    if (topWidget) {
+        splitter->addWidget(topWidget);
+    }
+    if (bottomWidget) {
+        splitter->addWidget(bottomWidget);
+    }
+    splitter->setStretchFactor(0, 1);
+    splitter->setStretchFactor(1, 0);
+    bindSplitterPersistence(splitter, settingsService, settingsKey, {260, 96});
+    return splitter;
 }
 
 } // namespace ui::common

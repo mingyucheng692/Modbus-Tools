@@ -11,11 +11,17 @@
 #include <QGridLayout>
 #include <QResizeEvent>
 #include <QComboBox>
+#include <QAbstractItemView>
+#include <QMetaObject>
+#include <QPointer>
 #include <QPushButton>
 #include <QLabel>
 #include <QCheckBox>
 #include <QSpinBox>
 #include <QSerialPortInfo>
+#include <QThreadPool>
+#include <algorithm>
+#include <functional>
 
 #include <QSignalBlocker>
 
@@ -91,6 +97,40 @@ bool usesDisconnectAction(SerialConnectionWidget::DisplayState state)
         return false;
     }
 }
+
+using PortEntryList = QList<QPair<QString, QString>>;
+
+PortEntryList enumerateAvailablePorts()
+{
+    PortEntryList entries;
+    const auto infos = QSerialPortInfo::availablePorts();
+    entries.reserve(infos.size());
+    for (const QSerialPortInfo& info : infos) {
+        QString itemText = info.portName();
+        if (!info.description().isEmpty()) {
+            itemText = info.portName() + QStringLiteral(" (") + info.description() + QStringLiteral(")");
+        }
+        entries.append({info.portName(), itemText});
+    }
+    return entries;
+}
+
+class PortComboBox final : public QComboBox {
+public:
+    explicit PortComboBox(std::function<void()> onBeforePopup, QWidget* parent = nullptr)
+        : QComboBox(parent), onBeforePopup_(std::move(onBeforePopup)) {}
+
+    void showPopup() override
+    {
+        QComboBox::showPopup();
+        if (onBeforePopup_) {
+            onBeforePopup_();
+        }
+    }
+
+private:
+    std::function<void()> onBeforePopup_;
+};
 
 } // namespace
 
@@ -193,6 +233,38 @@ void SerialConnectionWidget::ensureOfflinePortEntry(const QString& portName) {
 }
 
 void SerialConnectionWidget::refreshPorts() {
+    applyAvailablePorts(enumerateAvailablePorts(), false);
+}
+
+void SerialConnectionWidget::startAsyncPortScan() {
+    if (portScanInFlight_ || inputsLocked(displayState_)) {
+        return;
+    }
+    portScanInFlight_ = true;
+    QPointer<SerialConnectionWidget> self(this);
+    QThreadPool::globalInstance()->start([self]() {
+        const PortEntryList ports = enumerateAvailablePorts();
+        if (!self) {
+            return;
+        }
+        QMetaObject::invokeMethod(self.data(), [self, ports]() {
+            if (self) {
+                self->onAsyncPortScanFinished(ports);
+            }
+        }, Qt::QueuedConnection);
+    });
+}
+
+void SerialConnectionWidget::onAsyncPortScanFinished(const QList<QPair<QString, QString>>& ports) {
+    portScanInFlight_ = false;
+    if (!portCombo_ || inputsLocked(displayState_)) {
+        return;
+    }
+    const bool popupVisible = portCombo_->view() && portCombo_->view()->isVisible();
+    applyAvailablePorts(ports, popupVisible);
+}
+
+void SerialConnectionWidget::applyAvailablePorts(const QList<QPair<QString, QString>>& ports, bool incremental) {
     QSignalBlocker blocker(portCombo_);
     QString currentPortName = portCombo_->currentData().toString();
     if (currentPortName.isEmpty()) {
@@ -202,14 +274,33 @@ void SerialConnectionWidget::refreshPorts() {
         ? settingsService_->value(settingsGroup_ + QStringLiteral("/portName")).toString()
         : QString();
 
-    portCombo_->clear();
-    const auto infos = QSerialPortInfo::availablePorts();
-    for (const QSerialPortInfo &info : infos) {
-        QString itemText = info.portName();
-        if (!info.description().isEmpty()) {
-            itemText = info.portName() + QStringLiteral(" (") + info.description() + QStringLiteral(")");
+    if (incremental) {
+        for (int i = portCombo_->count() - 1; i >= 0; --i) {
+            if (!portCombo_->itemData(i, Qt::UserRole + 1).toBool()) {
+                const QString existingName = portCombo_->itemData(i).toString();
+                const bool stillPresent = std::any_of(ports.cbegin(), ports.cend(),
+                    [&existingName](const auto& entry) { return entry.first == existingName; });
+                if (!stillPresent) {
+                    portCombo_->removeItem(i);
+                }
+            }
         }
-        portCombo_->addItem(itemText, info.portName());
+        for (const auto& entry : ports) {
+            const int idx = portCombo_->findData(entry.first);
+            if (idx >= 0) {
+                if (portCombo_->itemText(idx) != entry.second) {
+                    portCombo_->setItemText(idx, entry.second);
+                }
+                portCombo_->setItemData(idx, false, Qt::UserRole + 1);
+            } else {
+                portCombo_->addItem(entry.second, entry.first);
+            }
+        }
+    } else {
+        portCombo_->clear();
+        for (const auto& entry : ports) {
+            portCombo_->addItem(entry.second, entry.first);
+        }
     }
 
     const QString preferredPort = !currentPortName.isEmpty() ? currentPortName : savedPortName;
@@ -217,13 +308,14 @@ void SerialConnectionWidget::refreshPorts() {
     if (index >= 0) {
         portCombo_->setCurrentIndex(index);
     } else if (!savedPortName.isEmpty()) {
-        // Keep unplugged configured port selected without overwriting saved settings.
         ensureOfflinePortEntry(savedPortName);
         return;
     } else if (portCombo_->count() > 0) {
         portCombo_->setCurrentIndex(0);
     }
-    saveSettings();
+    if (!incremental || portCombo_->currentData().toString() != currentPortName) {
+        saveSettings();
+    }
 }
 
 QSize SerialConnectionWidget::minimumSizeHint() const {
@@ -322,12 +414,13 @@ void SerialConnectionWidget::setupUi() {
 
     // Port
     portLabel_ = new QLabel(this);
-    portCombo_ = new QComboBox(this);
+    portCombo_ = new PortComboBox([this]() { startAsyncPortScan(); }, this);
     portCombo_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     portCombo_->setMinimumContentsLength(5);
     portCombo_->setMinimumWidth(50);
 
     refreshBtn_ = new QPushButton(QStringLiteral("R"), this);
+    refreshBtn_->setObjectName(QStringLiteral("serialRefreshPortsBtn"));
     refreshBtn_->setFixedWidth(28);
     refreshBtn_->setToolTip(tr("Refresh Ports"));
     connect(refreshBtn_, &QPushButton::clicked, this, &SerialConnectionWidget::refreshPorts);

@@ -6,22 +6,56 @@
 #include "../../widgets/SerialConnectionWidget.h"
 #include "../../widgets/ByteMonitorWidget.h"
 #include "../../widgets/GenericInputWidget.h"
-#include "../../widgets/CollapsibleSection.h"
-#include "../../common/ConnectionAlert.h"
 #include "../../common/ChannelSessionViewBinding.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QCheckBox>
 #include <QEvent>
 #include <QSignalBlocker>
+#include <QSplitter>
 
 namespace ui::views::serial {
+
+namespace {
+
+QString formatSerialMilestone(const io::SerialConfig& config) {
+    QChar parityChar = QLatin1Char('N');
+    switch (config.parity) {
+    case QSerialPort::EvenParity: parityChar = QLatin1Char('E'); break;
+    case QSerialPort::OddParity: parityChar = QLatin1Char('O'); break;
+    case QSerialPort::SpaceParity: parityChar = QLatin1Char('S'); break;
+    case QSerialPort::MarkParity: parityChar = QLatin1Char('M'); break;
+    default: break;
+    }
+    const QString stopStr = (config.stopBits == QSerialPort::OneAndHalfStop)
+        ? QStringLiteral("1.5")
+        : (config.stopBits == QSerialPort::TwoStop ? QStringLiteral("2") : QStringLiteral("1"));
+    QString flowStr = QStringLiteral("None");
+    if (config.flowControl == QSerialPort::HardwareControl) {
+        flowStr = QStringLiteral("RTS/CTS");
+    } else if (config.flowControl == QSerialPort::SoftwareControl) {
+        flowStr = QStringLiteral("XON/XOFF");
+    }
+    return QStringLiteral("%1 (%2, %3%4%5, Flow: %6)")
+        .arg(config.portName)
+        .arg(config.baudRate)
+        .arg(config.dataBits)
+        .arg(parityChar)
+        .arg(stopStr)
+        .arg(flowStr);
+}
+
+} // namespace
 
 SerialPage::SerialPage(infra::config::ISettingsService* settingsService, QWidget *parent)
     : QWidget(parent),
       settingsService_(settingsService),
       sessionCtrl_(this),
-      disconnectAlertHandler_([this]() { ui::common::connection_alert::showDisconnected(this); }) {
+      disconnectAlertHandler_([this]() {
+          if (monitor_) {
+              monitor_->appendWarn(tr("Connection lost unexpectedly"));
+          }
+      }) {
     setupUi();
 }
 
@@ -39,57 +73,53 @@ bool SerialPage::isConnected() const noexcept {
 
 void SerialPage::setupUi() {
     auto* mainLayout = new QVBoxLayout(this);
-    mainLayout->setContentsMargins(6, 6, 6, 6);
+    mainLayout->setContentsMargins(4, 4, 4, 4);
     mainLayout->setSpacing(4);
 
-    // 1. Connection Section & Serial Controls Section (Top Bar)
+    // 1. Top Bar: Connection Settings + Compact Frameless DTR/RTS Strip
     auto* topLayout = new QHBoxLayout();
     topLayout->setContentsMargins(0, 0, 0, 0);
     topLayout->setSpacing(4);
+    topLayout->setAlignment(Qt::AlignTop);
 
     connectionWidget_ = new widgets::SerialConnectionWidget(settingsService_, this);
     connectionWidget_->setSettingsGroup(QStringLiteral("serial"));
     topLayout->addWidget(connectionWidget_, 1);
 
-    controlSection_ = new widgets::CollapsibleSection(settingsService_, this);
-    controlSection_->setCollapsible(false);
-    auto* controlLayout = new QHBoxLayout(controlSection_->contentWidget());
-    controlLayout->setContentsMargins(4, 2, 4, 2);
-    controlLayout->setSpacing(6);
+    controlStrip_ = new QWidget(this);
+    controlStrip_->setObjectName(QStringLiteral("serialControlStrip"));
+    controlStrip_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
+    auto* controlLayout = new QVBoxLayout(controlStrip_);
+    controlLayout->setContentsMargins(2, 2, 2, 2);
+    controlLayout->setSpacing(2);
 
-    dtrCheck_ = new QCheckBox(this);
-    rtsCheck_ = new QCheckBox(this);
+    dtrCheck_ = new QCheckBox(controlStrip_);
+    rtsCheck_ = new QCheckBox(controlStrip_);
     controlLayout->addWidget(dtrCheck_);
     controlLayout->addWidget(rtsCheck_);
-
-    topLayout->addWidget(controlSection_, 0);
+    topLayout->addWidget(controlStrip_, 0, Qt::AlignTop);
     mainLayout->addLayout(topLayout);
 
-    // Synchronize collapsible folding between connection settings and control section
-    connect(connectionWidget_, &widgets::SerialConnectionWidget::sectionExpandedChanged,
-            controlSection_, &widgets::CollapsibleSection::setExpanded);
-
-    // 2. Central Area (Traffic Monitor)
+    // 2. Central & Bottom Body: Monitor + GenericInputWidget in Persistent QSplitter
     monitor_ = new widgets::ByteMonitorWidget(settingsService_, this);
     monitor_->setSettingsGroup(QStringLiteral("serial/traffic"));
-    mainLayout->addWidget(monitor_, 1);
 
-    // 3. Input Section (Bottom)
-    inputSection_ = new widgets::CollapsibleSection(settingsService_, this);
-    inputSection_->setSettingsKey(QStringLiteral("serial/ui/inputCollapsed"));
-    auto* inputLayout = new QVBoxLayout(inputSection_->contentWidget());
-    inputLayout->setContentsMargins(0, 0, 0, 0);
-
-    inputWidget_ = new widgets::GenericInputWidget(settingsService_, inputSection_->contentWidget());
+    inputWidget_ = new widgets::GenericInputWidget(settingsService_, this);
     inputWidget_->setSettingsGroup(QStringLiteral("serial/input"));
-    inputLayout->addWidget(inputWidget_);
-    mainLayout->addWidget(inputSection_, 0);
 
-    // Initial state: Serial role + input controls disabled via snapshot
+    auto* splitter = ui::common::createVerticalSessionSplitter(
+        this, monitor_, inputWidget_, settingsService_, QStringLiteral("serial/ui/splitterState"));
+    splitter->setObjectName(QStringLiteral("serialBodySplitter"));
+    mainLayout->addWidget(splitter, 1);
+
+    setupConnections();
+    retranslateUi();
+}
+
+void SerialPage::setupConnections() {
     sessionCtrl_.setRole(application::ChannelRole::Serial);
     onSessionSnapshotChanged(sessionCtrl_.currentSnapshot());
 
-    // Connect user interactions
     connect(connectionWidget_, &widgets::SerialConnectionWidget::connectClicked,
             this, &SerialPage::onConnectClicked);
     connect(connectionWidget_, &widgets::SerialConnectionWidget::disconnectClicked,
@@ -102,11 +132,7 @@ void SerialPage::setupUi() {
     connect(inputWidget_, &widgets::GenericInputWidget::sendRequested,
             this, [this](const QByteArray& data) { sessionCtrl_.write(data); });
     ui::common::bindCommonSessionSignals(
-        this,
-        sessionCtrl_,
-        inputWidget_,
-        monitor_,
-        nullptr,
+        this, sessionCtrl_, inputWidget_, monitor_, nullptr,
         [this]() {
             emit unexpectedDisconnectDetected();
             if (disconnectAlertHandler_) {
@@ -114,7 +140,6 @@ void SerialPage::setupUi() {
             }
         });
 
-    // Session controller signals
     connect(&sessionCtrl_, &application::ChannelSessionController::snapshotChanged,
             this, &SerialPage::onSessionSnapshotChanged);
     connect(&sessionCtrl_, &application::ChannelSessionController::errorOccurred,
@@ -126,19 +151,12 @@ void SerialPage::setupUi() {
     if (settingsService_) {
         const QSignalBlocker dtrBlocker(dtrCheck_);
         const QSignalBlocker rtsBlocker(rtsCheck_);
-        dtrCheck_->setChecked(
-            settingsService_->value(core::common::settings_keys::kSerialDtr).toBool());
-        rtsCheck_->setChecked(
-            settingsService_->value(core::common::settings_keys::kSerialRts).toBool());
+        dtrCheck_->setChecked(settingsService_->value(core::common::settings_keys::kSerialDtr).toBool());
+        rtsCheck_->setChecked(settingsService_->value(core::common::settings_keys::kSerialRts).toBool());
     }
-
-    retranslateUi();
 }
 
 void SerialPage::onConnectClicked(const io::SerialConfig& config) {
-    if (monitor_) {
-        monitor_->appendInfo(tr("Opening %1...").arg(config.portName));
-    }
     sessionCtrl_.openSerial(config);
 }
 
@@ -155,8 +173,16 @@ void SerialPage::onSessionSnapshotChanged(const application::SessionUiSnapshot& 
         connectionWidget_->applyChannelState(snap.state);
     }
     updateSerialControlLinesEnabled(snap.serialControlLinesEnabled);
-    ui::common::applyCommonSessionSnapshot(
-        snap, inputWidget_, monitor_, tr("State changed: %1").arg(snap.stateText));
+
+    QString milestoneText;
+    if (snap.stateChanged) {
+        if (snap.state == io::ChannelState::Open && connectionWidget_) {
+            milestoneText = tr("Connected: %1").arg(formatSerialMilestone(connectionWidget_->getConfig()));
+        } else if (snap.state == io::ChannelState::Closed) {
+            milestoneText = snap.stateText;
+        }
+    }
+    ui::common::applyCommonSessionSnapshot(snap, inputWidget_, monitor_, milestoneText);
 
     if (snap.state == io::ChannelState::Open) {
         const bool dtr = dtrCheck_ && dtrCheck_->isChecked();
@@ -205,14 +231,12 @@ void SerialPage::onRtsChanged(bool checked) {
     sessionCtrl_.setRts(checked);
 }
 
-void SerialPage::onWorkerError(const QString& /*deviceHint*/, io::ChannelErrorCode code, const QString& error) {
+void SerialPage::onWorkerError(const QString& deviceHint, io::ChannelErrorCode code, const QString& error) {
     ui::common::appendLocalizedChannelError(
-        monitor_, tr("Error: %1"), static_cast<int>(code), error);
+        monitor_, static_cast<int>(code), error, deviceHint);
 }
 
 void SerialPage::retranslateUi() {
-    if (controlSection_) controlSection_->setTitle(tr("Control"));
-    if (inputSection_) inputSection_->setTitle(tr("Send Data"));
     if (dtrCheck_) {
         dtrCheck_->setText(QStringLiteral("DTR"));
         dtrCheck_->setToolTip(tr("Data Terminal Ready (available while serial port is open)"));

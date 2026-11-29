@@ -16,6 +16,7 @@
 #include <QListView>
 #include <QScrollArea>
 #include <QSignalSpy>
+#include <QSplitter>
 #include <QTextEdit>
 
 namespace ui::views::serial {
@@ -50,6 +51,8 @@ TEST(SerialPageTest, Layout_720x480_NoOuterScrollArea) {
     tests::mocks::FakeSettingsService settings;
     SerialPage view(&settings);
     view.resize(720, 480);
+    view.show();
+    QCoreApplication::processEvents();
     EXPECT_GE(view.width(), 720);
     EXPECT_GE(view.height(), 480);
 
@@ -57,7 +60,19 @@ TEST(SerialPageTest, Layout_720x480_NoOuterScrollArea) {
     EXPECT_TRUE(view.findChildren<QScrollArea*>().isEmpty());
 
     auto sections = view.findChildren<ui::widgets::CollapsibleSection*>();
-    EXPECT_GE(sections.size(), 2);
+    EXPECT_EQ(sections.size(), 1);
+
+    auto* splitter = view.findChild<QSplitter*>(QStringLiteral("serialBodySplitter"));
+    ASSERT_NE(splitter, nullptr);
+    EXPECT_EQ(splitter->orientation(), Qt::Vertical);
+
+    auto* controlStrip = view.findChild<QWidget*>(QStringLiteral("serialControlStrip"));
+    ASSERT_NE(controlStrip, nullptr);
+    EXPECT_LE(controlStrip->width(), 72);
+
+    auto* monitor = view.findChild<ui::widgets::ByteMonitorWidget*>();
+    ASSERT_NE(monitor, nullptr);
+    EXPECT_GE(monitor->height(), 180);
 }
 
 TEST(SerialPageTest, LoadsAndSavesDtrRtsWithCanonicalKeys) {
@@ -167,8 +182,32 @@ TEST(SerialPageTest, LocalizesWorkerErrorWrappingOsDetail) {
         QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
     }
 
+    EXPECT_TRUE(byteMonitorContains(view, QStringLiteral("COM9")));
     EXPECT_TRUE(byteMonitorContains(view, QStringLiteral("Permission denied")));
     EXPECT_TRUE(byteMonitorContains(view, QStringLiteral("Access is denied")));
+}
+
+TEST(SerialPageTest, PassiveDisconnect_DefaultHandlerLogsWarnWithoutModal) {
+    tests::mocks::FakeSettingsService settings;
+    SerialPage view(&settings);
+
+    ASSERT_TRUE(QMetaObject::invokeMethod(
+        &view, "onWorkerStateChanged", Qt::DirectConnection,
+        Q_ARG(io::ChannelState, io::ChannelState::Open),
+        Q_ARG(quint64, quint64(0))));
+    ASSERT_TRUE(QMetaObject::invokeMethod(
+        &view, "onWorkerStateChanged", Qt::DirectConnection,
+        Q_ARG(io::ChannelState, io::ChannelState::Closed),
+        Q_ARG(quint64, quint64(0))));
+
+    QElapsedTimer deadline;
+    deadline.start();
+    while (!byteMonitorContains(view, QStringLiteral("Connection lost unexpectedly")) &&
+           deadline.elapsed() < 2000) {
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+    }
+    EXPECT_TRUE(byteMonitorContains(view, QStringLiteral("[WARN]")));
+    EXPECT_TRUE(byteMonitorContains(view, QStringLiteral("Connection lost unexpectedly")));
 }
 
 TEST(SerialPageTest, HexValidation_OddLengthAndInvalidCharsBlockSend) {

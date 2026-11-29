@@ -8,6 +8,7 @@
 #include "infra/config/ISettingsService.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
+#include <QGridLayout>
 #include <QListView>
 #include <QCheckBox>
 #include <QComboBox>
@@ -21,6 +22,7 @@
 #include <QClipboard>
 #include <QMenu>
 #include <QEvent>
+#include <QResizeEvent>
 #include <QMetaObject>
 #include <QSignalBlocker>
 #include <QSizePolicy>
@@ -31,7 +33,8 @@ namespace ui::widgets {
 namespace {
 
 constexpr int kUiFlushIntervalMs = 120;
-constexpr int kActionButtonMinWidth = 72;
+constexpr int kToolbarCollapseWidth = 540;
+constexpr int kToolbarExpandWidth = 570;
 
 } // anonymous namespace
 
@@ -53,79 +56,20 @@ ByteMonitorWidget::~ByteMonitorWidget() noexcept {
     pendingLines_.clear();
 }
 
+QSize ByteMonitorWidget::minimumSizeHint() const {
+    return QSize(320, QWidget::minimumSizeHint().height());
+}
+
 void ByteMonitorWidget::setupUi() {
-    auto mainLayout = new QVBoxLayout(this);
+    auto* mainLayout = new QVBoxLayout(this);
+    mainLayout->setSizeConstraint(QLayout::SetNoConstraint);
     mainLayout->setContentsMargins(0, 0, 0, 0);
     mainLayout->setSpacing(2);
 
-    auto toolbarLayout = new QHBoxLayout();
-    toolbarLayout->setContentsMargins(0, 0, 0, 0);
-    toolbarLayout->setSpacing(4);
-
-    auto hexBtn = new QPushButton(this);
-    hexBtn->setCheckable(true);
-    hexBtn->setChecked(true);
-    hexBtn->setMinimumWidth(kActionButtonMinWidth);
-
-    auto asciiBtn = new QPushButton(this);
-    asciiBtn->setCheckable(true);
-    asciiBtn->setMinimumWidth(kActionButtonMinWidth);
-
-    displayGroup_ = new QButtonGroup(this);
-    displayGroup_->addButton(hexBtn, static_cast<int>(DisplayMode::Hex));
-    displayGroup_->addButton(asciiBtn, static_cast<int>(DisplayMode::Ascii));
-    connect(displayGroup_, &QButtonGroup::idClicked,
-            this, &ByteMonitorWidget::onDisplayModeChanged);
-
-    toolbarLayout->addWidget(hexBtn);
-    toolbarLayout->addWidget(asciiBtn);
-
-    toolbarLayout->addSpacing(8);
-
-    timestampCombo_ = new QComboBox(this);
-    timestampCombo_->setMinimumWidth(90);
-    connect(timestampCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
-            this, &ByteMonitorWidget::onTimestampFormatChanged);
-    toolbarLayout->addWidget(timestampCombo_);
-
-    toolbarLayout->addSpacing(8);
-
-    showTxCheck_ = new QCheckBox(this);
-    showTxCheck_->setChecked(true);
-    toolbarLayout->addWidget(showTxCheck_);
-
-    showRxCheck_ = new QCheckBox(this);
-    showRxCheck_->setChecked(true);
-    toolbarLayout->addWidget(showRxCheck_);
-
-    autoScrollCheck_ = new QCheckBox(this);
-    autoScrollCheck_->setChecked(true);
-    toolbarLayout->addWidget(autoScrollCheck_);
-
-    toolbarLayout->addSpacing(8);
-
-    pauseBtn_ = new QPushButton(this);
-    pauseBtn_->setCheckable(true);
-    pauseBtn_->setChecked(false);
-    pauseBtn_->setMinimumWidth(kActionButtonMinWidth);
-    connect(pauseBtn_, &QPushButton::toggled, this, &ByteMonitorWidget::onPauseToggled);
-    toolbarLayout->addWidget(pauseBtn_);
-
-    clearBtn_ = new QPushButton(this);
-    clearBtn_->setMinimumWidth(kActionButtonMinWidth);
-    connect(clearBtn_, &QPushButton::clicked, this, &ByteMonitorWidget::onClearClicked);
-    toolbarLayout->addWidget(clearBtn_);
-
-    saveBtn_ = new QPushButton(this);
-    saveBtn_->setMinimumWidth(kActionButtonMinWidth);
-    connect(saveBtn_, &QPushButton::clicked, this, &ByteMonitorWidget::onSaveClicked);
-    toolbarLayout->addWidget(saveBtn_);
-
-    toolbarLayout->addStretch();
-    mainLayout->addLayout(toolbarLayout);
+    setupToolbar(mainLayout);
 
     statsBar_ = new QWidget(this);
-    auto statsLayout = new QHBoxLayout(statsBar_);
+    auto* statsLayout = new QHBoxLayout(statsBar_);
     statsLayout->setContentsMargins(0, 0, 0, 0);
     statsLayout->setSpacing(12);
 
@@ -162,6 +106,102 @@ void ByteMonitorWidget::setupUi() {
     updateStatsStyles();
 }
 
+void ByteMonitorWidget::setupToolbar(QVBoxLayout* mainLayout) {
+    toolbarGrid_ = new QGridLayout();
+    toolbarGrid_->setContentsMargins(0, 0, 0, 0);
+    toolbarGrid_->setHorizontalSpacing(4);
+    toolbarGrid_->setVerticalSpacing(2);
+
+    toolbarLeft_ = new QWidget(this);
+    auto* leftLayout = new QHBoxLayout(toolbarLeft_);
+    leftLayout->setContentsMargins(0, 0, 0, 0);
+    leftLayout->setSpacing(4);
+
+    auto* hexBtn = new QPushButton(toolbarLeft_);
+    hexBtn->setObjectName(QStringLiteral("byteMonitorHexBtn"));
+    hexBtn->setCheckable(true);
+    hexBtn->setChecked(true);
+    auto* asciiBtn = new QPushButton(toolbarLeft_);
+    asciiBtn->setObjectName(QStringLiteral("byteMonitorAsciiBtn"));
+    asciiBtn->setCheckable(true);
+
+    displayGroup_ = new QButtonGroup(this);
+    displayGroup_->addButton(hexBtn, static_cast<int>(DisplayMode::Hex));
+    displayGroup_->addButton(asciiBtn, static_cast<int>(DisplayMode::Ascii));
+    connect(displayGroup_, &QButtonGroup::idClicked, this, &ByteMonitorWidget::onDisplayModeChanged);
+    leftLayout->addWidget(hexBtn);
+    leftLayout->addWidget(asciiBtn);
+
+    timestampCombo_ = new QComboBox(toolbarLeft_);
+    timestampCombo_->setMinimumWidth(82);
+    connect(timestampCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, &ByteMonitorWidget::onTimestampFormatChanged);
+    leftLayout->addWidget(timestampCombo_);
+
+    showTxCheck_ = new QCheckBox(toolbarLeft_);
+    showTxCheck_->setChecked(true);
+    showRxCheck_ = new QCheckBox(toolbarLeft_);
+    showRxCheck_->setChecked(true);
+    autoScrollCheck_ = new QCheckBox(toolbarLeft_);
+    autoScrollCheck_->setChecked(true);
+    leftLayout->addWidget(showTxCheck_);
+    leftLayout->addWidget(showRxCheck_);
+    leftLayout->addWidget(autoScrollCheck_);
+    leftLayout->addStretch(1);
+
+    toolbarRight_ = new QWidget(this);
+    auto* rightLayout = new QHBoxLayout(toolbarRight_);
+    rightLayout->setContentsMargins(0, 0, 0, 0);
+    rightLayout->setSpacing(4);
+
+    pauseBtn_ = new QPushButton(toolbarRight_);
+    pauseBtn_->setObjectName(QStringLiteral("byteMonitorPauseBtn"));
+    pauseBtn_->setCheckable(true);
+    connect(pauseBtn_, &QPushButton::toggled, this, &ByteMonitorWidget::onPauseToggled);
+    clearBtn_ = new QPushButton(toolbarRight_);
+    clearBtn_->setObjectName(QStringLiteral("byteMonitorClearBtn"));
+    connect(clearBtn_, &QPushButton::clicked, this, &ByteMonitorWidget::onClearClicked);
+    saveBtn_ = new QPushButton(toolbarRight_);
+    saveBtn_->setObjectName(QStringLiteral("byteMonitorSaveBtn"));
+    connect(saveBtn_, &QPushButton::clicked, this, &ByteMonitorWidget::onSaveClicked);
+    rightLayout->addWidget(pauseBtn_);
+    rightLayout->addWidget(clearBtn_);
+    rightLayout->addWidget(saveBtn_);
+
+    applyToolbarLayout(false);
+    mainLayout->addLayout(toolbarGrid_);
+}
+
+void ByteMonitorWidget::applyToolbarLayout(bool twoRow) {
+    toolbarTwoRow_ = twoRow;
+    if (!toolbarGrid_ || !toolbarLeft_ || !toolbarRight_) {
+        return;
+    }
+    toolbarGrid_->removeWidget(toolbarLeft_);
+    toolbarGrid_->removeWidget(toolbarRight_);
+    toolbarGrid_->addWidget(toolbarLeft_, 0, 0);
+    if (twoRow) {
+        toolbarGrid_->addWidget(toolbarRight_, 1, 0, Qt::AlignLeft);
+        toolbarGrid_->setColumnStretch(0, 1);
+        toolbarGrid_->setColumnStretch(1, 0);
+        return;
+    }
+    toolbarGrid_->addWidget(toolbarRight_, 0, 1, Qt::AlignRight);
+    toolbarGrid_->setColumnStretch(0, 1);
+    toolbarGrid_->setColumnStretch(1, 0);
+}
+
+void ByteMonitorWidget::updateToolbarLayout(int availableWidth) {
+    if (availableWidth <= 0) {
+        return;
+    }
+    if (!toolbarTwoRow_ && availableWidth < kToolbarCollapseWidth) {
+        applyToolbarLayout(true);
+    } else if (toolbarTwoRow_ && availableWidth >= kToolbarExpandWidth) {
+        applyToolbarLayout(false);
+    }
+}
+
 void ByteMonitorWidget::appendTx(const QByteArray& data) {
     if (QThread::currentThread() != thread()) {
         QMetaObject::invokeMethod(this, [this, data]() { onTxData(data); }, Qt::QueuedConnection);
@@ -196,6 +236,16 @@ void ByteMonitorWidget::appendMessageWithClient(bool isTx, const QByteArray& dat
     onClientTrafficData(isTx, data, clientId);
 }
 
+void ByteMonitorWidget::appendMessageWithPeer(bool isTx, const QByteArray& data, const QString& peerLabel) {
+    if (QThread::currentThread() != thread()) {
+        QMetaObject::invokeMethod(this, [this, isTx, data, peerLabel]() {
+            onPeerTrafficData(isTx, data, peerLabel);
+        }, Qt::QueuedConnection);
+        return;
+    }
+    onPeerTrafficData(isTx, data, peerLabel);
+}
+
 void ByteMonitorWidget::appendInfo(const QString& message) {
     if (QThread::currentThread() != thread()) {
         QMetaObject::invokeMethod(this, [this, message]() { onInfoMessage(message); }, Qt::QueuedConnection);
@@ -225,13 +275,21 @@ void ByteMonitorWidget::clear() {
         flushTimer_->stop();
     }
     pendingLines_.clear();
-    droppedPendingCount_ = 0;
-    stats_.reset();
-    lastAppendTimeMs_ = 0;
     if (logModel_) {
         logModel_->clearAll();
     }
+    resetStats();
+}
+
+void ByteMonitorWidget::resetStats() {
+    stats_.reset();
+    droppedPendingCount_ = 0;
+    lastAppendTimeMs_ = 0;
     updateStatsDisplay();
+}
+
+bool ByteMonitorWidget::hasEntries() const {
+    return !pendingLines_.empty() || (logModel_ && logModel_->rowCount() > 0);
 }
 
 QString ByteMonitorWidget::currentWallTime() const {
@@ -294,6 +352,11 @@ void ByteMonitorWidget::onClientTrafficData(bool isTx, QByteArray data, int clie
     enqueueTraffic(isTx, std::move(data), QStringLiteral("[Client %1]").arg(clientId));
 }
 
+void ByteMonitorWidget::onPeerTrafficData(bool isTx, QByteArray data, const QString& peerLabel) {
+    const QString tag = peerLabel.isEmpty() ? QString() : QStringLiteral("[%1]").arg(peerLabel);
+    enqueueTraffic(isTx, std::move(data), tag);
+}
+
 void ByteMonitorWidget::onInfoMessage(QString message) {
     enqueueStatusMessage(PendingLine::Kind::Info, std::move(message));
 }
@@ -324,6 +387,9 @@ void ByteMonitorWidget::onTimestampFormatChanged(int index) {
 
 void ByteMonitorWidget::onPauseToggled(bool checked) {
     paused_ = checked;
+    if (pauseBtn_) {
+        pauseBtn_->setText(paused_ ? tr("Resume") : tr("Pause"));
+    }
     if (paused_) {
         if (flushTimer_) {
             flushTimer_->stop();
@@ -626,6 +692,13 @@ void ByteMonitorWidget::changeEvent(QEvent* event) {
         rebuildDisplay();
     }
     QWidget::changeEvent(event);
+}
+
+void ByteMonitorWidget::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    if (event) {
+        updateToolbarLayout(event->size().width());
+    }
 }
 
 } // namespace ui::widgets
