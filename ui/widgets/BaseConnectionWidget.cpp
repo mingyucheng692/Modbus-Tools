@@ -2,6 +2,7 @@
 
 #include "BaseConnectionWidget.h"
 #include "CollapsibleSection.h"
+#include "../common/ThemeUi.h"
 #include "infra/config/ISettingsService.h"
 #include "infra/io/IChannel.h"
 #include <QPushButton>
@@ -77,7 +78,26 @@ void BaseConnectionWidget::createCommonWidgets(QWidget* parent) {
     connectBtn_ = new QPushButton(parent);
     
     statusLabel_ = new QLabel(parent);
-    statusLabel_->setStyleSheet(QStringLiteral("color: red; font-weight: bold;"));
+    statusLabel_->setStyleSheet(statusStyleForState(displayState_));
+}
+
+QString BaseConnectionWidget::statusStyleForState(DisplayState state) const {
+    const QPalette& pal = palette();
+    switch (state) {
+    case DisplayState::Connecting:
+    case DisplayState::Disconnecting:
+        return ui::common::theme_ui::colorTextStyleSheet(
+            ui::common::theme_ui::warningTextColor(pal), true);
+    case DisplayState::Connected:
+    case DisplayState::Listening:
+    case DisplayState::Bound:
+        return ui::common::theme_ui::colorTextStyleSheet(
+            ui::common::theme_ui::successTextColor(pal), true);
+    case DisplayState::Disconnected:
+    default:
+        return ui::common::theme_ui::colorTextStyleSheet(
+            ui::common::theme_ui::errorTextColor(pal), true);
+    }
 }
 
 void BaseConnectionWidget::setupCommonConnections() {
@@ -163,6 +183,8 @@ void BaseConnectionWidget::retranslateUi() {
 void BaseConnectionWidget::changeEvent(QEvent* event) {
     if (event->type() == QEvent::LanguageChange) {
         retranslateUi();
+    } else if (event->type() == QEvent::PaletteChange) {
+        applyDisplayState();
     }
     QWidget::changeEvent(event);
 }

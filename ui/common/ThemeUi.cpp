@@ -141,6 +141,20 @@ QColor ui::common::theme_ui::successTextColor(const QPalette& palette) noexcept 
     return isDarkPalette(palette) ? QColor(0x3F, 0xB9, 0x50) : QColor(0x38, 0x8E, 0x3C);
 }
 
+QString ui::common::theme_ui::colorTextStyleSheet(const QColor& color, bool bold) {
+    const QString hex = color.name(QColor::HexRgb);
+    return bold ? QStringLiteral("color: %1; font-weight: bold;").arg(hex)
+                : QStringLiteral("color: %1;").arg(hex);
+}
+
+QString ui::common::theme_ui::inputErrorBorderStyleSheet(const QPalette& palette, const QString& selector) {
+    const QString errHex = errorTextColor(palette).name(QColor::HexRgb);
+    if (selector.isEmpty()) {
+        return QStringLiteral("border: 1px solid %1;").arg(errHex);
+    }
+    return QStringLiteral("%1 { border: 1px solid %2; }").arg(selector, errHex);
+}
+
 QString ui::common::theme_ui::statusBannerStyleSheet(const QPalette& palette, bool isError) {
     const bool dark = isDarkPalette(palette);
     if (isError) {

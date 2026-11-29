@@ -2,6 +2,9 @@
 
 #include "ByteMonitorWidget.h"
 #include "Config.h"
+#include "common/ByteCodec.h"
+#include "common/FileExporter.h"
+#include "common/ThemeUi.h"
 #include "infra/config/ISettingsService.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -14,7 +17,6 @@
 #include <QTimer>
 #include <QDateTime>
 #include <QFileDialog>
-#include "common/FileExporter.h"
 #include <QApplication>
 #include <QClipboard>
 #include <QMenu>
@@ -30,26 +32,6 @@ namespace {
 
 constexpr int kUiFlushIntervalMs = 120;
 constexpr int kActionButtonMinWidth = 72;
-
-bool isDarkMode(const QWidget* widget) {
-    return widget && widget->palette().color(QPalette::Window).lightness() < 128;
-}
-
-QColor colorForTx(const QWidget* widget) {
-    return isDarkMode(widget) ? QColor(88, 166, 255) : QColor(0, 90, 200);
-}
-QColor colorForRx(const QWidget* widget) {
-    return isDarkMode(widget) ? QColor(63, 185, 80) : QColor(0, 140, 0);
-}
-QColor colorForInfo(const QWidget* widget) {
-    return isDarkMode(widget) ? QColor(139, 148, 158) : Qt::gray;
-}
-QColor colorForError(const QWidget* widget) {
-    return isDarkMode(widget) ? QColor(248, 81, 73) : QColor(200, 20, 40);
-}
-QColor colorForWarn(const QWidget* widget) {
-    return isDarkMode(widget) ? QColor(210, 153, 34) : QColor(180, 100, 0);
-}
 
 } // anonymous namespace
 
@@ -409,35 +391,36 @@ void ByteMonitorWidget::reformatLogEntry(LogEntry& entry) const {
             ? formatted
             : QStringLiteral("%1 %2").arg(entry.clientLabel, formatted);
     };
+    const QPalette& pal = palette();
     switch (entry.kind) {
     case LogEntry::Kind::Tx: {
         const QString body = formatTraffic();
         entry.text = ts.isEmpty() ? tr("[TX] %1").arg(body)
                                   : tr("[%1] [TX] %2").arg(ts, body);
-        entry.color = colorForTx(this);
+        entry.color = ui::common::theme_ui::infoTextColor(pal);
         break;
     }
     case LogEntry::Kind::Rx: {
         const QString body = formatTraffic();
         entry.text = ts.isEmpty() ? tr("[RX] %1").arg(body)
                                   : tr("[%1] [RX] %2").arg(ts, body);
-        entry.color = colorForRx(this);
+        entry.color = ui::common::theme_ui::successTextColor(pal);
         break;
     }
     case LogEntry::Kind::Info:
         entry.text = ts.isEmpty() ? tr("[INFO] %1").arg(entry.message)
                                   : tr("[%1] [INFO] %2").arg(ts, entry.message);
-        entry.color = colorForInfo(this);
+        entry.color = ui::common::theme_ui::mutedTextColor(pal);
         break;
     case LogEntry::Kind::Warn:
         entry.text = ts.isEmpty() ? tr("[WARN] %1").arg(entry.message)
                                   : tr("[%1] [WARN] %2").arg(ts, entry.message);
-        entry.color = colorForWarn(this);
+        entry.color = ui::common::theme_ui::warningTextColor(pal);
         break;
     case LogEntry::Kind::Error:
         entry.text = ts.isEmpty() ? tr("[ERROR] %1").arg(entry.message)
                                   : tr("[%1] [ERROR] %2").arg(ts, entry.message);
-        entry.color = colorForError(this);
+        entry.color = ui::common::theme_ui::errorTextColor(pal);
         break;
     }
 }
@@ -497,30 +480,21 @@ void ByteMonitorWidget::flushPending() {
 
 QString ByteMonitorWidget::formatData(const QByteArray& data) const {
     if (displayMode_ == DisplayMode::Ascii) {
-        QString result;
-        result.reserve(data.size());
-        for (int i = 0; i < data.size(); ++i) {
-            const unsigned char ch = static_cast<unsigned char>(data.at(i));
-            if (ch >= 32 && ch <= 126) {
-                result += QChar(ch);
-            } else {
-                result += QChar('.');
-            }
-        }
-        return result;
+        return ui::common::byte_codec::formatSingleLineAscii(
+            data, ui::common::byte_codec::TextEncoding::Utf8);
     }
-    return QString(data.toHex(' ').toUpper());
+    return ui::common::byte_codec::formatHex(data);
 }
 
 void ByteMonitorWidget::updateStatsStyles() {
-    const bool dark = isDarkMode(this);
+    const QPalette& pal = palette();
     if (txStatsLabel_) {
-        txStatsLabel_->setStyleSheet(dark ? QStringLiteral("color: #58a6ff; font-weight: bold;")
-                                          : QStringLiteral("color: rgb(0,90,200); font-weight: bold;"));
+        txStatsLabel_->setStyleSheet(ui::common::theme_ui::colorTextStyleSheet(
+            ui::common::theme_ui::infoTextColor(pal), true));
     }
     if (rxStatsLabel_) {
-        rxStatsLabel_->setStyleSheet(dark ? QStringLiteral("color: #3fb950; font-weight: bold;")
-                                          : QStringLiteral("color: rgb(0,140,0); font-weight: bold;"));
+        rxStatsLabel_->setStyleSheet(ui::common::theme_ui::colorTextStyleSheet(
+            ui::common::theme_ui::successTextColor(pal), true));
     }
 }
 

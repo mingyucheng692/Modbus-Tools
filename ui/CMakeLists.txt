@@ -71,6 +71,8 @@ endfunction()
 add_library(ui STATIC)
 
 target_sources(ui PRIVATE
+    common/ByteCodec.cpp
+    common/ByteCodec.h
     common/CompactMenuBarStyle.cpp
     common/CompactMenuBarStyle.h
     common/ChannelSessionViewBinding.cpp

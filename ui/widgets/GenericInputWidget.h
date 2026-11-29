@@ -49,6 +49,7 @@ private slots:
 
 private:
     void setupUi();
+    void applyThemeStyles();
     void loadSettings();
     void saveSettings();
     void retranslateUi();
@@ -70,6 +71,7 @@ private:
     QComboBox* encodingCombo_ = nullptr;
     QComboBox* sendHistoryCombo_ = nullptr;
 
+    bool hasInputError_ = false;
     bool sendControlsEnabled_ = true;
     QString disabledTooltip_;
     QString settingsGroup_;

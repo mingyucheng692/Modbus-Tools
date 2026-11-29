@@ -4,6 +4,7 @@
 
 #include "ui/widgets/ByteMonitorWidget.h"
 #include "ui/widgets/LogListModel.h"
+#include "ui/common/ThemeUi.h"
 #include "core/Config.h"
 #include "mocks/UiTestDoubles.h"
 
@@ -206,6 +207,34 @@ TEST(ByteMonitorWidgetTest, LogCopiedSignalEmittedWithoutReadingClipboard) {
 
     EXPECT_FALSE(copiedText.isEmpty());
     EXPECT_TRUE(copiedText.contains(QStringLiteral("test-log-entry")));
+}
+
+TEST(ByteMonitorWidgetTest, PaletteChangeUpdatesThemeUiEntryAndStatsColors) {
+    tests::mocks::FakeSettingsService settings;
+    ui::widgets::ByteMonitorWidget widget(&settings);
+    auto* listView = widget.findChild<QListView*>();
+    ASSERT_NE(listView, nullptr);
+    auto* model = qobject_cast<ui::widgets::LogListModel*>(listView->model());
+    ASSERT_NE(model, nullptr);
+
+    widget.appendTx(QByteArray::fromHex("AA"));
+    pumpUntil([&]() { return model->rowCount() == 1; });
+
+    QPalette darkPal = widget.palette();
+    darkPal.setColor(QPalette::Window, QColor(0x1E, 0x1E, 0x1E));
+    widget.setPalette(darkPal);
+    QCoreApplication::processEvents();
+
+    const QColor expectedDarkInfo = ui::common::theme_ui::infoTextColor(widget.palette());
+    EXPECT_EQ(model->entryAt(0).color, expectedDarkInfo);
+    bool foundDarkStatsStyle = false;
+    for (auto* label : widget.findChildren<QLabel*>()) {
+        if (label->styleSheet().contains(expectedDarkInfo.name(QColor::HexRgb))) {
+            foundDarkStatsStyle = true;
+            break;
+        }
+    }
+    EXPECT_TRUE(foundDarkStatsStyle);
 }
 
 } // namespace

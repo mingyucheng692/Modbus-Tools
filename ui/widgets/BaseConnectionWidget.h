@@ -85,6 +85,7 @@ protected:
     // widgets, delegates input-widget enabling and protocol refresh.
     void applyDisplayState();
     [[nodiscard]] virtual StateDisplayInfo getStateDisplayInfo(DisplayState state) const = 0;
+    [[nodiscard]] QString statusStyleForState(DisplayState state) const;
     virtual void applyInputWidgetsState(bool enabled) = 0;
     virtual void updateProtocolUi() {}
     [[nodiscard]] static bool inputsLocked(DisplayState state) noexcept;

@@ -21,6 +21,8 @@ namespace ui::common::theme_ui {
 [[nodiscard]] QColor warningTextColor(const QPalette& palette) noexcept;
 [[nodiscard]] QColor infoTextColor(const QPalette& palette) noexcept;
 [[nodiscard]] QColor successTextColor(const QPalette& palette) noexcept;
+[[nodiscard]] QString colorTextStyleSheet(const QColor& color, bool bold = false);
+[[nodiscard]] QString inputErrorBorderStyleSheet(const QPalette& palette, const QString& selector = {});
 [[nodiscard]] QString statusBannerStyleSheet(const QPalette& palette, bool isError);
 
 void applyNavigationTheme(const QPalette& palette,

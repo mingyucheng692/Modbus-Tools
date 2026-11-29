@@ -13,6 +13,7 @@
 #include "ui/application/modbus/ModbusPagePresenter.h"
 #include "ui/MainWindow.h"
 #include "ui/common/ThemeController.h"
+#include "ui/common/ThemeUi.h"
 #include "infra/platform/PathResolver.h"
 #include "mocks/UiTestDoubles.h"
 
@@ -577,6 +578,37 @@ TEST(ConnectionWidgets, ModbusPage_ResetStatsButton_TriggersPresenterAndUpdatesU
     EXPECT_TRUE(rxLabel->text().contains(QStringLiteral("0")));
     EXPECT_TRUE(errLabel->text().contains(QStringLiteral("0")));
     EXPECT_TRUE(rttLabel->text().contains(QStringLiteral("--")));
+}
+
+TEST(ConnectionWidgets, StatusLabelAdaptsToPaletteChangeViaThemeUi) {
+    tests::mocks::FakeSettingsService settings;
+    ui::widgets::TcpConnectionWidget widget(ui::widgets::TcpRole::Client, &settings);
+
+    QPalette darkPal = widget.palette();
+    darkPal.setColor(QPalette::Window, QColor(0x1E, 0x1E, 0x1E));
+    widget.setPalette(darkPal);
+    QCoreApplication::processEvents();
+
+    const QString expectedDarkErr = ui::common::theme_ui::errorTextColor(widget.palette()).name(QColor::HexRgb);
+    bool foundStatusStyle = false;
+    for (auto* label : widget.findChildren<QLabel*>()) {
+        if (label->text() == QStringLiteral("Disconnected") && label->styleSheet().contains(expectedDarkErr)) {
+            foundStatusStyle = true;
+            break;
+        }
+    }
+    EXPECT_TRUE(foundStatusStyle);
+
+    widget.setDisplayState(ui::widgets::DisplayState::Connected);
+    const QString expectedDarkSuccess = ui::common::theme_ui::successTextColor(widget.palette()).name(QColor::HexRgb);
+    bool foundSuccessStyle = false;
+    for (auto* label : widget.findChildren<QLabel*>()) {
+        if (label->text() == QStringLiteral("Connected") && label->styleSheet().contains(expectedDarkSuccess)) {
+            foundSuccessStyle = true;
+            break;
+        }
+    }
+    EXPECT_TRUE(foundSuccessStyle);
 }
 
 } // namespace

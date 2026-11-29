@@ -194,6 +194,7 @@ if(WIN32)
 endif()
 
 set(TEST_UI_WIDGETS_SOURCES
+    unit/ui/common/ByteCodecTest.cpp
     unit/ui/common/ModbusDataHelperTest.cpp
     unit/ui/AnalyzerLinkCoordinatorTest.cpp
     unit/ui/ByteMonitorWidgetTest.cpp

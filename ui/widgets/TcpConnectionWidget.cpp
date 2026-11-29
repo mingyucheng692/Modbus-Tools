@@ -52,29 +52,30 @@ void TcpConnectionWidget::setupButtonConnection() {
 // ---- Display State Data ----
 
 StateDisplayInfo TcpConnectionWidget::getStateDisplayInfo(DisplayState state) const {
+    const QString style = statusStyleForState(state);
     if (role_ == TcpRole::Client) {
         switch (state) {
         case DisplayState::Disconnected:
-            return {tr("Connect"), tr("Disconnected"), QStringLiteral("color: red; font-weight: bold;")};
+            return {tr("Connect"), tr("Disconnected"), style};
         case DisplayState::Connecting:
-            return {tr("Disconnect"), tr("Connecting"), QStringLiteral("color: orange; font-weight: bold;")};
+            return {tr("Disconnect"), tr("Connecting"), style};
         case DisplayState::Connected:
-            return {tr("Disconnect"), tr("Connected"), QStringLiteral("color: green; font-weight: bold;")};
+            return {tr("Disconnect"), tr("Connected"), style};
         case DisplayState::Disconnecting:
-            return {tr("Disconnecting"), tr("Disconnecting"), QStringLiteral("color: orange; font-weight: bold;")};
+            return {tr("Disconnecting"), tr("Disconnecting"), style};
         default:
             return {};
         }
     } else {
         switch (state) {
         case DisplayState::Disconnected:
-            return {tr("Start Listen"), tr("Disconnected"), QStringLiteral("color: red; font-weight: bold;")};
+            return {tr("Start Listen"), tr("Disconnected"), style};
         case DisplayState::Connecting:
-            return {tr("Stop"), tr("Starting"), QStringLiteral("color: orange; font-weight: bold;")};
+            return {tr("Stop"), tr("Starting"), style};
         case DisplayState::Listening:
-            return {tr("Stop"), tr("Listening"), QStringLiteral("color: green; font-weight: bold;")};
+            return {tr("Stop"), tr("Listening"), style};
         case DisplayState::Disconnecting:
-            return {tr("Stopping"), tr("Disconnecting"), QStringLiteral("color: orange; font-weight: bold;")};
+            return {tr("Stopping"), tr("Disconnecting"), style};
         default:
             return {};
         }

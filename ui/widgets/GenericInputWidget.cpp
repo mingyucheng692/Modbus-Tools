@@ -2,6 +2,8 @@
 
 #include "GenericInputWidget.h"
 #include "Config.h"
+#include "common/ByteCodec.h"
+#include "common/ThemeUi.h"
 #include "infra/config/ISettingsService.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -17,66 +19,7 @@
 #include <QEvent>
 #include <QKeyEvent>
 #include <QSignalBlocker>
-#include <QStringConverter>
 #include <QVariant>
-
-namespace {
-
-QByteArray encodeTextWithEncoding(const QString& text, int encoding) {
-    switch (encoding) {
-    case 1: { // Latin-1
-        QByteArray data;
-        data.reserve(text.size());
-        for (const QChar& ch : text) {
-            data.append(ch.unicode() <= 0xFF ? static_cast<char>(ch.unicode()) : '?');
-        }
-        return data;
-    }
-    case 3: { // ASCII
-        QByteArray data;
-        data.reserve(text.size());
-        for (const QChar& ch : text) {
-            data.append(ch.unicode() <= 0x7F ? static_cast<char>(ch.unicode()) : '?');
-        }
-        return data;
-    }
-    default:
-        return text.toUtf8();
-    }
-}
-
-QString decodeBytesWithEncoding(const QByteArray& data, int encoding) {
-    if (encoding == 1) {
-        return QString::fromLatin1(data);
-    }
-    if (encoding == 3) {
-        QString decoded;
-        decoded.reserve(data.size());
-        for (const unsigned char byte : data) {
-            decoded.append(byte <= 0x7F ? QChar::fromLatin1(static_cast<char>(byte)) : QLatin1Char('?'));
-        }
-        return decoded;
-    }
-    return QString::fromUtf8(data);
-}
-
-bool tryParseCleanHex(const QString& text, QByteArray* out) {
-    QString clean;
-    clean.reserve(text.size());
-    for (const QChar& ch : text) {
-        if (ch.isSpace()) continue;
-        const bool isHex = (ch >= QLatin1Char('0') && ch <= QLatin1Char('9')) ||
-                           (ch >= QLatin1Char('a') && ch <= QLatin1Char('f')) ||
-                           (ch >= QLatin1Char('A') && ch <= QLatin1Char('F'));
-        if (!isHex) return false;
-        clean.append(ch);
-    }
-    if (clean.size() % 2 != 0) return false;
-    if (out) *out = QByteArray::fromHex(clean.toLatin1());
-    return true;
-}
-
-} // namespace
 
 namespace ui::widgets {
 
@@ -98,9 +41,10 @@ void GenericInputWidget::setupUi() {
     inputEdit_->setLineWrapMode(QTextEdit::WidgetWidth);
     inputEdit_->installEventFilter(this);
     connect(inputEdit_, &QTextEdit::textChanged, this, [this]() {
-        if (!inputEdit_->styleSheet().isEmpty()) {
-            inputEdit_->setStyleSheet(QString());
+        if (hasInputError_ || !inputEdit_->styleSheet().isEmpty()) {
+            hasInputError_ = false;
             inputEdit_->setToolTip(QString());
+            applyThemeStyles();
         }
         if (errorLabel_ && errorLabel_->isVisible()) {
             errorLabel_->setVisible(false);
@@ -109,7 +53,6 @@ void GenericInputWidget::setupUi() {
     mainLayout->addWidget(inputEdit_);
 
     errorLabel_ = new QLabel(this);
-    errorLabel_->setStyleSheet(QStringLiteral("color: #EF4444; font-size: 11px;"));
     errorLabel_->setVisible(false);
     mainLayout->addWidget(errorLabel_);
 
@@ -204,31 +147,49 @@ void GenericInputWidget::setupUi() {
             this, &GenericInputWidget::onHistoryActivated);
 
     retranslateUi();
+    applyThemeStyles();
+}
+
+void GenericInputWidget::applyThemeStyles() {
+    const QPalette& pal = palette();
+    if (errorLabel_) {
+        errorLabel_->setStyleSheet(
+            ui::common::theme_ui::colorTextStyleSheet(ui::common::theme_ui::errorTextColor(pal))
+            + QStringLiteral(" font-size: 11px;"));
+    }
+    if (inputEdit_) {
+        inputEdit_->setStyleSheet(hasInputError_
+            ? ui::common::theme_ui::inputErrorBorderStyleSheet(pal, QStringLiteral("QTextEdit"))
+            : QString());
+    }
 }
 
 void GenericInputWidget::onFormatChanged() {
     const QString text = inputEdit_->toPlainText();
-    inputEdit_->setStyleSheet(QString());
+    hasInputError_ = false;
     inputEdit_->setToolTip(QString());
+    applyThemeStyles();
     if (text.isEmpty()) return;
 
-    const int encoding = encodingCombo_ ? encodingCombo_->currentData().toInt() : 0;
+    const auto encoding = ui::common::byte_codec::textEncodingFromInt(
+        encodingCombo_ ? encodingCombo_->currentData().toInt() : 0);
     if (hexRadio_->isChecked()) {
-        const QByteArray data = encodeTextWithEncoding(text, encoding);
-        inputEdit_->setText(QString::fromLatin1(data.toHex(' ').toUpper()));
+        const QByteArray data = ui::common::byte_codec::encodeText(text, encoding);
+        inputEdit_->setText(ui::common::byte_codec::formatHex(data));
         return;
     }
 
-    QByteArray parsedHex;
-    if (!tryParseCleanHex(text, &parsedHex)) {
+    const auto parsedHex = ui::common::byte_codec::parseStrictHex(text);
+    if (parsedHex.isErr()) {
         const QSignalBlocker b1(hexRadio_);
         const QSignalBlocker b2(asciiRadio_);
         hexRadio_->setChecked(true);
-        inputEdit_->setStyleSheet(QStringLiteral("QTextEdit { border: 1px solid #EF4444; }"));
+        hasInputError_ = true;
         inputEdit_->setToolTip(tr("Invalid HEX input: enter an even number of hex digits (0-9, A-F)."));
+        applyThemeStyles();
         return;
     }
-    inputEdit_->setText(decodeBytesWithEncoding(parsedHex, encoding));
+    inputEdit_->setText(ui::common::byte_codec::decodeText(parsedHex.value(), encoding));
 }
 
 void GenericInputWidget::setSettingsGroup(const QString& group) {
@@ -298,31 +259,31 @@ bool GenericInputWidget::tryBuildPayload(QByteArray* out, QString* errorOut) con
 
     QByteArray data;
     if (hexRadio_ && hexRadio_->isChecked()) {
-        QString clean;
-        clean.reserve(text.size());
-        for (const QChar& ch : text) {
-            if (ch.isSpace()) continue;
-            const bool isHex = (ch >= QLatin1Char('0') && ch <= QLatin1Char('9')) ||
-                               (ch >= QLatin1Char('a') && ch <= QLatin1Char('f')) ||
-                               (ch >= QLatin1Char('A') && ch <= QLatin1Char('F'));
-            if (!isHex) {
-                if (errorOut) *errorOut = tr("Invalid HEX character '%1' detected").arg(ch);
-                return false;
+        const auto hexRes = ui::common::byte_codec::parseStrictHex(text);
+        if (hexRes.isErr()) {
+            if (errorOut) {
+                const auto& failure = hexRes.error();
+                switch (failure.error) {
+                case ui::common::byte_codec::HexParseError::Empty:
+                    *errorOut = tr("Payload cannot be empty");
+                    break;
+                case ui::common::byte_codec::HexParseError::InvalidCharacter:
+                    *errorOut = tr("Invalid HEX character '%1' detected").arg(failure.invalidChar);
+                    break;
+                case ui::common::byte_codec::HexParseError::OddDigitCount:
+                    *errorOut = tr("HEX payload must contain an even number of digits");
+                    break;
+                case ui::common::byte_codec::HexParseError::None:
+                    break;
+                }
             }
-            clean.append(ch);
-        }
-        if (clean.isEmpty()) {
-            if (errorOut) *errorOut = tr("Payload cannot be empty");
             return false;
         }
-        if (clean.size() % 2 != 0) {
-            if (errorOut) *errorOut = tr("HEX payload must contain an even number of digits");
-            return false;
-        }
-        data = QByteArray::fromHex(clean.toLatin1());
+        data = hexRes.value();
     } else {
-        const int enc = encodingCombo_ ? encodingCombo_->currentData().toInt() : 0;
-        data = encodeTextWithEncoding(text, enc);
+        const auto enc = ui::common::byte_codec::textEncodingFromInt(
+            encodingCombo_ ? encodingCombo_->currentData().toInt() : 0);
+        data = ui::common::byte_codec::encodeText(text, enc);
     }
 
     const int ending = lineEndingCombo_ ? lineEndingCombo_->currentData().toInt() : 0;
@@ -376,17 +337,17 @@ void GenericInputWidget::onSendClicked() {
             errorLabel_->setText(error);
             errorLabel_->setVisible(true);
         }
-        if (inputEdit_) {
-            inputEdit_->setStyleSheet(QStringLiteral("QTextEdit { border: 1px solid #EF4444; }"));
-        }
+        hasInputError_ = true;
+        applyThemeStyles();
         emit validationFailed(error);
         return;
     }
     if (errorLabel_) {
         errorLabel_->setVisible(false);
     }
+    hasInputError_ = false;
+    applyThemeStyles();
     if (inputEdit_) {
-        inputEdit_->setStyleSheet(QString());
         addToHistory(inputEdit_->toPlainText());
     }
     emit sendRequested(data);
@@ -520,6 +481,8 @@ void GenericInputWidget::retranslateUi() {
 void GenericInputWidget::changeEvent(QEvent* event) {
     if (event->type() == QEvent::LanguageChange) {
         retranslateUi();
+    } else if (event->type() == QEvent::PaletteChange) {
+        applyThemeStyles();
     }
     QWidget::changeEvent(event);
 }

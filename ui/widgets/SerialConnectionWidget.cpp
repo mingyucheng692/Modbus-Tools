@@ -144,15 +144,16 @@ void SerialConnectionWidget::setConnected(bool connected) {
 }
 
 StateDisplayInfo SerialConnectionWidget::getStateDisplayInfo(DisplayState state) const {
+    const QString style = statusStyleForState(state);
     switch (state) {
     case DisplayState::Disconnected:
-        return {tr("Connect"), tr("Disconnected"), QStringLiteral("color: red; font-weight: bold;")};
+        return {tr("Connect"), tr("Disconnected"), style};
     case DisplayState::Connecting:
-        return {tr("Disconnect"), tr("Connecting"), QStringLiteral("color: orange; font-weight: bold;")};
+        return {tr("Disconnect"), tr("Connecting"), style};
     case DisplayState::Connected:
-        return {tr("Disconnect"), tr("Connected"), QStringLiteral("color: green; font-weight: bold;")};
+        return {tr("Disconnect"), tr("Connected"), style};
     case DisplayState::Disconnecting:
-        return {tr("Disconnecting"), tr("Disconnecting"), QStringLiteral("color: orange; font-weight: bold;")};
+        return {tr("Disconnecting"), tr("Disconnecting"), style};
     default:
         return {};
     }

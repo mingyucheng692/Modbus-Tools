@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 #include "Config.h"
+#include "common/ThemeUi.h"
 #include "mocks/UiTestDoubles.h"
 #include "widgets/GenericInputWidget.h"
 
@@ -197,6 +198,33 @@ TEST(GenericInputWidgetTest, LoadSettingsNeverRestoresAutoSendChecked) {
     }
     ASSERT_NE(autoSendCheck, nullptr);
     EXPECT_FALSE(autoSendCheck->isChecked());
+}
+
+TEST(GenericInputWidgetTest, InvalidInputErrorBorderAdaptsToPaletteChange) {
+    tests::mocks::FakeSettingsService settings;
+    GenericInputWidget widget(&settings);
+
+    auto* inputEdit = widget.findChild<QTextEdit*>();
+    ASSERT_NE(inputEdit, nullptr);
+    inputEdit->setPlainText(QStringLiteral("ZZ"));
+
+    QPushButton* sendBtn = nullptr;
+    for (auto* btn : widget.findChildren<QPushButton*>()) {
+        if (btn->text() == QStringLiteral("Send")) {
+            sendBtn = btn;
+            break;
+        }
+    }
+    ASSERT_NE(sendBtn, nullptr);
+    sendBtn->click();
+
+    QPalette darkPal = widget.palette();
+    darkPal.setColor(QPalette::Window, QColor(0x1E, 0x1E, 0x1E));
+    widget.setPalette(darkPal);
+    QCoreApplication::processEvents();
+
+    const QString expectedDarkErr = ui::common::theme_ui::errorTextColor(widget.palette()).name(QColor::HexRgb);
+    EXPECT_TRUE(inputEdit->styleSheet().contains(expectedDarkErr));
 }
 
 } // namespace ui::widgets

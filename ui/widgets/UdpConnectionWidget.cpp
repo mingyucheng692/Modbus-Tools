@@ -91,15 +91,16 @@ void UdpConnectionWidget::setupButtonConnection() {
 // ---- Display State Data ----
 
 StateDisplayInfo UdpConnectionWidget::getStateDisplayInfo(DisplayState state) const {
+    const QString style = statusStyleForState(state);
     switch (state) {
     case DisplayState::Disconnected:
-        return {tr("Bind"), tr("Disconnected"), QStringLiteral("color: red; font-weight: bold;")};
+        return {tr("Bind"), tr("Disconnected"), style};
     case DisplayState::Connecting:
-        return {tr("Unbind"), tr("Binding"), QStringLiteral("color: orange; font-weight: bold;")};
+        return {tr("Unbind"), tr("Binding"), style};
     case DisplayState::Bound:
-        return {tr("Unbind"), tr("Bound"), QStringLiteral("color: green; font-weight: bold;")};
+        return {tr("Unbind"), tr("Bound"), style};
     case DisplayState::Disconnecting:
-        return {tr("Unbinding"), tr("Disconnecting"), QStringLiteral("color: orange; font-weight: bold;")};
+        return {tr("Unbinding"), tr("Disconnecting"), style};
     default:
         return {};
     }
