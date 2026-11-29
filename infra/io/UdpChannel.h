@@ -23,6 +23,9 @@ public:
     void setRemotePeer(const QString& remoteIp, int remotePort);
 
 private:
+    [[nodiscard]] bool hasRemotePeer() const noexcept {
+        return remotePort_ != 0 && !remoteAddress_.isNull();
+    }
     void onReadyRead();
     void onSocketError(QAbstractSocket::SocketError error);
     void onStateChanged(QAbstractSocket::SocketState state);
@@ -30,10 +33,8 @@ private:
     QUdpSocket socket_;
     QHostAddress localAddress_;
     quint16 localPort_ = 0;
-    bool hasRemotePeer_ = false;
     QHostAddress remoteAddress_;
     quint16 remotePort_ = 0;
-    bool closing_ = false;
 };
 
 } // namespace io

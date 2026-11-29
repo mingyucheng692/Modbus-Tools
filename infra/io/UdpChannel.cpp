@@ -40,24 +40,21 @@ void UdpChannel::setBindEndpoint(const QString& localIp, int localPort)
 void UdpChannel::setRemotePeer(const QString& remoteIp, int remotePort)
 {
     if (remoteIp.isEmpty() || remotePort <= 0) {
-        hasRemotePeer_ = false;
+        remoteAddress_.clear();
+        remotePort_ = 0;
         return;
     }
-    hasRemotePeer_ = true;
     remoteAddress_ = QHostAddress(remoteIp);
     remotePort_ = static_cast<quint16>(remotePort);
 }
 
 bool UdpChannel::open()
 {
-    if (QThread::currentThread() != socket_.thread()) {
-        QThread* ownerThread = socket_.thread();
-        if (!ownerThread || !ownerThread->isRunning()) {
-            return false;
-        }
-        return QMetaObject::invokeMethod(&socket_, [this]() {
+    bool queued = false;
+    if (marshalToOwner(socket_, [this]() {
             open();
-        }, Qt::QueuedConnection);
+        }, &queued)) {
+        return queued;
     }
 
     if (socket_.state() == QAbstractSocket::BoundState) {
@@ -67,8 +64,7 @@ bool UdpChannel::open()
         socket_.abort();
     }
 
-    closing_ = false;
-    setState(ChannelState::Opening);
+    transitionTo(ChannelState::Opening);
     socket_.abort();
 
     if (!socket_.bind(localAddress_, localPort_, QUdpSocket::ShareAddress)) {
@@ -79,12 +75,12 @@ bool UdpChannel::open()
                       localAddress_.toString().toStdString(),
                       localPort_,
                       err.toStdString());
-        setState(ChannelState::Error);
+        transitionTo(ChannelState::Error);
         emitError(ChannelErrorCode::ConnectionFailed, err);
         return false;
     }
 
-    setState(ChannelState::Open);
+    transitionTo(ChannelState::Open);
     return true;
 }
 
@@ -101,7 +97,6 @@ void UdpChannel::close()
             this->close();
         }, &queued)) {
         if (!queued) {
-            closing_ = false;
             if (state() != ChannelState::Closed) {
                 transitionTo(ChannelState::Closing);
                 transitionTo(ChannelState::Closed);
@@ -116,41 +111,35 @@ void UdpChannel::close()
     }
 
     transitionTo(ChannelState::Closing);
-    closing_ = true;
     socket_.close();
-    closing_ = false;
     transitionTo(ChannelState::Closed);
 }
 
 bool UdpChannel::write(QByteArrayView data)
 {
-    if (QThread::currentThread() != socket_.thread()) {
-        QThread* ownerThread = socket_.thread();
-        if (!ownerThread || !ownerThread->isRunning()) {
-            return false;
-        }
-        QByteArray dataCopy(data.data(), data.size());
-        return QMetaObject::invokeMethod(&socket_, [this, dataCopy]() {
+    QByteArray dataCopy(data.data(), data.size());
+    bool queued = false;
+    if (marshalToOwner(socket_, [this, dataCopy]() {
             write(dataCopy);
-        }, Qt::QueuedConnection);
+        }, &queued)) {
+        return queued;
     }
 
     if (state() != ChannelState::Open || socket_.state() != QAbstractSocket::BoundState) {
         return false;
     }
 
-    QByteArray buffer(data.data(), data.size());
-    if (buffer.isEmpty()) {
+    if (dataCopy.isEmpty()) {
         return true;
     }
 
-    if (!hasRemotePeer_ || remotePort_ == 0 || remoteAddress_.isNull()) {
+    if (!hasRemotePeer()) {
         SPDLOG_WARN("UdpChannel: write rejected because remote peer is not configured");
         emitError(ChannelErrorCode::WriteFailed,
                   QStringLiteral("UDP remote peer is not configured"));
         return false;
     }
-    const qint64 sent = socket_.writeDatagram(buffer, remoteAddress_, remotePort_);
+    const qint64 sent = socket_.writeDatagram(dataCopy, remoteAddress_, remotePort_);
 
     if (sent < 0) {
         SPDLOG_ERROR("UdpChannel: writeDatagram failed error={}",
@@ -158,8 +147,8 @@ bool UdpChannel::write(QByteArrayView data)
         return false;
     }
 
-    emitMonitor(true, buffer);
-    addTx(buffer.size());
+    emitMonitor(true, dataCopy);
+    addTx(dataCopy.size());
     return true;
 }
 
@@ -188,7 +177,7 @@ void UdpChannel::onReadyRead()
 
         buffer.resize(static_cast<qsizetype>(read));
 
-        if (hasRemotePeer_) {
+        if (hasRemotePeer()) {
             const bool broadcastTarget = remoteAddress_.isBroadcast() ||
                                          remoteAddress_ == QHostAddress::Broadcast;
             if (broadcastTarget) {
@@ -210,28 +199,30 @@ void UdpChannel::onReadyRead()
 void UdpChannel::onSocketError(QAbstractSocket::SocketError error)
 {
     Q_UNUSED(error);
-    if (closing_) return;
+    if (state() == ChannelState::Closing) return;
 
     const QString err = socket_.errorString().isEmpty()
         ? QStringLiteral("UDP socket error")
         : socket_.errorString();
     SPDLOG_ERROR("UdpChannel: socket error {}", err.toStdString());
-    setState(ChannelState::Error);
+    transitionTo(ChannelState::Error);
     emitError(ChannelErrorCode::ConnectionFailed, err);
 }
 
 void UdpChannel::onStateChanged(QAbstractSocket::SocketState socketState)
 {
-    if (closing_ || socketState != socket_.state() || state() == ChannelState::Error) {
+    if (state() == ChannelState::Closing ||
+        socketState != socket_.state() ||
+        state() == ChannelState::Error) {
         return;
     }
 
     switch (socketState) {
     case QAbstractSocket::UnconnectedState:
-        setState(ChannelState::Closed);
+        transitionTo(ChannelState::Closed);
         break;
     case QAbstractSocket::BoundState:
-        setState(ChannelState::Open);
+        transitionTo(ChannelState::Open);
         break;
     default:
         break;

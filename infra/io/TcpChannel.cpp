@@ -41,7 +41,7 @@ TcpChannel::TcpChannel(int closeLingerMs)
         SPDLOG_WARN("TcpChannel: connect timeout to {}:{}", ip_.toStdString(), port_);
         socketDropIsError_ = false;
         socket_->abort();
-        setState(ChannelState::Error);
+        transitionTo(ChannelState::Error);
         emitError(ChannelErrorCode::Timeout, QStringLiteral("TCP connect timeout (%1:%2)").arg(ip_).arg(port_));
     });
 
@@ -88,14 +88,11 @@ QString TcpChannel::logContext() const {
 }
 
 bool TcpChannel::open() {
-    if (QThread::currentThread() != socket_->thread()) {
-        QThread* ownerThread = socket_->thread();
-        if (!ownerThread || !ownerThread->isRunning()) {
-            return false;
-        }
-        return QMetaObject::invokeMethod(socket_, [this]() {
+    bool queued = false;
+    if (marshalToOwner(*socket_, [this]() {
             open();
-        }, Qt::QueuedConnection);
+        }, &queued)) {
+        return queued;
     }
 
     logThreadContextOnce("TcpChannel::open", openThreadLoggedFlag());
@@ -128,7 +125,7 @@ bool TcpChannel::open() {
         QString err = QCoreApplication::translate("TcpChannel",
             "Invalid IP address: %1").arg(ip_);
         SPDLOG_WARN("TcpChannel: {}", err.toStdString());
-        setState(ChannelState::Error);
+        transitionTo(ChannelState::Error);
         emitError(ChannelErrorCode::ConnectionFailed, err);
         return false;
     }
@@ -136,12 +133,12 @@ bool TcpChannel::open() {
         QString err = QCoreApplication::translate("TcpChannel",
             "Invalid port: %1 (expected 1-65535)").arg(port_);
         SPDLOG_WARN("TcpChannel: {}", err.toStdString());
-        setState(ChannelState::Error);
+        transitionTo(ChannelState::Error);
         emitError(ChannelErrorCode::ConnectionFailed, err);
         return false;
     }
 
-    setState(ChannelState::Opening);
+    transitionTo(ChannelState::Opening);
     socketDropIsError_ = true;
     if (socket_->state() != QAbstractSocket::UnconnectedState) {
         socket_->abort();
@@ -237,18 +234,16 @@ void TcpChannel::onLingerTimeout() {
 }
 
 void TcpChannel::setEndpoint(const QString& ip, int port) {
-    if (QThread::currentThread() != socket_->thread()) {
-        QThread* ownerThread = socket_->thread();
-        if (ownerThread && ownerThread->isRunning()) {
-            QMetaObject::invokeMethod(socket_, [this, ip, port]() {
-                setEndpoint(ip, port);
-            }, Qt::QueuedConnection);
-            return;
+    bool queued = false;
+    if (marshalToOwner(*socket_, [this, ip, port]() {
+            setEndpoint(ip, port);
+        }, &queued)) {
+        if (!queued) {
+            // Owner thread is not running: update endpoint fields directly without
+            // calling QTcpSocket methods from a non-owner thread.
+            ip_ = ip;
+            port_ = port;
         }
-        // Owner thread is not running: update endpoint fields directly without
-        // calling QTcpSocket methods from a non-owner thread.
-        ip_ = ip;
-        port_ = port;
         return;
     }
 
@@ -323,7 +318,7 @@ void TcpChannel::onSocketError(QAbstractSocket::SocketError error) {
     socketDropIsError_ = false;
     resetWriteState();
     disarmWriteTimeout();
-    setState(ChannelState::Error);
+    transitionTo(ChannelState::Error);
     onChannelError();
     emitError(mapSocketError(error, current),
               QStringLiteral("TCP socket error (%1): %2")
@@ -356,7 +351,7 @@ void TcpChannel::onStateChanged(QAbstractSocket::SocketState socketState) {
     switch (socketState) {
         case QAbstractSocket::ConnectedState:
             if (!isClosing()) {
-                setState(ChannelState::Open);
+                transitionTo(ChannelState::Open);
                 flushPendingWrites();
             }
             break;
@@ -376,11 +371,11 @@ void TcpChannel::onStateChanged(QAbstractSocket::SocketState socketState) {
             transitionTo(ChannelState::Closed);
             break;
         case QAbstractSocket::ConnectingState:
-            setState(ChannelState::Opening);
+            transitionTo(ChannelState::Opening);
             break;
         case QAbstractSocket::ClosingState:
             if (state() == ChannelState::Open || state() == ChannelState::Opening) {
-                setState(ChannelState::Closing);
+                transitionTo(ChannelState::Closing);
             }
             break;
         default:
@@ -418,7 +413,7 @@ bool TcpChannel::adoptSocket(QTcpSocket* socket) {
     ip_ = socket_->peerAddress().toString();
     port_ = socket_->peerPort();
     socketDropIsError_ = true;
-    setState(ChannelState::Open);
+    transitionTo(ChannelState::Open);
     if (socket_->bytesAvailable() > 0) {
         QMetaObject::invokeMethod(socket_, [this]() {
             onReadyRead();
