@@ -357,10 +357,8 @@ void ModbusPagePresenter::handleRawExecute(const ModbusExecuteSpec& spec) {
         return;
     }
     SPDLOG_INFO("ModbusPagePresenter: sendRaw len={}", spec.rawAdu.size());
-    if (trafficLogController_) {
-        trafficLogController_->logSendingRawData(spec.rawAdu);
-    }
     if (sessionPresenter_) {
+        recordTx();
         sessionPresenter_->sendRaw(spec.rawAdu);
     }
 }

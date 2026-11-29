@@ -725,4 +725,22 @@ TEST_F(ModbusTelemetryWidgetTest, TelemetryTableModel_StatusCategoryRole) {
     EXPECT_EQ(warnRole.toString(), QStringLiteral("Warning"));
 }
 
+TEST_F(ModbusTelemetryWidgetTest, AsciiInspector_ShowsAsciiWireFrameAndStatusKind) {
+    widget_->setProtocolType(::modbus::parser::ProtocolType::Ascii);
+
+    TrafficEvent ev;
+    ev.direction = TrafficDirection::Tx;
+    ev.payload = QByteArrayLiteral(":01030000000AF2\r\n");
+    widget_->appendTrafficEvent(ev);
+    QMetaObject::invokeMethod(widget_.get(), "processBatchTimeout");
+
+    ASSERT_EQ(widget_->tableModel()->rowCount(), 1);
+    const auto* row = widget_->tableModel()->rowAt(0);
+    ASSERT_NE(row, nullptr);
+    EXPECT_EQ(row->statusKind, RowStatusKind::TxDash);
+
+    widget_->tableView()->selectRow(0);
+    EXPECT_TRUE(widget_->inspectorDetailsText().contains(QStringLiteral("[ASCII Frame: :01030000000AF2]")));
+}
+
 

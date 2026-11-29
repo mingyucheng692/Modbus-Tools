@@ -596,7 +596,7 @@ void ModbusTelemetryWidget::processBatchTimeout() {
         if (!event.payload.isEmpty()) {
             row.parseResult = ::modbus::parser::parse(event.payload, currentProtocol_);
         }
-        deriveRowStatus(event, row.parseResult, row.statusText, row.statusColor, row.statusCategory);
+        deriveRowStatus(row);
         rowsToAdd.append(row);
     }
 
@@ -611,6 +611,9 @@ void ModbusTelemetryWidget::processBatchTimeout() {
 
 void ModbusTelemetryWidget::setProtocolType(::modbus::parser::ProtocolType protocol) noexcept {
     currentProtocol_ = protocol;
+    if (tableModel_) {
+        tableModel_->setProtocolType(protocol);
+    }
 }
 
 void ModbusTelemetryWidget::updateMetrics(int tx, int rx, int err, int rttMs) {
@@ -717,7 +720,8 @@ QString ModbusTelemetryWidget::formatInspectorDetails(
     bool isTx,
     ::modbus::analyzer::RegisterDataType type,
     ::modbus::base::RegisterOrder order,
-    const QMap<uint16_t, ::modbus::analyzer::DataMetadata>& metadata) const {
+    const QMap<uint16_t, ::modbus::analyzer::DataMetadata>& metadata,
+    const QByteArray& rawPayload) const {
 
     QString details;
     QTextStream out(&details);
@@ -746,6 +750,10 @@ QString ModbusTelemetryWidget::formatInspectorDetails(
     } else {
         out << tr("[Slave: %1]  [ADU Len: %2 B]  [FC: 0x%3 (%4)]\n")
                    .arg(pr.slaveId).arg(aduLength).arg(fcHex, fcName);
+        if (pr.protocol == ::modbus::parser::ProtocolType::Ascii && !rawPayload.isEmpty()) {
+            out << tr("[ASCII Frame: %1]\n")
+                       .arg(TelemetryTableModel::formatPayloadForDisplay(rawPayload, pr.protocol));
+        }
     }
 
     if (pr.isException) {
@@ -777,22 +785,30 @@ void ModbusTelemetryWidget::updateInspectorContent(const TelemetryRowView* row) 
     }
 
     if (row->event.direction == ::ui::common::TrafficDirection::None) {
-        inspectorHeaderLabel_->setText(tr("[SYS] %1").arg(row->event.timestamp.toString(QStringLiteral("hh:mm:ss.zzz"))));
+        inspectorHeaderLabel_->setText(tr("[SYS] %1").arg(
+            row->event.timestamp.toLocalTime().toString(QStringLiteral("hh:mm:ss.zzz"))));
         inspectorDetailsText_->setPlainText(row->event.summary);
         return;
     }
 
     const bool isTx = (row->event.direction == ::ui::common::TrafficDirection::Tx);
     const auto dirStr = isTx ? QStringLiteral("TX") : QStringLiteral("RX");
+    const QString statusStr = TelemetryTableModel::displayStatusText(*row);
     inspectorHeaderLabel_->setText(tr("[#%1] %2 | %3 | %4 bytes | %5")
                          .arg(row->rowId)
                          .arg(dirStr)
-                         .arg(row->event.timestamp.toString(QStringLiteral("hh:mm:ss.zzz")))
+                         .arg(row->event.timestamp.toLocalTime().toString(QStringLiteral("hh:mm:ss.zzz")))
                          .arg(row->event.payload.size())
-                         .arg(row->statusText));
+                         .arg(statusStr));
 
     inspectorDetailsText_->setPlainText(formatInspectorDetails(
-        row->parseResult, row->event.payload.size(), isTx, currentDataType_, currentOrder_, metadataByAddress_));
+        row->parseResult,
+        row->event.payload.size(),
+        isTx,
+        currentDataType_,
+        currentOrder_,
+        metadataByAddress_,
+        row->event.payload));
 }
 
 void ModbusTelemetryWidget::onFilterChanged(int index) {
@@ -838,14 +854,14 @@ QStringList ModbusTelemetryWidget::buildCsvLines() const {
         const QString payloadOrSummary =
             (r->event.direction == ::ui::common::TrafficDirection::None || r->event.payload.isEmpty())
                 ? r->event.summary
-                : QString::fromLatin1(r->event.payload.toHex(' ').toUpper());
+                : TelemetryTableModel::formatPayloadForDisplay(r->event.payload, currentProtocol_);
         lines.append(QStringLiteral("%1,%2,%3,%4,%5,%6")
                          .arg(r->rowId)
-                         .arg(escapeCsvValue(r->event.timestamp.toString(QStringLiteral("hh:mm:ss.zzz"))))
+                         .arg(escapeCsvValue(r->event.timestamp.toLocalTime().toString(QStringLiteral("hh:mm:ss.zzz"))))
                          .arg(directionLabel(r->event.direction))
                          .arg(r->event.payload.size())
                          .arg(escapeCsvValue(payloadOrSummary))
-                         .arg(escapeCsvValue(r->statusText)));
+                         .arg(escapeCsvValue(TelemetryTableModel::displayStatusText(*r))));
     }
     return lines;
 }
@@ -857,10 +873,14 @@ bool ModbusTelemetryWidget::exportJsonToFile(const QString& filePath, QString* e
         if (!r) continue;
         QJsonObject obj;
         obj[QStringLiteral("id")] = static_cast<qint64>(r->rowId);
-        obj[QStringLiteral("timestamp")] = r->event.timestamp.toString(Qt::ISODateWithMs);
+        obj[QStringLiteral("timestamp")] = r->event.timestamp.toLocalTime().toString(Qt::ISODateWithMs);
         obj[QStringLiteral("direction")] = directionLabel(r->event.direction);
         obj[QStringLiteral("payloadHex")] = QString::fromLatin1(r->event.payload.toHex());
-        obj[QStringLiteral("status")] = r->statusText;
+        if (currentProtocol_ == ::modbus::parser::ProtocolType::Ascii && !r->event.payload.isEmpty()) {
+            obj[QStringLiteral("payloadAscii")] = TelemetryTableModel::formatPayloadForDisplay(
+                r->event.payload, currentProtocol_);
+        }
+        obj[QStringLiteral("status")] = TelemetryTableModel::displayStatusText(*r);
         arr.append(obj);
     }
 
@@ -904,19 +924,27 @@ void ModbusTelemetryWidget::onExportClicked() {
 }
 
 QString ModbusTelemetryWidget::formatRowTextForCopy(const TelemetryRowView& row) {
+    const QString localTime = row.event.timestamp.toLocalTime().toString(QStringLiteral("hh:mm:ss.zzz"));
+    const QString statusStr = TelemetryTableModel::displayStatusText(row);
     if (row.event.direction == ::ui::common::TrafficDirection::None) {
         return QStringLiteral("[%1] %2 | %3 | %4")
-            .arg(row.event.timestamp.toString(QStringLiteral("hh:mm:ss.zzz")))
+            .arg(localTime)
             .arg(directionLabel(row.event.direction))
-            .arg(row.statusText)
+            .arg(statusStr)
             .arg(row.event.summary);
     }
+    const auto protocol = row.parseResult.protocol;
+    const QString payloadText = TelemetryTableModel::formatPayloadForDisplay(
+        row.event.payload,
+        protocol == ::modbus::parser::ProtocolType::Ascii
+            ? ::modbus::parser::ProtocolType::Ascii
+            : ::modbus::parser::ProtocolType::Rtu);
     return QStringLiteral("[%1] %2 | %3 | %4 bytes\n%5")
-        .arg(row.event.timestamp.toString(QStringLiteral("hh:mm:ss.zzz")))
+        .arg(localTime)
         .arg(directionLabel(row.event.direction))
-        .arg(row.statusText)
+        .arg(statusStr)
         .arg(row.event.payload.size())
-        .arg(QString::fromLatin1(row.event.payload.toHex(' ').toUpper()));
+        .arg(payloadText);
 }
 
 void ModbusTelemetryWidget::onCopySelectedRow() {

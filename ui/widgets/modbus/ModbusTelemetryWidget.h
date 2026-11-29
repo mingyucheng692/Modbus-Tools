@@ -90,7 +90,8 @@ public:
         bool isTx,
         ::modbus::analyzer::RegisterDataType type,
         ::modbus::base::RegisterOrder order,
-        const QMap<uint16_t, ::modbus::analyzer::DataMetadata>& metadata = {}) const;
+        const QMap<uint16_t, ::modbus::analyzer::DataMetadata>& metadata = {},
+        const QByteArray& rawPayload = {}) const;
     [[nodiscard]] static QString formatRowTextForCopy(const TelemetryRowView& row);
 
 signals:

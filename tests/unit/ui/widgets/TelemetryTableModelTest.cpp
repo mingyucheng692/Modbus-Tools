@@ -116,3 +116,23 @@ TEST(TelemetryTableModelTest, ClearModel) {
     EXPECT_EQ(model.rowCount(), 0);
 }
 
+TEST(TelemetryTableModelTest, AsciiProtocol_FormatsWireTextAndLocalTimestamp) {
+    TelemetryTableModel model;
+    model.setProtocolType(::modbus::parser::ProtocolType::Ascii);
+    EXPECT_EQ(model.headerData(TelemetryTableModel::ColPayload, Qt::Horizontal).toString(),
+              QStringLiteral("Message ASCII / Summary"));
+
+    TelemetryRowView row;
+    row.rowId = model.nextRowId();
+    row.event.timestamp = QDateTime::fromString(QStringLiteral("2026-11-29T08:00:00.123Z"), Qt::ISODateWithMs);
+    row.event.direction = TrafficDirection::Tx;
+    row.event.payload = QByteArrayLiteral(":01030000000AF2\r\n");
+    deriveRowStatus(row);
+
+    model.appendRows({row});
+    EXPECT_EQ(model.data(model.index(0, TelemetryTableModel::ColPayload), Qt::DisplayRole).toString(),
+              QStringLiteral(":01030000000AF2"));
+    EXPECT_EQ(model.data(model.index(0, TelemetryTableModel::ColTimestamp), Qt::DisplayRole).toString(),
+              row.event.timestamp.toLocalTime().toString(QStringLiteral("hh:mm:ss.zzz")));
+}
+

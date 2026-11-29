@@ -3,6 +3,7 @@
 #pragma once
 
 #include <QColor>
+#include <QCoreApplication>
 #include <QString>
 #include <cstdint>
 #include "common/TrafficEvent.h"
@@ -18,6 +19,19 @@ enum class StatusCategory : uint8_t {
     Success
 };
 
+enum class RowStatusKind : uint8_t {
+    Custom = 0,
+    Error,
+    Warning,
+    Info,
+    TxDash,
+    Success,
+    Exception,
+    CrcError,
+    LrcError,
+    Malformed
+};
+
 /// Role: Lightweight row-level cache for telemetry table rendering and status derivation.
 /// Thread-safety: Thread-compatible value structure.
 /// Ownership: Value object stored in TelemetryTableModel ring buffer.
@@ -28,73 +42,113 @@ struct TelemetryRowView {
     QString statusText;
     QColor statusColor;
     StatusCategory statusCategory = StatusCategory::None;
+    RowStatusKind statusKind = RowStatusKind::Custom;
+    uint8_t exceptionCode = 0;
 };
+
+[[nodiscard]] inline QString translateRowStatus(RowStatusKind kind, uint8_t exceptionCode = 0) {
+    constexpr auto kCtx = "ui::widgets::modbus::TelemetryTableModel";
+    switch (kind) {
+    case RowStatusKind::Error:
+        return QCoreApplication::translate(kCtx, "Error");
+    case RowStatusKind::Warning:
+        return QCoreApplication::translate(kCtx, "Warning");
+    case RowStatusKind::Info:
+        return QCoreApplication::translate(kCtx, "Info");
+    case RowStatusKind::TxDash:
+        return QStringLiteral("-");
+    case RowStatusKind::Success:
+        return QCoreApplication::translate(kCtx, "Success");
+    case RowStatusKind::Exception:
+        return QCoreApplication::translate(kCtx, "Exception (0x%1)")
+            .arg(static_cast<int>(exceptionCode), 2, 16, QChar('0')).toUpper();
+    case RowStatusKind::CrcError:
+        return QCoreApplication::translate(kCtx, "CRC Error");
+    case RowStatusKind::LrcError:
+        return QCoreApplication::translate(kCtx, "LRC Error");
+    case RowStatusKind::Malformed:
+        return QCoreApplication::translate(kCtx, "Malformed");
+    case RowStatusKind::Custom:
+    default:
+        return {};
+    }
+}
 
 inline void deriveRowStatus(const ::ui::common::TrafficEvent& event,
                             const ::modbus::parser::ParseResult& parseResult,
                             QString& outText,
                             QColor& outColor,
-                            StatusCategory& outCategory) noexcept {
+                            StatusCategory& outCategory,
+                            RowStatusKind* outKind = nullptr,
+                            uint8_t* outExceptionCode = nullptr) noexcept {
     using ::ui::common::TrafficDirection;
     using ::ui::common::TrafficEventLevel;
     using ::modbus::parser::ProtocolType;
 
+    auto finish = [&](RowStatusKind kind, QColor color, StatusCategory cat, uint8_t exCode = 0) {
+        outColor = color;
+        outCategory = cat;
+        outText = translateRowStatus(kind, exCode);
+        if (outKind) {
+            *outKind = kind;
+        }
+        if (outExceptionCode) {
+            *outExceptionCode = exCode;
+        }
+    };
+
     if (event.direction == TrafficDirection::None) {
         switch (event.level) {
         case TrafficEventLevel::Error:
-            outText = QStringLiteral("Error");
-            outColor = QColor(220, 53, 69);
-            outCategory = StatusCategory::Error;
+            finish(RowStatusKind::Error, QColor(220, 53, 69), StatusCategory::Error);
             break;
         case TrafficEventLevel::Warning:
-            outText = QStringLiteral("Warning");
-            outColor = QColor(255, 193, 7);
-            outCategory = StatusCategory::Warning;
+            finish(RowStatusKind::Warning, QColor(255, 193, 7), StatusCategory::Warning);
             break;
         case TrafficEventLevel::Info:
         default:
-            outText = QStringLiteral("Info");
-            outColor = QColor(13, 110, 253);
-            outCategory = StatusCategory::Info;
+            finish(RowStatusKind::Info, QColor(13, 110, 253), StatusCategory::Info);
             break;
         }
         return;
     }
 
     if (event.direction == TrafficDirection::Tx) {
-        outText = QStringLiteral("-");
-        outColor = QColor(108, 117, 125);
-        outCategory = StatusCategory::None;
+        finish(RowStatusKind::TxDash, QColor(108, 117, 125), StatusCategory::None);
         return;
     }
 
     // Rx handling
     if (parseResult.isException) {
-        outText = QStringLiteral("Exception (0x%1)")
-                      .arg(static_cast<int>(parseResult.exceptionCode), 2, 16, QChar('0')).toUpper();
-        outColor = QColor(220, 53, 69);
-        outCategory = StatusCategory::Error;
+        finish(RowStatusKind::Exception,
+               QColor(220, 53, 69),
+               StatusCategory::Error,
+               static_cast<uint8_t>(parseResult.exceptionCode));
         return;
     }
 
     if (!parseResult.isValid) {
-        outCategory = StatusCategory::Error;
         if (parseResult.protocol == ProtocolType::Rtu && !parseResult.checksumValid) {
-            outText = QStringLiteral("CRC Error");
-            outColor = QColor(220, 53, 69);
+            finish(RowStatusKind::CrcError, QColor(220, 53, 69), StatusCategory::Error);
         } else if (parseResult.protocol == ProtocolType::Ascii && !parseResult.checksumValid) {
-            outText = QStringLiteral("LRC Error");
-            outColor = QColor(220, 53, 69);
+            finish(RowStatusKind::LrcError, QColor(220, 53, 69), StatusCategory::Error);
         } else {
-            outText = QStringLiteral("Malformed");
-            outColor = QColor(255, 140, 0);
+            finish(RowStatusKind::Malformed, QColor(255, 140, 0), StatusCategory::Error);
         }
         return;
     }
 
-    outText = QStringLiteral("Success");
-    outColor = QColor(25, 135, 84);
-    outCategory = StatusCategory::Success;
+    finish(RowStatusKind::Success, QColor(25, 135, 84), StatusCategory::Success);
+}
+
+inline void deriveRowStatus(TelemetryRowView& row) noexcept {
+    deriveRowStatus(row.event,
+                    row.parseResult,
+                    row.statusText,
+                    row.statusColor,
+                    row.statusCategory,
+                    &row.statusKind,
+                    &row.exceptionCode);
 }
 
 inline void deriveRowStatus(const ::ui::common::TrafficEvent& event,

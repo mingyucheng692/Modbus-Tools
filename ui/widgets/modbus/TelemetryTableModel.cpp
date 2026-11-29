@@ -32,7 +32,10 @@ QVariant TelemetryTableModel::headerData(int section, Qt::Orientation orientatio
     case ColTimestamp: return tr("Timestamp (ms)");
     case ColDirection: return tr("Direction");
     case ColLength:    return tr("Length");
-    case ColPayload:   return tr("Message HEX / Summary");
+    case ColPayload:
+        return protocolType_ == ::modbus::parser::ProtocolType::Ascii
+            ? tr("Message ASCII / Summary")
+            : tr("Message HEX / Summary");
     case ColStatus:    return tr("Status");
     default:           return QVariant();
     }
@@ -48,7 +51,7 @@ QVariant TelemetryTableModel::data(const QModelIndex& index, int role) const {
     if (role == Qt::DisplayRole) {
         switch (index.column()) {
         case ColTimestamp:
-            return row.event.timestamp.toString(QStringLiteral("hh:mm:ss.zzz"));
+            return row.event.timestamp.toLocalTime().toString(QStringLiteral("hh:mm:ss.zzz"));
         case ColDirection:
             if (row.event.direction == ::ui::common::TrafficDirection::Tx) return QStringLiteral("TX");
             if (row.event.direction == ::ui::common::TrafficDirection::Rx) return QStringLiteral("RX");
@@ -61,11 +64,11 @@ QVariant TelemetryTableModel::data(const QModelIndex& index, int role) const {
                 return row.event.summary;
             }
             if (!row.event.payload.isEmpty()) {
-                return QString::fromLatin1(row.event.payload.toHex(' ').toUpper());
+                return formatPayloadForDisplay(row.event.payload, protocolType_);
             }
             return row.event.summary;
         case ColStatus:
-            return row.statusText;
+            return displayStatusText(row);
         default:
             return QVariant();
         }
@@ -177,6 +180,57 @@ void TelemetryTableModel::setMaxRows(int maxRows) noexcept {
         rows_.erase(rows_.begin(), rows_.begin() + dropCount);
         endRemoveRows();
     }
+}
+
+void TelemetryTableModel::setProtocolType(::modbus::parser::ProtocolType protocol) noexcept {
+    if (protocolType_ == protocol) {
+        return;
+    }
+    protocolType_ = protocol;
+    emit headerDataChanged(Qt::Horizontal, ColPayload, ColPayload);
+    if (!rows_.empty()) {
+        emit dataChanged(index(0, ColPayload), index(rowCount() - 1, ColPayload), {Qt::DisplayRole});
+    }
+}
+
+void TelemetryTableModel::retranslate() {
+    emit headerDataChanged(Qt::Horizontal, 0, ColumnCount - 1);
+    if (rows_.empty()) {
+        return;
+    }
+    for (auto& row : rows_) {
+        if (row.statusKind != RowStatusKind::Custom) {
+            row.statusText = translateRowStatus(row.statusKind, row.exceptionCode);
+        }
+    }
+    emit dataChanged(index(0, ColStatus), index(rowCount() - 1, ColStatus), {Qt::DisplayRole});
+}
+
+QString TelemetryTableModel::displayStatusText(const TelemetryRowView& row) {
+    if (row.statusKind != RowStatusKind::Custom) {
+        return translateRowStatus(row.statusKind, row.exceptionCode);
+    }
+    return row.statusText;
+}
+
+QString TelemetryTableModel::formatPayloadForDisplay(
+    const QByteArray& payload, ::modbus::parser::ProtocolType protocol) {
+    if (payload.isEmpty()) {
+        return {};
+    }
+    if (protocol == ::modbus::parser::ProtocolType::Ascii) {
+        bool printableAscii = true;
+        for (const unsigned char b : std::as_const(payload)) {
+            if (!(b == '\r' || b == '\n' || (b >= 0x20 && b <= 0x7E))) {
+                printableAscii = false;
+                break;
+            }
+        }
+        if (printableAscii) {
+            return QString::fromLatin1(payload).trimmed();
+        }
+    }
+    return QString::fromLatin1(payload.toHex(' ').toUpper());
 }
 
 } // namespace ui::widgets::modbus

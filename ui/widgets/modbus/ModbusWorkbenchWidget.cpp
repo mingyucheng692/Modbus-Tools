@@ -66,6 +66,55 @@ public:
     [[nodiscard]] QSize minimumSizeHint() const override { return QSize(0, 24); }
 };
 
+bool isHexDigitChar(QChar ch) noexcept {
+    const ushort code = ch.unicode();
+    return (code >= '0' && code <= '9')
+        || (code >= 'A' && code <= 'F')
+        || (code >= 'a' && code <= 'f');
+}
+
+QByteArray parseAsciiBinaryPayload(const QString& text) {
+    const QString trimmed = text.trimmed();
+    if (trimmed.isEmpty()) {
+        return {};
+    }
+    if (trimmed.startsWith(QLatin1Char(':'))) {
+        QString cleaned;
+        cleaned.reserve(trimmed.size());
+        for (int i = 1; i < trimmed.size(); ++i) {
+            const QChar ch = trimmed.at(i);
+            if (ch.isSpace()) {
+                continue;
+            }
+            if (!isHexDigitChar(ch)) {
+                return {};
+            }
+            cleaned.append(ch);
+        }
+        if (cleaned.isEmpty() || (cleaned.size() % 2) != 0) {
+            return {};
+        }
+        return QByteArray::fromHex(cleaned.toLatin1());
+    }
+    return ::ui::common::data_helper::parseHex(trimmed);
+}
+
+QByteArray buildRawWirePayload(const QString& text, ::modbus::parser::ProtocolType protocol) {
+    if (protocol == ::modbus::parser::ProtocolType::Ascii) {
+        const QByteArray bin = parseAsciiBinaryPayload(text);
+        if (bin.isEmpty()) {
+            return {};
+        }
+        QByteArray wire;
+        wire.reserve(1 + bin.size() * 2 + 2);
+        wire.append(':');
+        wire.append(bin.toHex().toUpper());
+        wire.append("\r\n");
+        return wire;
+    }
+    return ::ui::common::data_helper::parseHex(text);
+}
+
 } // namespace
 
 ModbusWorkbenchWidget::ModbusWorkbenchWidget(infra::config::ISettingsService* settingsService,
@@ -116,6 +165,7 @@ void ModbusWorkbenchWidget::setAddressBase(::modbus::address::AddressBase base) 
 
 void ModbusWorkbenchWidget::setProtocolType(::modbus::parser::ProtocolType protocol) {
     protocolType_ = protocol;
+    updateProtocolLabels();
     validateInputs();
 }
 
@@ -148,7 +198,7 @@ QByteArray ModbusWorkbenchWidget::currentWriteData(uint8_t fc, uint16_t qty) con
 
     if (isRawMode_) {
         spec.isRawMode = true;
-        spec.rawAdu = ::ui::common::data_helper::parseHex(rawTextEdit_->toPlainText());
+        spec.rawAdu = buildRawWirePayload(rawTextEdit_->toPlainText(), protocolType_);
         return spec;
     }
 
@@ -866,13 +916,29 @@ void ModbusWorkbenchWidget::onAddCrcClicked() {
 }
 
 void ModbusWorkbenchWidget::onAddLrcClicked() {
-    QByteArray adu = ::ui::common::data_helper::parseHex(rawTextEdit_->toPlainText());
+    QByteArray adu = (protocolType_ == ::modbus::parser::ProtocolType::Ascii)
+        ? parseAsciiBinaryPayload(rawTextEdit_->toPlainText())
+        : ::ui::common::data_helper::parseHex(rawTextEdit_->toPlainText());
+    if (adu.isEmpty()) return;
     ::modbus::base::appendModbusAsciiLrc(adu);
-    rawTextEdit_->setPlainText(adu.toHex(' ').toUpper());
+    if (protocolType_ == ::modbus::parser::ProtocolType::Ascii) {
+        rawTextEdit_->setPlainText(QStringLiteral(":%1").arg(QString::fromLatin1(adu.toHex().toUpper())));
+    } else {
+        rawTextEdit_->setPlainText(adu.toHex(' ').toUpper());
+    }
 }
 
 void ModbusWorkbenchWidget::onCleanHexClicked() {
-    QByteArray raw = ::ui::common::data_helper::parseHex(rawTextEdit_->toPlainText());
+    const QString text = rawTextEdit_->toPlainText();
+    if (protocolType_ == ::modbus::parser::ProtocolType::Ascii
+        && text.trimmed().startsWith(QLatin1Char(':'))) {
+        const QByteArray raw = parseAsciiBinaryPayload(text);
+        if (!raw.isEmpty()) {
+            rawTextEdit_->setPlainText(QStringLiteral(":%1").arg(QString::fromLatin1(raw.toHex().toUpper())));
+        }
+        return;
+    }
+    QByteArray raw = ::ui::common::data_helper::parseHex(text);
     rawTextEdit_->setPlainText(raw.toHex(' ').toUpper());
 }
 
@@ -921,10 +987,14 @@ void ModbusWorkbenchWidget::validateWriteData(bool& valid, QString& errorMsg) {
 
 bool ModbusWorkbenchWidget::validateInputs() {
     if (isRawMode_) {
-        const QByteArray raw = ::ui::common::data_helper::parseHex(rawTextEdit_->toPlainText());
+        const QByteArray raw = buildRawWirePayload(rawTextEdit_->toPlainText(), protocolType_);
         const bool rawValid = !raw.isEmpty();
         if (executeBtn_) executeBtn_->setEnabled(isPolling_ || (rawValid && guardState_.rawSendEnabled));
-        lastValidationHint_ = rawValid ? QString() : tr("Raw frame hex data is required.");
+        lastValidationHint_ = rawValid
+            ? QString()
+            : (protocolType_ == ::modbus::parser::ProtocolType::Ascii
+                ? tr("Valid ASCII frame (:... or hex bytes) is required.")
+                : tr("Raw frame hex data is required."));
         updateGuardAppearance();
         return rawValid;
     }
@@ -1093,6 +1163,21 @@ void ModbusWorkbenchWidget::retranslateAddressingUi() {
     quantityLabel_->setText(tr("Quantity:"));
 }
 
+void ModbusWorkbenchWidget::updateProtocolLabels() {
+    const bool isAscii = (protocolType_ == ::modbus::parser::ProtocolType::Ascii);
+    if (framePreviewLabel_) {
+        framePreviewLabel_->setText(isAscii ? tr("Frame Preview (ASCII):") : tr("Frame Preview (HEX):"));
+    }
+    if (rawGroup_) {
+        rawGroup_->setTitle(isAscii ? tr("Raw Frame Dispatch (ASCII)") : tr("Raw Frame Dispatch (HEX)"));
+    }
+    if (rawTextEdit_) {
+        rawTextEdit_->setPlaceholderText(
+            isAscii ? tr("Enter ASCII frame (e.g. :01030000000AF2) or HEX bytes")
+                    : tr("Enter HEX bytes (e.g. 01 03 00 00 00 0A)"));
+    }
+}
+
 void ModbusWorkbenchWidget::retranslateWriteAndRawUi() {
     requestDataGroup_->setTitle(tr("Request Data"));
     dataRadixLabel_->setText(tr("Data Radix:"));
@@ -1103,12 +1188,10 @@ void ModbusWorkbenchWidget::retranslateWriteAndRawUi() {
     dataRadixBinBtn_->setText(tr("BIN"));
     dataRadixBinBtn_->setToolTip(tr("Binary (BIN)"));
     if (readPlaceholderLabel_) readPlaceholderLabel_->setText(tr("Read operation requires no request payload"));
-    if (framePreviewLabel_) framePreviewLabel_->setText(tr("Frame Preview (HEX):"));
     fc05OnBtn_->setText(tr("ON (0xFF00)"));
     fc05OffBtn_->setText(tr("OFF (0x0000)"));
     updateDataRadixHints();
-    rawGroup_->setTitle(tr("Raw Frame Dispatch (HEX)"));
-    rawTextEdit_->setPlaceholderText(tr("Enter HEX bytes (e.g. 01 03 00 00 00 0A)"));
+    updateProtocolLabels();
     addMbapBtn_->setText(tr("+ MBAP"));
     addCrcBtn_->setText(tr("+ CRC16"));
     addLrcBtn_->setText(tr("+ LRC"));

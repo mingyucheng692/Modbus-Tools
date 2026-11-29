@@ -46,14 +46,20 @@ public:
 
     [[nodiscard]] int maxRows() const noexcept { return maxRows_; }
     void setMaxRows(int maxRows) noexcept;
+    void setProtocolType(::modbus::parser::ProtocolType protocol) noexcept;
+    [[nodiscard]] ::modbus::parser::ProtocolType protocolType() const noexcept { return protocolType_; }
 
     [[nodiscard]] uint64_t nextRowId() noexcept { return nextRowId_++; }
-    void retranslate() { emit headerDataChanged(Qt::Horizontal, 0, ColumnCount - 1); }
+    void retranslate();
+    [[nodiscard]] static QString displayStatusText(const TelemetryRowView& row);
+    [[nodiscard]] static QString formatPayloadForDisplay(
+        const QByteArray& payload, ::modbus::parser::ProtocolType protocol);
 
 private:
     std::deque<TelemetryRowView> rows_;
     int maxRows_ = kDefaultMaxRows;
     uint64_t nextRowId_ = 1;
+    ::modbus::parser::ProtocolType protocolType_ = ::modbus::parser::ProtocolType::Tcp;
 };
 
 } // namespace ui::widgets::modbus

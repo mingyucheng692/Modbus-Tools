@@ -873,6 +873,32 @@ TEST_F(ModbusWorkbenchWidgetTest, PresenterRejection_RollsBackPollingStateAndBut
     EXPECT_FALSE(pollCheck->isChecked());
 }
 
+TEST_F(ModbusWorkbenchWidgetTest, AsciiRawMode_ParsesTextAndLrcIntoWireAdu) {
+    widget_->setProtocolType(::modbus::parser::ProtocolType::Ascii);
+    ASSERT_NE(widget_->framePreviewLabel(), nullptr);
+    EXPECT_EQ(widget_->framePreviewLabel()->text(), QStringLiteral("Frame Preview (ASCII):"));
+
+    widget_->setMode(1);
+    widget_->setRawText(QStringLiteral("01 03 00 00 00 0A"));
+    QMetaObject::invokeMethod(widget_.get(), "onAddLrcClicked");
+
+    auto* rawEdit = widget_->findChild<QPlainTextEdit*>(QStringLiteral("workbenchRawTextEdit"));
+    ASSERT_NE(rawEdit, nullptr);
+    EXPECT_EQ(rawEdit->toPlainText(), QStringLiteral(":01030000000AF2"));
+
+    const auto specFromLrc = widget_->currentSpec();
+    EXPECT_EQ(specFromLrc.rawAdu, QByteArrayLiteral(":01030000000AF2\r\n"));
+
+    widget_->setRawText(QStringLiteral(": 01 03 00 00 00 0a f2 \r\n"));
+    const auto specFromText = widget_->currentSpec();
+    EXPECT_EQ(specFromText.rawAdu, QByteArrayLiteral(":01030000000AF2\r\n"));
+
+    widget_->setRawText(QStringLiteral(":010"));
+    EXPECT_TRUE(widget_->currentSpec().rawAdu.isEmpty());
+    ASSERT_NE(widget_->executeButton(), nullptr);
+    EXPECT_FALSE(widget_->executeButton()->isEnabled());
+}
+
 
 
 

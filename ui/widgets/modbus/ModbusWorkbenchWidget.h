@@ -152,6 +152,7 @@ private:
     void updateRequestDataState(uint8_t fc);
     void updateDataRadixHints();
     void updateFramePreview();
+    void updateProtocolLabels();
     [[nodiscard]] QByteArray currentWriteData(uint8_t fc, uint16_t qty) const;
     bool validateInputs();
     void validateAddressRange(bool& valid, QString& errorMsg);
