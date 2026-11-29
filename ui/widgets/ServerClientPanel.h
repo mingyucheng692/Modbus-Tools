@@ -11,6 +11,7 @@ class QListWidget;
 class QListWidgetItem;
 class QPushButton;
 class QEvent;
+class QVBoxLayout;
 
 namespace ui::widgets {
 
@@ -46,17 +47,20 @@ private slots:
 
 private:
     void setupUi();
+    void setupActionButtons(QVBoxLayout* mainLayout);
     void retranslateUi();
     void refreshSummary();
     void updateActionState();
+    void applyThemeStyles();
     void updateItemText(QListWidgetItem* item) const;
     [[nodiscard]] QListWidgetItem* findClientItem(int clientId) const;
+    bool eventFilter(QObject* watched, QEvent* event) override;
     void changeEvent(QEvent* event) override;
 
     QLabel* summaryLabel_ = nullptr;
-    QLabel* selectionHintLabel_ = nullptr;
     QCheckBox* broadcastCheck_ = nullptr;
     QListWidget* clientList_ = nullptr;
+    QLabel* emptyStateLabel_ = nullptr;
     QPushButton* disconnectSelectedButton_ = nullptr;
     QPushButton* disconnectAllButton_ = nullptr;
 };

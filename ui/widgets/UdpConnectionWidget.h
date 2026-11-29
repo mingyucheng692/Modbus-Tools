@@ -23,10 +23,16 @@ public:
     explicit UdpConnectionWidget(infra::config::ISettingsService* settingsService, QWidget* parent = nullptr);
     ~UdpConnectionWidget() override;
 
+    [[nodiscard]] QString getRemoteIp() const;
+    [[nodiscard]] int getRemotePort() const;
+    void setRemotePeer(const QString& remoteIp, int remotePort);
+
 signals:
     void bindClicked(const QString& localIp, int localPort,
                      const QString& remoteIp, int remotePort);
     void unbindClicked();
+    void remotePeerEdited(const QString& remoteIp, int remotePort);
+    void remotePeerCommitted(const QString& remoteIp, int remotePort);
 
 protected:
     void loadSettings() override;
@@ -35,6 +41,7 @@ protected:
     void updateProtocolUi() override;
     void setupButtonConnection() override;
     void retranslateUi() override;
+    void applyInputWidgetsState(bool enabled) override;
 
     [[nodiscard]] StateDisplayInfo getStateDisplayInfo(DisplayState state) const override;
     [[nodiscard]] bool isActiveState(DisplayState state) const override;

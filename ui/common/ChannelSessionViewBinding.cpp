@@ -4,9 +4,14 @@
 #include "../application/ChannelSessionController.h"
 #include "../widgets/ByteMonitorWidget.h"
 #include "../widgets/GenericInputWidget.h"
+#include "core/common/TrContext.h"
 #include <QObject>
 
 namespace ui::common {
+
+namespace {
+constexpr char kBindingTrContext[] = "ui::common::ChannelSessionViewBinding";
+} // namespace
 
 void bindCommonSessionSignals(
     QObject* owner,
@@ -50,13 +55,43 @@ void bindCommonSessionSignals(
     });
 }
 
+QString formatSendGuardReason(application::SendGuardReason reason) {
+    using Reason = application::SendGuardReason;
+    switch (reason) {
+    case Reason::None:
+        return {};
+    case Reason::Disconnected:
+        return TrContext<kBindingTrContext>::tr("Connect first to send data");
+    case Reason::Connecting:
+        return TrContext<kBindingTrContext>::tr("Connecting...");
+    case Reason::Disconnecting:
+        return TrContext<kBindingTrContext>::tr("Disconnecting...");
+    case Reason::NoClientSelected:
+        return TrContext<kBindingTrContext>::tr("Select at least one client");
+    case Reason::NoConnectedClients:
+        return TrContext<kBindingTrContext>::tr("No connected clients");
+    case Reason::MissingUdpRemote:
+        return TrContext<kBindingTrContext>::tr("Set Remote peer");
+    case Reason::InvalidUdpRemote:
+        return TrContext<kBindingTrContext>::tr("Invalid Remote peer");
+    }
+    return {};
+}
+
 void applyCommonSessionSnapshot(
     const application::SessionUiSnapshot& snap,
     widgets::GenericInputWidget* inputWidget,
     widgets::ByteMonitorWidget* monitor,
     const QString& stateChangedText) {
     if (inputWidget) {
-        inputWidget->setSendControlsEnabled(snap.sendControlsEnabled, snap.sendDisabledTooltip);
+        QString disabledReason;
+        if (!snap.sendControlsEnabled) {
+            disabledReason = formatSendGuardReason(snap.sendGuardReason);
+            if (disabledReason.isEmpty()) {
+                disabledReason = snap.sendDisabledTooltip;
+            }
+        }
+        inputWidget->setSendControlsEnabled(snap.sendControlsEnabled, disabledReason);
     }
     if (snap.stateChanged && monitor) {
         monitor->appendInfo(stateChangedText);

@@ -5,11 +5,16 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QHostAddress>
+#include <QMetaObject>
 #include <QSignalSpy>
+#include <QThread>
 #include <QUdpSocket>
 
 #include <functional>
+#include <memory>
 
+#include "common/ThreadGuard.h"
+#include "infra/io/ChannelOperationWorker.h"
 #include "infra/io/UdpChannel.h"
 
 using namespace io;
@@ -196,6 +201,90 @@ TEST(UdpChannelTest, BroadcastTarget_AcceptsUnicastReplyOnRemotePort) {
 
     ASSERT_TRUE(waitUntil([&readSpy]() { return readSpy.count() >= 1; }));
     EXPECT_EQ(readSpy.at(0).at(0).toByteArray(), bcastReply);
+}
+
+TEST(UdpChannelTest, SetRemotePeer_HotUpdateViaWorkerSerialQueueRoutesAndRejectsInvalid) {
+    QUdpSocket peerA;
+    QUdpSocket peerB;
+    ASSERT_TRUE(peerA.bind(QHostAddress::LocalHost, 0));
+    ASSERT_TRUE(peerB.bind(QHostAddress::LocalHost, 0));
+
+    auto ioThread = std::shared_ptr<QThread>(
+        new QThread(), &core::common::ThreadGuard::releaseThread);
+    auto worker = std::shared_ptr<ChannelOperationWorker>(
+        new ChannelOperationWorker(),
+        [ioThread](ChannelOperationWorker* raw) {
+            if (!raw) {
+                return;
+            }
+            if (ioThread && ioThread->isRunning() && QThread::currentThread() != ioThread.get()) {
+                QMetaObject::invokeMethod(raw, "close", Qt::BlockingQueuedConnection);
+                core::common::ThreadGuard::stopThread(ioThread.get(), 1000);
+            }
+            delete raw;
+        });
+    worker->moveToThread(ioThread.get());
+    ioThread->start();
+
+    QSignalSpy stateSpy(worker.get(), &ChannelOperationWorker::stateChanged);
+    QSignalSpy errorSpy(worker.get(), &ChannelOperationWorker::errorOccurred);
+
+    ASSERT_TRUE(QMetaObject::invokeMethod(
+        worker.get(), "openUdp", Qt::QueuedConnection,
+        Q_ARG(QString, QStringLiteral("127.0.0.1")),
+        Q_ARG(int, 0),
+        Q_ARG(QString, QString()),
+        Q_ARG(int, 0),
+        Q_ARG(quint64, quint64(1))));
+    ASSERT_TRUE(waitUntil([&]() {
+        return !stateSpy.isEmpty() && stateSpy.last().at(0).value<ChannelState>() == ChannelState::Open;
+    }));
+
+    // Write without configured remote fails cleanly.
+    ASSERT_TRUE(QMetaObject::invokeMethod(
+        worker.get(), "write", Qt::QueuedConnection,
+        Q_ARG(QByteArray, QByteArrayLiteral("unrouted"))));
+    ASSERT_TRUE(waitUntil([&]() { return errorSpy.count() >= 1; }));
+    EXPECT_EQ(errorSpy.last().at(1).value<ChannelErrorCode>(), ChannelErrorCode::WriteFailed);
+
+    // Queue setUdpRemotePeer then write in order -> peerA receives it cleanly.
+    ASSERT_TRUE(QMetaObject::invokeMethod(
+        worker.get(), "setUdpRemotePeer", Qt::QueuedConnection,
+        Q_ARG(QString, QStringLiteral("127.0.0.1")),
+        Q_ARG(int, static_cast<int>(peerA.localPort()))));
+    ASSERT_TRUE(QMetaObject::invokeMethod(
+        worker.get(), "write", Qt::QueuedConnection,
+        Q_ARG(QByteArray, QByteArrayLiteral("hello-a"))));
+    ASSERT_TRUE(waitUntil([&peerA]() { return peerA.hasPendingDatagrams(); }));
+    QByteArray recvA(static_cast<qsizetype>(peerA.pendingDatagramSize()), Qt::Uninitialized);
+    peerA.readDatagram(recvA.data(), recvA.size());
+    EXPECT_EQ(recvA, QByteArrayLiteral("hello-a"));
+
+    // Hot-switch to peerB without closing/rebinding.
+    ASSERT_TRUE(QMetaObject::invokeMethod(
+        worker.get(), "setUdpRemotePeer", Qt::QueuedConnection,
+        Q_ARG(QString, QStringLiteral("127.0.0.1")),
+        Q_ARG(int, static_cast<int>(peerB.localPort()))));
+    ASSERT_TRUE(QMetaObject::invokeMethod(
+        worker.get(), "write", Qt::QueuedConnection,
+        Q_ARG(QByteArray, QByteArrayLiteral("hello-b"))));
+    ASSERT_TRUE(waitUntil([&peerB]() { return peerB.hasPendingDatagrams(); }));
+    QByteArray recvB(static_cast<qsizetype>(peerB.pendingDatagramSize()), Qt::Uninitialized);
+    peerB.readDatagram(recvB.data(), recvB.size());
+    EXPECT_EQ(recvB, QByteArrayLiteral("hello-b"));
+    EXPECT_FALSE(peerA.hasPendingDatagrams());
+
+    // Invalid remote clears target and causes subsequent write to emit WriteFailed.
+    const int beforeErrors = errorSpy.count();
+    ASSERT_TRUE(QMetaObject::invokeMethod(
+        worker.get(), "setUdpRemotePeer", Qt::QueuedConnection,
+        Q_ARG(QString, QStringLiteral("0.0.0.0")),
+        Q_ARG(int, static_cast<int>(peerB.localPort()))));
+    ASSERT_TRUE(QMetaObject::invokeMethod(
+        worker.get(), "write", Qt::QueuedConnection,
+        Q_ARG(QByteArray, QByteArrayLiteral("rejected"))));
+    ASSERT_TRUE(waitUntil([&]() { return errorSpy.count() > beforeErrors; }));
+    EXPECT_EQ(errorSpy.last().at(1).value<ChannelErrorCode>(), ChannelErrorCode::WriteFailed);
 }
 
 } // namespace

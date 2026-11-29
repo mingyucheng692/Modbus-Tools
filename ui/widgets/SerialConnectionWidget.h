@@ -36,6 +36,7 @@ public:
 
 signals:
     void connectClicked(const io::SerialConfig& config);
+    void flowControlChanged(QSerialPort::FlowControl flowControl);
 
 public slots:
     void setConnected(bool connected) override;

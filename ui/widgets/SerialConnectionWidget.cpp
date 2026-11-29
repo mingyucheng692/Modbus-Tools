@@ -406,6 +406,9 @@ void SerialConnectionWidget::setupUi() {
     connect(parityCombo_, &QComboBox::currentTextChanged, this, &SerialConnectionWidget::saveSettings);
     connect(stopBitsCombo_, &QComboBox::currentTextChanged, this, &SerialConnectionWidget::saveSettings);
     connect(flowControlCombo_, &QComboBox::currentTextChanged, this, &SerialConnectionWidget::saveSettings);
+    connect(flowControlCombo_, qOverload<int>(&QComboBox::currentIndexChanged), this, [this](int) {
+        emit flowControlChanged(getConfig().flowControl);
+    });
 
     setupCommonConnections();
     repopulateParityOptions(parityCombo_);
@@ -491,6 +494,7 @@ void SerialConnectionWidget::loadSettings() {
             ensureOfflinePortEntry(portName);
         }
     }
+    emit flowControlChanged(getConfig().flowControl);
 }
 
 void SerialConnectionWidget::saveSettings() {

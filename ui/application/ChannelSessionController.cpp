@@ -6,6 +6,7 @@
 #include "infra/io/ServerChannelWorker.h"
 #include "core/common/ThreadGuard.h"
 #include <spdlog/spdlog.h>
+#include <QHostAddress>
 #include <QThread>
 #include <QTimer>
 #include <QMetaObject>
@@ -21,6 +22,29 @@ bool isValidSessionTransition(io::ChannelState from, io::ChannelState to) noexce
         }
     }
     return false;
+}
+
+SendGuardReason resolveSendGuard(io::ChannelState state,
+                                 ChannelRole role,
+                                 bool serverHasTargets,
+                                 bool serverBroadcastMode,
+                                 SendGuardReason udpReason) noexcept {
+    if (state == io::ChannelState::Opening) {
+        return SendGuardReason::Connecting;
+    }
+    if (state == io::ChannelState::Closing) {
+        return SendGuardReason::Disconnecting;
+    }
+    if (state != io::ChannelState::Open) {
+        return SendGuardReason::Disconnected;
+    }
+    if (role == ChannelRole::TcpServer && !serverHasTargets) {
+        return serverBroadcastMode ? SendGuardReason::NoConnectedClients : SendGuardReason::NoClientSelected;
+    }
+    if (role == ChannelRole::Udp) {
+        return udpReason;
+    }
+    return SendGuardReason::None;
 }
 
 template <typename Worker, typename CloseFn>
@@ -155,8 +179,47 @@ void ChannelSessionController::dispatchWorkerClose() {
     }
 }
 
+void ChannelSessionController::dispatchUdpRemotePeer() {
+    if (activeRole_ == ChannelRole::Udp
+        && (state_ == io::ChannelState::Opening || state_ == io::ChannelState::Open)
+        && operationWorker_) {
+        QMetaObject::invokeMethod(operationWorker_.get(), "setUdpRemotePeer",
+                                  Qt::QueuedConnection,
+                                  Q_ARG(QString, udpRemoteIp_),
+                                  Q_ARG(int, udpRemotePort_));
+    }
+}
+
+void ChannelSessionController::stopAutoSendIfNeeded() {
+    if (autoSendTimer_ && autoSendTimer_->isActive()) {
+        autoSendTimer_->stop();
+        emit autoSendStateChanged(false);
+    }
+}
+
 bool ChannelSessionController::canSendPayload(const QByteArray& data) const noexcept {
     return currentSnapshot_.sendControlsEnabled && !data.isEmpty();
+}
+
+SendGuardReason ChannelSessionController::classifyUdpRemote(const QString& remoteIp, int remotePort) noexcept {
+    const QString trimmedIp = remoteIp.trimmed();
+    if (!trimmedIp.isEmpty()) {
+        QHostAddress addr;
+        if (!addr.setAddress(trimmedIp)
+            || addr.isNull()
+            || addr == QHostAddress::Any
+            || addr == QHostAddress::AnyIPv4
+            || addr == QHostAddress::AnyIPv6) {
+            return SendGuardReason::InvalidUdpRemote;
+        }
+    }
+    if (remotePort < 0 || remotePort > 65535) {
+        return SendGuardReason::InvalidUdpRemote;
+    }
+    if (trimmedIp.isEmpty() || remotePort == 0) {
+        return SendGuardReason::MissingUdpRemote;
+    }
+    return SendGuardReason::None;
 }
 
 void ChannelSessionController::openTcp(const QString& host, int port) {
@@ -172,14 +235,22 @@ void ChannelSessionController::openTcp(const QString& host, int port) {
 
 void ChannelSessionController::openUdp(const QString& localIp, int localPort, const QString& remoteIp, int remotePort) {
     auto* worker = ensureOperationWorker();
+    udpRemoteReason_ = classifyUdpRemote(remoteIp, remotePort);
+    if (udpRemoteReason_ == SendGuardReason::None) {
+        udpRemoteIp_ = remoteIp.trimmed();
+        udpRemotePort_ = remotePort;
+    } else {
+        udpRemoteIp_.clear();
+        udpRemotePort_ = 0;
+    }
     const quint64 gen = beginOpen(ChannelRole::Udp);
 
     QMetaObject::invokeMethod(worker, "openUdp",
                               Qt::QueuedConnection,
                               Q_ARG(QString, localIp),
                               Q_ARG(int, localPort),
-                              Q_ARG(QString, remoteIp),
-                              Q_ARG(int, remotePort),
+                              Q_ARG(QString, udpRemoteIp_),
+                              Q_ARG(int, udpRemotePort_),
                               Q_ARG(quint64, gen));
 }
 
@@ -206,10 +277,7 @@ void ChannelSessionController::openTcpServer(const QString& listenIp, int port, 
 }
 
 void ChannelSessionController::closeChannel() {
-    if (autoSendTimer_ && autoSendTimer_->isActive()) {
-        autoSendTimer_->stop();
-        emit autoSendStateChanged(false);
-    }
+    stopAutoSendIfNeeded();
 
     if (state_ == io::ChannelState::Opening || state_ == io::ChannelState::Open) {
         if (state_ == io::ChannelState::Opening) {
@@ -269,9 +337,45 @@ void ChannelSessionController::setServerTargetState(bool hasTargetClients, bool 
     serverBroadcastMode_ = broadcastMode;
     updateSnapshot(false);
 
-    if (!currentSnapshot_.sendControlsEnabled && autoSendTimer_ && autoSendTimer_->isActive()) {
-        autoSendTimer_->stop();
-        emit autoSendStateChanged(false);
+    if (!currentSnapshot_.sendControlsEnabled) {
+        stopAutoSendIfNeeded();
+    }
+}
+
+void ChannelSessionController::updateUdpRemotePeer(const QString& remoteIp, int remotePort, bool allowInvalidate) {
+    const SendGuardReason nextReason = classifyUdpRemote(remoteIp, remotePort);
+    if (nextReason != SendGuardReason::None) {
+        if (!allowInvalidate) {
+            return;
+        }
+        if (udpRemoteReason_ == nextReason && udpRemoteIp_.isEmpty() && udpRemotePort_ == 0) {
+            return;
+        }
+        udpRemoteReason_ = nextReason;
+        udpRemoteIp_.clear();
+        udpRemotePort_ = 0;
+        dispatchUdpRemotePeer();
+        if (activeRole_ == ChannelRole::Udp) {
+            updateSnapshot(false);
+            if (!currentSnapshot_.sendControlsEnabled) {
+                stopAutoSendIfNeeded();
+            }
+        }
+        return;
+    }
+
+    const QString trimmedIp = remoteIp.trimmed();
+    if (udpRemoteReason_ == SendGuardReason::None
+        && udpRemoteIp_ == trimmedIp
+        && udpRemotePort_ == remotePort) {
+        return;
+    }
+    udpRemoteReason_ = SendGuardReason::None;
+    udpRemoteIp_ = trimmedIp;
+    udpRemotePort_ = remotePort;
+    dispatchUdpRemotePeer();
+    if (activeRole_ == ChannelRole::Udp) {
+        updateSnapshot(false);
     }
 }
 
@@ -408,10 +512,7 @@ void ChannelSessionController::transitionTo(io::ChannelState nextState) {
     state_ = nextState;
 
     if (state_ != io::ChannelState::Open) {
-        if (autoSendTimer_ && autoSendTimer_->isActive()) {
-            autoSendTimer_->stop();
-            emit autoSendStateChanged(false);
-        }
+        stopAutoSendIfNeeded();
     }
 
     updateSnapshot(true);
@@ -427,31 +528,10 @@ void ChannelSessionController::updateSnapshot(bool stateChangedFlag) {
     currentSnapshot_.stateChanged = stateChangedFlag;
     currentSnapshot_.protocolSelectorEnabled = (state_ == io::ChannelState::Closed || state_ == io::ChannelState::Error);
     currentSnapshot_.serialControlLinesEnabled = (state_ == io::ChannelState::Open && activeRole_ == ChannelRole::Serial);
-
-    if (state_ != io::ChannelState::Open) {
-        currentSnapshot_.sendControlsEnabled = false;
-        if (state_ == io::ChannelState::Opening) {
-            currentSnapshot_.sendDisabledTooltip = tr("Connecting...");
-        } else if (state_ == io::ChannelState::Closing) {
-            currentSnapshot_.sendDisabledTooltip = tr("Disconnecting...");
-        } else {
-            currentSnapshot_.sendDisabledTooltip = tr("Connect first to send data");
-        }
-    } else {
-        if (activeRole_ == ChannelRole::TcpServer) {
-            currentSnapshot_.sendControlsEnabled = serverHasTargets_;
-            if (!serverHasTargets_) {
-                currentSnapshot_.sendDisabledTooltip = serverBroadcastMode_
-                    ? tr("No connected clients")
-                    : tr("Select at least one client");
-            } else {
-                currentSnapshot_.sendDisabledTooltip.clear();
-            }
-        } else {
-            currentSnapshot_.sendControlsEnabled = true;
-            currentSnapshot_.sendDisabledTooltip.clear();
-        }
-    }
+    currentSnapshot_.sendGuardReason = resolveSendGuard(
+        state_, activeRole_, serverHasTargets_, serverBroadcastMode_, udpRemoteReason_);
+    currentSnapshot_.sendControlsEnabled = (currentSnapshot_.sendGuardReason == SendGuardReason::None);
+    currentSnapshot_.sendDisabledTooltip.clear();
 
     emit snapshotChanged(currentSnapshot_);
 }

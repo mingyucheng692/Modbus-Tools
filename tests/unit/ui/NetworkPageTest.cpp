@@ -15,10 +15,13 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QEventLoop>
+#include <QLineEdit>
 #include <QListView>
 #include <QNetworkDatagram>
+#include <QPushButton>
 #include <QScrollArea>
 #include <QSignalSpy>
+#include <QSpinBox>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTextEdit>
@@ -108,7 +111,7 @@ TEST(NetworkPageTest, DeclarativeFsmProjection_SnapshotReflectsToControls) {
     openingSnap.stateText = QStringLiteral("Connecting...");
     openingSnap.protocolSelectorEnabled = false;
     openingSnap.sendControlsEnabled = false;
-    openingSnap.sendDisabledTooltip = QStringLiteral("Connecting...");
+    openingSnap.sendGuardReason = ui::application::SendGuardReason::Connecting;
     openingSnap.stateChanged = true;
     QMetaObject::invokeMethod(&view, "onSessionSnapshotChanged", Qt::DirectConnection,
                               Q_ARG(ui::application::SessionUiSnapshot, openingSnap));
@@ -120,7 +123,7 @@ TEST(NetworkPageTest, DeclarativeFsmProjection_SnapshotReflectsToControls) {
     openSnap.stateText = QStringLiteral("Connected");
     openSnap.protocolSelectorEnabled = false;
     openSnap.sendControlsEnabled = true;
-    openSnap.sendDisabledTooltip = QString();
+    openSnap.sendGuardReason = ui::application::SendGuardReason::None;
     openSnap.stateChanged = true;
     QMetaObject::invokeMethod(&view, "onSessionSnapshotChanged", Qt::DirectConnection,
                               Q_ARG(ui::application::SessionUiSnapshot, openSnap));
@@ -132,7 +135,7 @@ TEST(NetworkPageTest, DeclarativeFsmProjection_SnapshotReflectsToControls) {
     closingSnap.stateText = QStringLiteral("Closing");
     closingSnap.protocolSelectorEnabled = false;
     closingSnap.sendControlsEnabled = false;
-    closingSnap.sendDisabledTooltip = QStringLiteral("Closing...");
+    closingSnap.sendGuardReason = ui::application::SendGuardReason::Disconnecting;
     closingSnap.stateChanged = true;
     QMetaObject::invokeMethod(&view, "onSessionSnapshotChanged", Qt::DirectConnection,
                               Q_ARG(ui::application::SessionUiSnapshot, closingSnap));
@@ -144,7 +147,7 @@ TEST(NetworkPageTest, DeclarativeFsmProjection_SnapshotReflectsToControls) {
     closedSnap.stateText = QStringLiteral("Disconnected");
     closedSnap.protocolSelectorEnabled = true;
     closedSnap.sendControlsEnabled = false;
-    closedSnap.sendDisabledTooltip = QStringLiteral("Disconnected");
+    closedSnap.sendGuardReason = ui::application::SendGuardReason::Disconnected;
     closedSnap.stateChanged = true;
     QMetaObject::invokeMethod(&view, "onSessionSnapshotChanged", Qt::DirectConnection,
                               Q_ARG(ui::application::SessionUiSnapshot, closedSnap));
@@ -156,29 +159,103 @@ TEST(NetworkPageTest, TcpServerTargetGatingAndTooltips) {
     settings.setValue(QString::fromLatin1(core::common::settings_keys::kNetworkProtocol), 1); // TcpServer
     Network view(&settings);
 
+    auto findSendButton = [](ui::widgets::GenericInputWidget* w) -> QPushButton* {
+        for (auto* btn : w->findChildren<QPushButton*>()) {
+            if (btn->text() == QStringLiteral("Send")) {
+                return btn;
+            }
+        }
+        return nullptr;
+    };
+
     // Server mode: no connected clients available
     ui::application::SessionUiSnapshot serverNoClientsSnap;
     serverNoClientsSnap.state = io::ChannelState::Open;
     serverNoClientsSnap.sendControlsEnabled = false;
-    serverNoClientsSnap.sendDisabledTooltip = QStringLiteral("Server mode: no connected clients available");
+    serverNoClientsSnap.sendGuardReason = ui::application::SendGuardReason::NoConnectedClients;
     QMetaObject::invokeMethod(&view, "onSessionSnapshotChanged", Qt::DirectConnection,
                               Q_ARG(ui::application::SessionUiSnapshot, serverNoClientsSnap));
+    auto* sendBtn = findSendButton(view.findChild<ui::widgets::GenericInputWidget*>());
+    ASSERT_NE(sendBtn, nullptr);
+    EXPECT_FALSE(sendBtn->isEnabled());
+    EXPECT_EQ(sendBtn->toolTip(), QStringLiteral("No connected clients"));
 
     // Server mode: select at least one client
     ui::application::SessionUiSnapshot serverUnselectedSnap;
     serverUnselectedSnap.state = io::ChannelState::Open;
     serverUnselectedSnap.sendControlsEnabled = false;
-    serverUnselectedSnap.sendDisabledTooltip = QStringLiteral("Server mode: select at least one client");
+    serverUnselectedSnap.sendGuardReason = ui::application::SendGuardReason::NoClientSelected;
     QMetaObject::invokeMethod(&view, "onSessionSnapshotChanged", Qt::DirectConnection,
                               Q_ARG(ui::application::SessionUiSnapshot, serverUnselectedSnap));
+    EXPECT_FALSE(sendBtn->isEnabled());
+    EXPECT_EQ(sendBtn->toolTip(), QStringLiteral("Select at least one client"));
 
     // Server mode: ready with selection
     ui::application::SessionUiSnapshot serverReadySnap;
     serverReadySnap.state = io::ChannelState::Open;
     serverReadySnap.sendControlsEnabled = true;
-    serverReadySnap.sendDisabledTooltip = QString();
+    serverReadySnap.sendGuardReason = ui::application::SendGuardReason::None;
     QMetaObject::invokeMethod(&view, "onSessionSnapshotChanged", Qt::DirectConnection,
                               Q_ARG(ui::application::SessionUiSnapshot, serverReadySnap));
+    EXPECT_TRUE(sendBtn->isEnabled());
+}
+
+TEST(NetworkPageTest, UdpBind_LocksLocalOnlyAndLiveEditUnlocksWithoutBlur) {
+    tests::mocks::FakeSettingsService settings;
+    Network view(&settings);
+    auto* combo = view.findChild<QComboBox*>(QStringLiteral("networkProtocolCombo"));
+    ASSERT_NE(combo, nullptr);
+    combo->setCurrentIndex(2); // UDP
+
+    auto* udpWidget = view.findChild<ui::widgets::UdpConnectionWidget*>();
+    auto* input = view.findChild<ui::widgets::GenericInputWidget*>();
+    ASSERT_NE(udpWidget, nullptr);
+    ASSERT_NE(input, nullptr);
+
+    QPushButton* sendBtn = nullptr;
+    for (auto* btn : input->findChildren<QPushButton*>()) {
+        if (btn->text() == QStringLiteral("Send")) {
+            sendBtn = btn;
+            break;
+        }
+    }
+    ASSERT_NE(sendBtn, nullptr);
+
+    auto* localIpEdit = udpWidget->findChild<QLineEdit*>(QStringLiteral("udpLocalIpEdit"));
+    auto* remoteIpEdit = udpWidget->findChild<QLineEdit*>(QStringLiteral("udpRemoteIpEdit"));
+    auto* localPortSpin = udpWidget->findChild<QSpinBox*>(QStringLiteral("udpLocalPortSpin"));
+    auto* remotePortSpin = udpWidget->findChild<QSpinBox*>(QStringLiteral("udpRemotePortSpin"));
+    ASSERT_NE(localIpEdit, nullptr);
+    ASSERT_NE(remoteIpEdit, nullptr);
+    ASSERT_NE(localPortSpin, nullptr);
+    ASSERT_NE(remotePortSpin, nullptr);
+
+    // Transition to Bound via onWorkerStateChanged (with default empty remote).
+    ASSERT_TRUE(QMetaObject::invokeMethod(&view, "onWorkerStateChanged", Qt::DirectConnection,
+        Q_ARG(io::ChannelState, io::ChannelState::Opening), Q_ARG(quint64, quint64(0))));
+    ASSERT_TRUE(QMetaObject::invokeMethod(&view, "onWorkerStateChanged", Qt::DirectConnection,
+        Q_ARG(io::ChannelState, io::ChannelState::Open), Q_ARG(quint64, quint64(0))));
+
+    // Local is locked while Remote remains editable; Send is disabled with MissingUdpRemote tooltip.
+    EXPECT_FALSE(localIpEdit->isEnabled());
+    EXPECT_FALSE(localPortSpin->isEnabled());
+    EXPECT_TRUE(remoteIpEdit->isEnabled());
+    EXPECT_TRUE(remotePortSpin->isEnabled());
+    EXPECT_FALSE(sendBtn->isEnabled());
+    EXPECT_EQ(sendBtn->toolTip(), QStringLiteral("Set Remote peer"));
+
+    // Live edit into valid Remote immediately unlocks Send without requiring editingFinished/blur.
+    remoteIpEdit->setText(QStringLiteral("127.0.0.1"));
+    remotePortSpin->setValue(9001);
+    EXPECT_TRUE(sendBtn->isEnabled());
+
+    // Mid-edit clear without editingFinished keeps Send enabled until committed.
+    remoteIpEdit->setText(QString());
+    EXPECT_TRUE(sendBtn->isEnabled());
+
+    emit remoteIpEdit->editingFinished();
+    EXPECT_FALSE(sendBtn->isEnabled());
+    EXPECT_EQ(sendBtn->toolTip(), QStringLiteral("Set Remote peer"));
 }
 
 TEST(NetworkPageTest, HexValidation_OddLengthAndInvalidCharsBlockSend) {
@@ -379,6 +456,67 @@ TEST(NetworkDebuggerLoopback, Udp_RapidRebindResetsManualDisconnectAndGeneration
 
     ASSERT_TRUE(QMetaObject::invokeMethod(&view, "onUnbindClicked", Qt::DirectConnection));
     EXPECT_TRUE(await([&]() { return monitorContains(view, QStringLiteral("Disconnected")); }));
+}
+
+TEST(NetworkDebuggerLoopback, Udp_EmptyRemoteBindThenLiveEditSendWithoutBlur) {
+    QUdpSocket peer;
+    ASSERT_TRUE(peer.bind(QHostAddress::LocalHost, 0));
+
+    tests::mocks::FakeSettingsService settings;
+    Network view(&settings);
+    view.findChild<QComboBox*>(QStringLiteral("networkProtocolCombo"))->setCurrentIndex(2);
+    auto* udpWidget = view.findChild<ui::widgets::UdpConnectionWidget*>();
+    auto* input = view.findChild<ui::widgets::GenericInputWidget*>();
+    ASSERT_NE(udpWidget, nullptr);
+    ASSERT_NE(input, nullptr);
+
+    QPushButton* bindBtn = nullptr;
+    for (auto* btn : udpWidget->findChildren<QPushButton*>()) {
+        bindBtn = btn;
+        break;
+    }
+    QPushButton* sendBtn = nullptr;
+    for (auto* btn : input->findChildren<QPushButton*>()) {
+        if (btn->text() == QStringLiteral("Send")) {
+            sendBtn = btn;
+            break;
+        }
+    }
+    ASSERT_NE(bindBtn, nullptr);
+    ASSERT_NE(sendBtn, nullptr);
+
+    auto* localIpEdit = udpWidget->findChild<QLineEdit*>(QStringLiteral("udpLocalIpEdit"));
+    auto* remoteIpEdit = udpWidget->findChild<QLineEdit*>(QStringLiteral("udpRemoteIpEdit"));
+    auto* localPortSpin = udpWidget->findChild<QSpinBox*>(QStringLiteral("udpLocalPortSpin"));
+    auto* remotePortSpin = udpWidget->findChild<QSpinBox*>(QStringLiteral("udpRemotePortSpin"));
+    ASSERT_NE(localIpEdit, nullptr);
+    ASSERT_NE(remoteIpEdit, nullptr);
+    ASSERT_NE(localPortSpin, nullptr);
+    ASSERT_NE(remotePortSpin, nullptr);
+
+    localIpEdit->setText(QStringLiteral("127.0.0.1"));
+    localPortSpin->setValue(0);
+    remoteIpEdit->clear();
+    remotePortSpin->setValue(0);
+    bindBtn->click();
+    ASSERT_TRUE(await([&]() { return view.isConnected() && monitorContains(view, QStringLiteral("Bound")); }));
+    EXPECT_FALSE(sendBtn->isEnabled());
+
+    // Enter payload first, then fill valid Remote without editingFinished and click Send directly.
+    auto* textEdit = input->findChild<QTextEdit*>();
+    ASSERT_NE(textEdit, nullptr);
+    textEdit->setPlainText(QStringLiteral("12 34 AB CD"));
+
+    remoteIpEdit->setText(QStringLiteral("127.0.0.1"));
+    remotePortSpin->setValue(peer.localPort());
+    EXPECT_TRUE(sendBtn->isEnabled());
+
+    sendBtn->click();
+    ASSERT_TRUE(await([&]() { return peer.hasPendingDatagrams(); }));
+    EXPECT_EQ(peer.receiveDatagram().data(), QByteArray::fromHex("1234ABCD"));
+
+    ASSERT_TRUE(QMetaObject::invokeMethod(&view, "onUnbindClicked", Qt::DirectConnection));
+    EXPECT_TRUE(await([&]() { return !view.isConnected(); }));
 }
 
 } // namespace

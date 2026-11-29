@@ -30,14 +30,26 @@ enum class ChannelRole {
     Serial
 };
 
+enum class SendGuardReason {
+    None = 0,
+    Disconnected,
+    Connecting,
+    Disconnecting,
+    NoClientSelected,
+    NoConnectedClients,
+    MissingUdpRemote,
+    InvalidUdpRemote
+};
+
 struct SessionUiSnapshot {
     io::ChannelState state = io::ChannelState::Closed;
     QString stateText;                      // State description (e.g. Disconnected, Connecting, Connected, Listening, Bound)
     bool stateChanged = false;              // True if this snapshot was triggered by a ChannelState transition
     bool protocolSelectorEnabled = true;    // state == Closed || state == Error
     bool serialControlLinesEnabled = false; // state == Open && role == Serial
-    bool sendControlsEnabled = false;       // state == Open && (role != TcpServer || serverHasTargets)
-    QString sendDisabledTooltip;            // Tooltip when sending is disabled
+    bool sendControlsEnabled = false;       // state == Open && role/target/remote constraints satisfied
+    SendGuardReason sendGuardReason = SendGuardReason::Disconnected;
+    QString sendDisabledTooltip;            // Optional view override tooltip when sending is disabled
 };
 
 struct Transition {
@@ -86,8 +98,9 @@ public:
     void writeToClient(int clientId, const QByteArray& data);
     void writeToClients(const QList<int>& clientIds, const QByteArray& data);
 
-    // Target state for TCP Server mode
+    // Target state for TCP Server and UDP remote endpoints
     void setServerTargetState(bool hasTargetClients, bool broadcastMode);
+    void updateUdpRemotePeer(const QString& remoteIp, int remotePort, bool allowInvalidate = true);
     void setRole(ChannelRole role);
 
     // Auto-send management
@@ -110,6 +123,7 @@ public:
     [[nodiscard]] const SessionUiSnapshot& currentSnapshot() const noexcept { return currentSnapshot_; }
     [[nodiscard]] io::ChannelState state() const noexcept { return state_; }
     [[nodiscard]] ChannelRole role() const noexcept { return activeRole_; }
+    [[nodiscard]] SendGuardReason udpRemoteStatus() const noexcept { return udpRemoteReason_; }
     [[nodiscard]] quint64 generation() const noexcept { return generation_; }
     [[nodiscard]] bool hasOperationWorker() const noexcept { return operationWorker_ != nullptr; }
     [[nodiscard]] bool hasServerWorker() const noexcept { return serverWorker_ != nullptr; }
@@ -140,7 +154,10 @@ private:
     io::ServerChannelWorker* ensureServerWorker();
     quint64 beginOpen(ChannelRole role);
     void dispatchWorkerClose();
+    void dispatchUdpRemotePeer();
+    void stopAutoSendIfNeeded();
     [[nodiscard]] bool canSendPayload(const QByteArray& data) const noexcept;
+    [[nodiscard]] static SendGuardReason classifyUdpRemote(const QString& remoteIp, int remotePort) noexcept;
 
     void transitionTo(io::ChannelState nextState);
     void updateSnapshot(bool stateChangedFlag);
@@ -151,6 +168,9 @@ private:
 
     bool serverHasTargets_ = false;
     bool serverBroadcastMode_ = false;
+    QString udpRemoteIp_;
+    int udpRemotePort_ = 0;
+    SendGuardReason udpRemoteReason_ = SendGuardReason::MissingUdpRemote;
 
     SessionUiSnapshot currentSnapshot_;
 

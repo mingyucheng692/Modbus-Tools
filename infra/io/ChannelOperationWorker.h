@@ -11,6 +11,8 @@
 
 namespace io {
 
+class UdpChannel;
+
 // Role: Single-channel I/O worker managing serial/TCP/UDP channel instances on dedicated thread.
 // Thread-safety: Thread-compatible. Moved to dedicated QThread; interacted via queued connections.
 // Ownership: Owned by QObject parent hierarchy (typically ChannelSessionController).
@@ -29,6 +31,7 @@ public slots:
     void openUdp(const QString& localIp, int localPort,
                  const QString& remoteIp = {}, int remotePort = 0,
                  quint64 generation = 0);
+    void setUdpRemotePeer(const QString& remoteIp, int remotePort);
     void close();
     void write(const QByteArray& data);
 
@@ -51,6 +54,7 @@ private:
     void emitError(io::ChannelErrorCode code, const QString& error);
 
     std::shared_ptr<IChannel> channel_;
+    std::weak_ptr<UdpChannel> udpChannel_;
     quint64 channelGeneration_ = 0;
     IChannel::HandlerId stateHandlerId_ = 0;
     QString deviceHint_;

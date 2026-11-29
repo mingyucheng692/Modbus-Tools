@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 #include <QSignalSpy>
 #include "application/ChannelSessionController.h"
+#include "common/ChannelSessionViewBinding.h"
 #include "infra/io/SerialConfig.h"
 
 using namespace ui::application;
@@ -19,7 +20,9 @@ TEST(ChannelSessionControllerTest, InitialStateIsClosedAndSnapshotConsistent) {
     EXPECT_TRUE(snap.protocolSelectorEnabled);
     EXPECT_FALSE(snap.sendControlsEnabled);
     EXPECT_FALSE(snap.serialControlLinesEnabled);
-    EXPECT_EQ(snap.sendDisabledTooltip, QStringLiteral("Connect first to send data"));
+    EXPECT_EQ(snap.sendGuardReason, SendGuardReason::Disconnected);
+    EXPECT_EQ(ui::common::formatSendGuardReason(snap.sendGuardReason),
+              QStringLiteral("Connect first to send data"));
     EXPECT_EQ(snap.stateText, QStringLiteral("Disconnected"));
 }
 
@@ -37,7 +40,7 @@ TEST(ChannelSessionControllerTest, OpenTransitionsImmediatelyToOpeningAndBumpsGe
     EXPECT_EQ(snap.state, ChannelState::Opening);
     EXPECT_FALSE(snap.protocolSelectorEnabled);
     EXPECT_FALSE(snap.sendControlsEnabled);
-    EXPECT_EQ(snap.sendDisabledTooltip, QStringLiteral("Connecting..."));
+    EXPECT_EQ(snap.sendGuardReason, SendGuardReason::Connecting);
     EXPECT_EQ(snap.stateText, QStringLiteral("Connecting..."));
 }
 
@@ -52,7 +55,8 @@ TEST(ChannelSessionControllerTest, OpeningToOpenActivatesSendControlsAndClearsTo
     ASSERT_GE(snapSpy.count(), 1);
     const auto& snap = controller.currentSnapshot();
     EXPECT_TRUE(snap.sendControlsEnabled);
-    EXPECT_TRUE(snap.sendDisabledTooltip.isEmpty());
+    EXPECT_EQ(snap.sendGuardReason, SendGuardReason::None);
+    EXPECT_TRUE(ui::common::formatSendGuardReason(snap.sendGuardReason).isEmpty());
     EXPECT_FALSE(snap.protocolSelectorEnabled);
     EXPECT_EQ(snap.stateText, QStringLiteral("Connected"));
 }
@@ -66,7 +70,7 @@ TEST(ChannelSessionControllerTest, ActiveDisconnect_OpenToClosingToClosedSuppres
 
     controller.closeChannel();
     EXPECT_EQ(controller.state(), ChannelState::Closing);
-    EXPECT_EQ(controller.currentSnapshot().sendDisabledTooltip, QStringLiteral("Disconnecting..."));
+    EXPECT_EQ(controller.currentSnapshot().sendGuardReason, SendGuardReason::Disconnecting);
 
     controller.onWorkerStateChanged(ChannelState::Closed, 1);
     EXPECT_EQ(controller.state(), ChannelState::Closed);
@@ -140,17 +144,58 @@ TEST(ChannelSessionControllerTest, TcpServerTargetGatingAndTooltips) {
 
     // Default: no target clients in unicast mode
     EXPECT_FALSE(controller.currentSnapshot().sendControlsEnabled);
-    EXPECT_EQ(controller.currentSnapshot().sendDisabledTooltip, QStringLiteral("Select at least one client"));
+    EXPECT_EQ(controller.currentSnapshot().sendGuardReason, SendGuardReason::NoClientSelected);
+    EXPECT_EQ(ui::common::formatSendGuardReason(controller.currentSnapshot().sendGuardReason),
+              QStringLiteral("Select at least one client"));
 
     // Switch to broadcast mode with no clients
     controller.setServerTargetState(false, true);
     EXPECT_FALSE(controller.currentSnapshot().sendControlsEnabled);
-    EXPECT_EQ(controller.currentSnapshot().sendDisabledTooltip, QStringLiteral("No connected clients"));
+    EXPECT_EQ(controller.currentSnapshot().sendGuardReason, SendGuardReason::NoConnectedClients);
+    EXPECT_EQ(ui::common::formatSendGuardReason(controller.currentSnapshot().sendGuardReason),
+              QStringLiteral("No connected clients"));
 
     // Clients connected and target exists
     controller.setServerTargetState(true, false);
     EXPECT_TRUE(controller.currentSnapshot().sendControlsEnabled);
-    EXPECT_TRUE(controller.currentSnapshot().sendDisabledTooltip.isEmpty());
+    EXPECT_EQ(controller.currentSnapshot().sendGuardReason, SendGuardReason::None);
+}
+
+TEST(ChannelSessionControllerTest, UdpRemoteGuard_DifferentiatesLiveUnlockAndCommitInvalidation) {
+    ChannelSessionController controller;
+    controller.openUdp(QStringLiteral("127.0.0.1"), 0, QString(), 0);
+    controller.onWorkerStateChanged(ChannelState::Open, 1);
+
+    EXPECT_FALSE(controller.currentSnapshot().sendControlsEnabled);
+    EXPECT_EQ(controller.currentSnapshot().sendGuardReason, SendGuardReason::MissingUdpRemote);
+    EXPECT_EQ(ui::common::formatSendGuardReason(SendGuardReason::MissingUdpRemote),
+              QStringLiteral("Set Remote peer"));
+
+    // Empty/invalid -> valid immediately unlocks Send without waiting for commit.
+    controller.updateUdpRemotePeer(QStringLiteral("127.0.0.1"), 9000, false);
+    EXPECT_TRUE(controller.currentSnapshot().sendControlsEnabled);
+    EXPECT_EQ(controller.currentSnapshot().sendGuardReason, SendGuardReason::None);
+
+    // Mid-edit invalid input must not drop send permission or interrupt Auto Send.
+    controller.setAutoSend(true, 50, []() { return QByteArrayLiteral("ping"); });
+    EXPECT_TRUE(controller.isAutoSendActive());
+    controller.updateUdpRemotePeer(QStringLiteral("127.0.0."), 9000, false);
+    EXPECT_TRUE(controller.currentSnapshot().sendControlsEnabled);
+    EXPECT_EQ(controller.currentSnapshot().sendGuardReason, SendGuardReason::None);
+    EXPECT_TRUE(controller.isAutoSendActive());
+
+    // Editing finished (allowInvalidate = true) rejects malformed remote and stops Auto Send.
+    controller.updateUdpRemotePeer(QStringLiteral("not-an-ip"), 9000, true);
+    EXPECT_FALSE(controller.currentSnapshot().sendControlsEnabled);
+    EXPECT_EQ(controller.currentSnapshot().sendGuardReason, SendGuardReason::InvalidUdpRemote);
+    EXPECT_EQ(ui::common::formatSendGuardReason(SendGuardReason::InvalidUdpRemote),
+              QStringLiteral("Invalid Remote peer"));
+    EXPECT_FALSE(controller.isAutoSendActive());
+
+    // Clearing remote on commit transitions back to MissingUdpRemote.
+    controller.updateUdpRemotePeer(QString(), 0, true);
+    EXPECT_FALSE(controller.currentSnapshot().sendControlsEnabled);
+    EXPECT_EQ(controller.currentSnapshot().sendGuardReason, SendGuardReason::MissingUdpRemote);
 }
 
 TEST(ChannelSessionControllerTest, AutoSendStopsWhenStateLeavesOpen) {

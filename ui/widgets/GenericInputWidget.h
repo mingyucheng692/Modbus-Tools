@@ -50,6 +50,7 @@ private slots:
 private:
     void setupUi();
     void applyThemeStyles();
+    void updateFormatControlState();
     void loadSettings();
     void saveSettings();
     void retranslateUi();

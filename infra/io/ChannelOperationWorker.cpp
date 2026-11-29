@@ -48,10 +48,19 @@ void ChannelOperationWorker::openUdp(const QString& localIp, int localPort,
     auto udp = std::make_shared<UdpChannel>();
     udp->setBindEndpoint(localIp, localPort);
     udp->setRemotePeer(remoteIp, remotePort);
+    std::weak_ptr<UdpChannel> weakUdp = udp;
     openChannelWith(QString("UDP %1:%2").arg(localIp).arg(localPort),
                     generation,
                     std::move(udp),
                     QStringLiteral("Failed to open UDP channel"));
+    udpChannel_ = weakUdp;
+}
+
+void ChannelOperationWorker::setUdpRemotePeer(const QString& remoteIp, int remotePort)
+{
+    if (const auto udp = udpChannel_.lock()) {
+        udp->setRemotePeer(remoteIp, remotePort);
+    }
 }
 
 void ChannelOperationWorker::openChannelWith(const QString& deviceHint,
@@ -125,6 +134,7 @@ void ChannelOperationWorker::setupChannel()
 
 void ChannelOperationWorker::cleanupChannel()
 {
+    udpChannel_.reset();
     if (channel_) {
         // Order matters: removeStateHandler() BEFORE close(). close()
         // synchronously fires Closing/Closed through the state handlers;

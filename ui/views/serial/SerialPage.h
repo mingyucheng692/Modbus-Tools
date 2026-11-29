@@ -55,6 +55,8 @@ private slots:
 
 private:
     void setupUi();
+    void updateSerialControlLinesEnabled(bool serialControlLinesEnabled);
+    [[nodiscard]] bool isHardwareFlowControl() const noexcept;
     void retranslateUi();
     void changeEvent(QEvent* event) override;
 

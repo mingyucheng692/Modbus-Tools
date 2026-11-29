@@ -85,7 +85,8 @@ void SerialPage::setupUi() {
     inputLayout->addWidget(inputWidget_);
     mainLayout->addWidget(inputSection_, 0);
 
-    // Initial state: input controls disabled via snapshot
+    // Initial state: Serial role + input controls disabled via snapshot
+    sessionCtrl_.setRole(application::ChannelRole::Serial);
     onSessionSnapshotChanged(sessionCtrl_.currentSnapshot());
 
     // Connect user interactions
@@ -93,6 +94,10 @@ void SerialPage::setupUi() {
             this, &SerialPage::onConnectClicked);
     connect(connectionWidget_, &widgets::SerialConnectionWidget::disconnectClicked,
             this, &SerialPage::onDisconnectClicked);
+    connect(connectionWidget_, &widgets::SerialConnectionWidget::flowControlChanged,
+            this, [this](QSerialPort::FlowControl) {
+        updateSerialControlLinesEnabled(sessionCtrl_.currentSnapshot().serialControlLinesEnabled);
+    });
 
     connect(inputWidget_, &widgets::GenericInputWidget::sendRequested,
             this, [this](const QByteArray& data) { sessionCtrl_.write(data); });
@@ -149,22 +154,38 @@ void SerialPage::onSessionSnapshotChanged(const application::SessionUiSnapshot& 
     if (connectionWidget_) {
         connectionWidget_->applyChannelState(snap.state);
     }
-    if (dtrCheck_) {
-        dtrCheck_->setEnabled(snap.serialControlLinesEnabled);
-    }
-    if (rtsCheck_) {
-        rtsCheck_->setEnabled(snap.serialControlLinesEnabled);
-    }
+    updateSerialControlLinesEnabled(snap.serialControlLinesEnabled);
     ui::common::applyCommonSessionSnapshot(
         snap, inputWidget_, monitor_, tr("State changed: %1").arg(snap.stateText));
 
     if (snap.state == io::ChannelState::Open) {
         const bool dtr = dtrCheck_ && dtrCheck_->isChecked();
-        const bool rts = rtsCheck_ && rtsCheck_->isChecked();
         sessionCtrl_.setDtr(dtr);
-        sessionCtrl_.setRts(rts);
+        const bool hwFlow = isHardwareFlowControl();
+        const bool rts = !hwFlow && rtsCheck_ && rtsCheck_->isChecked();
+        if (!hwFlow) {
+            sessionCtrl_.setRts(rts);
+        }
         emit serialControlLinesApplied(dtr, rts);
     }
+}
+
+void SerialPage::updateSerialControlLinesEnabled(bool serialControlLinesEnabled) {
+    const bool hwFlow = isHardwareFlowControl();
+    if (dtrCheck_) {
+        dtrCheck_->setEnabled(serialControlLinesEnabled);
+    }
+    if (rtsCheck_) {
+        rtsCheck_->setEnabled(serialControlLinesEnabled && !hwFlow);
+        rtsCheck_->setToolTip(hwFlow
+            ? tr("RTS is managed automatically when Hardware Flow Control (RTS/CTS) is active")
+            : tr("Request To Send (available while serial port is open)"));
+    }
+}
+
+bool SerialPage::isHardwareFlowControl() const noexcept {
+    return connectionWidget_
+        && connectionWidget_->getConfig().flowControl == QSerialPort::HardwareControl;
 }
 
 void SerialPage::onDtrChanged(bool checked) {
@@ -175,6 +196,9 @@ void SerialPage::onDtrChanged(bool checked) {
 }
 
 void SerialPage::onRtsChanged(bool checked) {
+    if (isHardwareFlowControl()) {
+        return;
+    }
     if (settingsService_) {
         settingsService_->setValue(core::common::settings_keys::kSerialRts, checked);
     }
@@ -195,8 +219,8 @@ void SerialPage::retranslateUi() {
     }
     if (rtsCheck_) {
         rtsCheck_->setText(QStringLiteral("RTS"));
-        rtsCheck_->setToolTip(tr("Request To Send (available while serial port is open)"));
     }
+    updateSerialControlLinesEnabled(sessionCtrl_.currentSnapshot().serialControlLinesEnabled);
 }
 
 void SerialPage::changeEvent(QEvent* event) {

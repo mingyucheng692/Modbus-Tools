@@ -1,6 +1,7 @@
 // Copyright (c) 2025 - present mingyucheng692. Licensed under the MIT License.
 
 #include "ServerClientPanel.h"
+#include "common/ThemeUi.h"
 
 #include <QCheckBox>
 #include <QEvent>
@@ -161,11 +162,6 @@ void ServerClientPanel::setupUi()
     summaryLabel_->setWordWrap(true);
     mainLayout->addWidget(summaryLabel_);
 
-    selectionHintLabel_ = new QLabel(this);
-    selectionHintLabel_->setObjectName(QStringLiteral("serverClientSelectionHintLabel"));
-    selectionHintLabel_->setWordWrap(true);
-    mainLayout->addWidget(selectionHintLabel_);
-
     broadcastCheck_ = new QCheckBox(this);
     broadcastCheck_->setObjectName(QStringLiteral("serverBroadcastCheck"));
     connect(broadcastCheck_, &QCheckBox::toggled, this, &ServerClientPanel::onBroadcastToggled);
@@ -178,8 +174,26 @@ void ServerClientPanel::setupUi()
     clientList_->setMinimumHeight(120);
     connect(clientList_, &QListWidget::itemSelectionChanged,
             this, &ServerClientPanel::onSelectionChanged);
+    if (clientList_->viewport()) {
+        emptyStateLabel_ = new QLabel(clientList_->viewport());
+        emptyStateLabel_->setObjectName(QStringLiteral("serverClientEmptyLabel"));
+        emptyStateLabel_->setAlignment(Qt::AlignCenter);
+        emptyStateLabel_->setWordWrap(true);
+        emptyStateLabel_->setAttribute(Qt::WA_TransparentForMouseEvents, true);
+        clientList_->viewport()->installEventFilter(this);
+    }
     mainLayout->addWidget(clientList_, 1);
 
+    setupActionButtons(mainLayout);
+
+    applyThemeStyles();
+    retranslateUi();
+    refreshSummary();
+    updateActionState();
+}
+
+void ServerClientPanel::setupActionButtons(QVBoxLayout* mainLayout)
+{
     auto* buttonLayout = new QHBoxLayout();
     buttonLayout->setContentsMargins(0, 0, 0, 0);
     buttonLayout->setSpacing(6);
@@ -197,16 +211,12 @@ void ServerClientPanel::setupUi()
     buttonLayout->addWidget(disconnectAllButton_);
 
     mainLayout->addLayout(buttonLayout);
-
-    retranslateUi();
-    refreshSummary();
-    updateActionState();
 }
 
 void ServerClientPanel::retranslateUi()
 {
-    if (selectionHintLabel_) {
-        selectionHintLabel_->setText(tr("Select one or more clients for directed send, or enable broadcast."));
+    if (emptyStateLabel_) {
+        emptyStateLabel_->setText(tr("Waiting for TCP clients to connect..."));
     }
     if (broadcastCheck_) {
         broadcastCheck_->setText(tr("Broadcast To All Clients"));
@@ -244,21 +254,46 @@ void ServerClientPanel::updateActionState()
 {
     const bool hasAnyClients = hasClients();
     const bool hasSelection = !selectedClientIds().isEmpty();
+    const bool broadcast = broadcastEnabled();
 
     if (broadcastCheck_) {
         broadcastCheck_->setEnabled(hasAnyClients);
     }
     if (clientList_) {
-        clientList_->setEnabled(hasAnyClients && !broadcastEnabled());
+        clientList_->setEnabled(hasAnyClients && !broadcast);
+    }
+    if (emptyStateLabel_) {
+        emptyStateLabel_->setVisible(!hasAnyClients);
+        if (clientList_ && clientList_->viewport()) {
+            emptyStateLabel_->setGeometry(clientList_->viewport()->rect());
+        }
     }
     if (disconnectSelectedButton_) {
-        disconnectSelectedButton_->setEnabled(hasSelection);
+        disconnectSelectedButton_->setEnabled(hasSelection && !broadcast);
     }
     if (disconnectAllButton_) {
         disconnectAllButton_->setEnabled(hasAnyClients);
     }
 
-    emit targetSelectionChanged(hasTargetClients(), broadcastEnabled());
+    emit targetSelectionChanged(hasTargetClients(), broadcast);
+}
+
+void ServerClientPanel::applyThemeStyles()
+{
+    if (emptyStateLabel_) {
+        emptyStateLabel_->setStyleSheet(ui::common::theme_ui::colorTextStyleSheet(
+            ui::common::theme_ui::mutedTextColor(palette())));
+    }
+}
+
+bool ServerClientPanel::eventFilter(QObject* watched, QEvent* event)
+{
+    if (clientList_ && watched == clientList_->viewport() && event && event->type() == QEvent::Resize) {
+        if (emptyStateLabel_) {
+            emptyStateLabel_->setGeometry(clientList_->viewport()->rect());
+        }
+    }
+    return QWidget::eventFilter(watched, event);
 }
 
 void ServerClientPanel::updateItemText(QListWidgetItem* item) const
@@ -291,6 +326,8 @@ void ServerClientPanel::changeEvent(QEvent* event)
 {
     if (event->type() == QEvent::LanguageChange) {
         retranslateUi();
+    } else if (event->type() == QEvent::PaletteChange) {
+        applyThemeStyles();
     }
     QWidget::changeEvent(event);
 }

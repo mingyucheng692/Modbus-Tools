@@ -23,6 +23,24 @@
 
 namespace ui::widgets {
 
+namespace {
+
+QString formatHexParseError(const ui::common::byte_codec::HexParseFailure& failure) {
+    switch (failure.error) {
+    case ui::common::byte_codec::HexParseError::Empty:
+        return GenericInputWidget::tr("Payload cannot be empty");
+    case ui::common::byte_codec::HexParseError::InvalidCharacter:
+        return GenericInputWidget::tr("Invalid HEX character '%1' detected").arg(failure.invalidChar);
+    case ui::common::byte_codec::HexParseError::OddDigitCount:
+        return GenericInputWidget::tr("HEX payload must contain an even number of digits");
+    case ui::common::byte_codec::HexParseError::None:
+        return {};
+    }
+    return {};
+}
+
+} // namespace
+
 GenericInputWidget::GenericInputWidget(infra::config::ISettingsService* settingsService, QWidget *parent)
     : QWidget(parent),
       settingsService_(settingsService)
@@ -119,11 +137,17 @@ void GenericInputWidget::setupUi() {
     mainLayout->addLayout(controlLayout);
 
     // Connections
-    connect(hexRadio_, &QRadioButton::toggled, this, [this](bool checked){
-        if (checked) onFormatChanged();
+    connect(hexRadio_, &QRadioButton::toggled, this, [this](bool checked) {
+        if (checked) {
+            onFormatChanged();
+            updateFormatControlState();
+        }
     });
-    connect(asciiRadio_, &QRadioButton::toggled, this, [this](bool checked){
-        if (checked) onFormatChanged();
+    connect(asciiRadio_, &QRadioButton::toggled, this, [this](bool checked) {
+        if (checked) {
+            onFormatChanged();
+            updateFormatControlState();
+        }
     });
     connect(hexRadio_, &QRadioButton::toggled, this, &GenericInputWidget::saveSettings);
     connect(asciiRadio_, &QRadioButton::toggled, this, &GenericInputWidget::saveSettings);
@@ -161,6 +185,16 @@ void GenericInputWidget::applyThemeStyles() {
         inputEdit_->setStyleSheet(hasInputError_
             ? ui::common::theme_ui::inputErrorBorderStyleSheet(pal, QStringLiteral("QTextEdit"))
             : QString());
+    }
+}
+
+void GenericInputWidget::updateFormatControlState() {
+    const bool isHex = hexRadio_ && hexRadio_->isChecked();
+    if (lineEndingCombo_) {
+        lineEndingCombo_->setEnabled(!isHex);
+        lineEndingCombo_->setToolTip(isHex
+            ? tr("Line ending is only appended in ASCII mode")
+            : tr("Line ending appended on send"));
     }
 }
 
@@ -234,6 +268,7 @@ void GenericInputWidget::loadSettings() {
     encodingCombo_->setCurrentIndex(encIndex);
 
     loadHistory();
+    updateFormatControlState();
 }
 
 void GenericInputWidget::saveSettings() {
@@ -262,20 +297,7 @@ bool GenericInputWidget::tryBuildPayload(QByteArray* out, QString* errorOut) con
         const auto hexRes = ui::common::byte_codec::parseStrictHex(text);
         if (hexRes.isErr()) {
             if (errorOut) {
-                const auto& failure = hexRes.error();
-                switch (failure.error) {
-                case ui::common::byte_codec::HexParseError::Empty:
-                    *errorOut = tr("Payload cannot be empty");
-                    break;
-                case ui::common::byte_codec::HexParseError::InvalidCharacter:
-                    *errorOut = tr("Invalid HEX character '%1' detected").arg(failure.invalidChar);
-                    break;
-                case ui::common::byte_codec::HexParseError::OddDigitCount:
-                    *errorOut = tr("HEX payload must contain an even number of digits");
-                    break;
-                case ui::common::byte_codec::HexParseError::None:
-                    break;
-                }
+                *errorOut = formatHexParseError(hexRes.error());
             }
             return false;
         }
@@ -284,14 +306,14 @@ bool GenericInputWidget::tryBuildPayload(QByteArray* out, QString* errorOut) con
         const auto enc = ui::common::byte_codec::textEncodingFromInt(
             encodingCombo_ ? encodingCombo_->currentData().toInt() : 0);
         data = ui::common::byte_codec::encodeText(text, enc);
-    }
 
-    const int ending = lineEndingCombo_ ? lineEndingCombo_->currentData().toInt() : 0;
-    switch (ending) {
-    case 1: data.append('\r'); break;
-    case 2: data.append('\n'); break;
-    case 3: data.append("\r\n"); break;
-    default: break;
+        const int ending = lineEndingCombo_ ? lineEndingCombo_->currentData().toInt() : 0;
+        switch (ending) {
+        case 1: data.append('\r'); break;
+        case 2: data.append('\n'); break;
+        case 3: data.append("\r\n"); break;
+        default: break;
+        }
     }
 
     if (out) {
@@ -462,8 +484,8 @@ void GenericInputWidget::retranslateUi() {
         lineEndingCombo_->addItem(tr("LF (\\n)"), QVariant(2));
         lineEndingCombo_->addItem(tr("CRLF (\\r\\n)"), QVariant(3));
         lineEndingCombo_->setCurrentIndex(current);
-        lineEndingCombo_->setToolTip(tr("Line ending appended on send"));
     }
+    updateFormatControlState();
     if (encodingCombo_) {
         QSignalBlocker b(encodingCombo_);
         const int current = encodingCombo_->currentIndex();

@@ -9,6 +9,7 @@
 #include "widgets/CollapsibleSection.h"
 
 #include <QCheckBox>
+#include <QComboBox>
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QEventLoop>
@@ -202,6 +203,43 @@ TEST(SerialPageTest, HexValidation_OddLengthAndInvalidCharsBlockSend) {
     QMetaObject::invokeMethod(inputWidget, "onSendClicked");
     ASSERT_EQ(sendSpy.count(), 1);
     EXPECT_EQ(sendSpy.at(0).at(0).toByteArray(), QByteArray::fromHex("AABB"));
+}
+
+TEST(SerialPageTest, HardwareFlowControlDisablesRtsCheckboxAndSkipsSetRtsOnOpen) {
+    tests::mocks::FakeSettingsService settings;
+    settings.setValue(QStringLiteral("serial/flowControl"), QStringLiteral("rts_cts"));
+    settings.setValue(core::common::settings_keys::kSerialDtr, true);
+    settings.setValue(core::common::settings_keys::kSerialRts, true);
+
+    SerialPage view(&settings);
+    QCheckBox* dtrCheck = findCheckBoxByText(view, QStringLiteral("DTR"));
+    QCheckBox* rtsCheck = findCheckBoxByText(view, QStringLiteral("RTS"));
+    ASSERT_NE(dtrCheck, nullptr);
+    ASSERT_NE(rtsCheck, nullptr);
+    EXPECT_FALSE(rtsCheck->isEnabled());
+
+    QSignalSpy controlSpy(&view, &SerialPage::serialControlLinesApplied);
+    ASSERT_TRUE(QMetaObject::invokeMethod(
+        &view, "onWorkerStateChanged", Qt::DirectConnection,
+        Q_ARG(io::ChannelState, io::ChannelState::Open),
+        Q_ARG(quint64, quint64(0))));
+
+    EXPECT_TRUE(dtrCheck->isEnabled());
+    EXPECT_FALSE(rtsCheck->isEnabled());
+    ASSERT_EQ(controlSpy.count(), 1);
+    EXPECT_TRUE(controlSpy.at(0).at(0).toBool());
+    EXPECT_FALSE(controlSpy.at(0).at(1).toBool());
+
+    // Switching flow control back to None while open immediately re-enables manual RTS.
+    for (auto* combo : view.findChildren<QComboBox*>()) {
+        const int noneIdx = combo->findData(QStringLiteral("none"));
+        const int rtsIdx = combo->findData(QStringLiteral("rts_cts"));
+        if (noneIdx >= 0 && rtsIdx >= 0) {
+            combo->setCurrentIndex(noneIdx);
+            break;
+        }
+    }
+    EXPECT_TRUE(rtsCheck->isEnabled());
 }
 
 } // namespace ui::views::serial

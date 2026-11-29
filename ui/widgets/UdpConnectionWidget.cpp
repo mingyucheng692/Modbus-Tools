@@ -28,13 +28,18 @@ UdpConnectionWidget::UdpConnectionWidget(infra::config::ISettingsService* settin
 
     auto* layout = section_->contentWidget()->layout();
     if (layout) {
+        if (ipEdit_) ipEdit_->setObjectName(QStringLiteral("udpLocalIpEdit"));
+        if (portEdit_) portEdit_->setObjectName(QStringLiteral("udpLocalPortSpin"));
+
         remoteIpLabel_ = new QLabel(this);
         remoteIpEdit_ = new QLineEdit(this);
+        remoteIpEdit_->setObjectName(QStringLiteral("udpRemoteIpEdit"));
         remoteIpEdit_->setMinimumWidth(112);
         remoteIpEdit_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 
         remotePortLabel_ = new QLabel(this);
         remotePortEdit_ = new QSpinBox(this);
+        remotePortEdit_->setObjectName(QStringLiteral("udpRemotePortSpin"));
         remotePortEdit_->setRange(0, config::Network::kMaxTcpPort);
         remotePortEdit_->setValue(0);
         remotePortEdit_->setButtonSymbols(QAbstractSpinBox::NoButtons);
@@ -84,8 +89,49 @@ void UdpConnectionWidget::setupButtonConnection() {
         }
     });
 
-    connect(remoteIpEdit_, &QLineEdit::textChanged, this, &UdpConnectionWidget::saveSettings);
-    connect(remotePortEdit_, qOverload<int>(&QSpinBox::valueChanged), this, &UdpConnectionWidget::saveSettings);
+    auto onLiveRemoteChanged = [this]() {
+        saveSettings();
+        emit remotePeerEdited(getRemoteIp(), getRemotePort());
+    };
+    auto onRemoteCommit = [this]() {
+        saveSettings();
+        emit remotePeerCommitted(getRemoteIp(), getRemotePort());
+    };
+    connect(remoteIpEdit_, &QLineEdit::textChanged, this, onLiveRemoteChanged);
+    connect(remotePortEdit_, qOverload<int>(&QSpinBox::valueChanged), this, onLiveRemoteChanged);
+    connect(remoteIpEdit_, &QLineEdit::editingFinished, this, onRemoteCommit);
+    connect(remotePortEdit_, &QSpinBox::editingFinished, this, onRemoteCommit);
+}
+
+QString UdpConnectionWidget::getRemoteIp() const {
+    return remoteIpEdit_ ? remoteIpEdit_->text() : QString();
+}
+
+int UdpConnectionWidget::getRemotePort() const {
+    return remotePortEdit_ ? remotePortEdit_->value() : 0;
+}
+
+void UdpConnectionWidget::setRemotePeer(const QString& remoteIp, int remotePort) {
+    if (remoteIpEdit_) {
+        QSignalBlocker blocker(remoteIpEdit_);
+        remoteIpEdit_->setText(remoteIp);
+    }
+    if (remotePortEdit_) {
+        QSignalBlocker blocker(remotePortEdit_);
+        remotePortEdit_->setValue(qBound(0, remotePort, config::Network::kMaxTcpPort));
+    }
+    saveSettings();
+    emit remotePeerCommitted(getRemoteIp(), getRemotePort());
+}
+
+void UdpConnectionWidget::applyInputWidgetsState(bool enabled) {
+    NetworkConnectionWidget::applyInputWidgetsState(enabled);
+    if (remoteIpEdit_) {
+        remoteIpEdit_->setEnabled(true);
+    }
+    if (remotePortEdit_) {
+        remotePortEdit_->setEnabled(true);
+    }
 }
 
 // ---- Display State Data ----

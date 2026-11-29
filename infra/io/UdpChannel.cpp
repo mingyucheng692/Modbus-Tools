@@ -39,12 +39,29 @@ void UdpChannel::setBindEndpoint(const QString& localIp, int localPort)
 
 void UdpChannel::setRemotePeer(const QString& remoteIp, int remotePort)
 {
-    if (remoteIp.isEmpty() || remotePort <= 0) {
+    const QString trimmedIp = remoteIp.trimmed();
+    bool queued = false;
+    if (marshalToOwner(socket_, [this, trimmedIp, remotePort]() {
+            this->setRemotePeer(trimmedIp, remotePort);
+        }, &queued)) {
+        return;
+    }
+
+    if (trimmedIp.isEmpty() || remotePort <= 0 || remotePort > 65535) {
         remoteAddress_.clear();
         remotePort_ = 0;
         return;
     }
-    remoteAddress_ = QHostAddress(remoteIp);
+    const QHostAddress parsed(trimmedIp);
+    if (parsed.isNull()
+        || parsed == QHostAddress::Any
+        || parsed == QHostAddress::AnyIPv4
+        || parsed == QHostAddress::AnyIPv6) {
+        remoteAddress_.clear();
+        remotePort_ = 0;
+        return;
+    }
+    remoteAddress_ = parsed;
     remotePort_ = static_cast<quint16>(remotePort);
 }
 

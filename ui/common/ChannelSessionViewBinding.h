@@ -10,6 +10,7 @@ class QObject;
 
 namespace ui::application {
 class ChannelSessionController;
+enum class SendGuardReason;
 struct SessionUiSnapshot;
 }
 
@@ -29,6 +30,9 @@ void bindCommonSessionSignals(
     widgets::ByteMonitorWidget* monitor,
     std::function<void(const QByteArray&)> sendAction,
     std::function<void()> onUnexpectedDisconnect);
+
+// Maps strongly-typed send guard enum values to localized UI text.
+[[nodiscard]] QString formatSendGuardReason(application::SendGuardReason reason);
 
 // Projects shared send-control enablement and state-change info logs onto widgets.
 void applyCommonSessionSnapshot(

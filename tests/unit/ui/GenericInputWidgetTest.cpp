@@ -13,6 +13,7 @@
 #include <QEvent>
 #include <QPushButton>
 #include <QRadioButton>
+#include <QSignalSpy>
 #include <QSpinBox>
 #include <QTextEdit>
 #include <QTranslator>
@@ -225,6 +226,55 @@ TEST(GenericInputWidgetTest, InvalidInputErrorBorderAdaptsToPaletteChange) {
 
     const QString expectedDarkErr = ui::common::theme_ui::errorTextColor(widget.palette()).name(QColor::HexRgb);
     EXPECT_TRUE(inputEdit->styleSheet().contains(expectedDarkErr));
+}
+
+TEST(GenericInputWidgetTest, HexModeDisablesLineEndingAndNeverAppendsCrLf) {
+    tests::mocks::FakeSettingsService settings;
+    settings.setValue(QStringLiteral("hexCrLf/format"), QStringLiteral("ascii"));
+    settings.setValue(QStringLiteral("hexCrLf/lineEnding"), 3); // CRLF
+
+    GenericInputWidget widget(&settings);
+    widget.setSettingsGroup(QStringLiteral("hexCrLf"));
+
+    auto* inputEdit = widget.findChild<QTextEdit*>();
+    ASSERT_NE(inputEdit, nullptr);
+    auto radios = widget.findChildren<QRadioButton*>();
+    ASSERT_GE(radios.size(), 2);
+    QRadioButton* hexRadio = radios.at(0);
+    QRadioButton* asciiRadio = radios.at(1);
+
+    QComboBox* lineEndingCombo = nullptr;
+    for (auto* combo : widget.findChildren<QComboBox*>()) {
+        if (!combo->isEditable() && combo->count() == 4) {
+            lineEndingCombo = combo;
+            break;
+        }
+    }
+    ASSERT_NE(lineEndingCombo, nullptr);
+    EXPECT_TRUE(asciiRadio->isChecked());
+    EXPECT_TRUE(lineEndingCombo->isEnabled());
+
+    // ASCII mode appends CRLF.
+    inputEdit->setPlainText(QStringLiteral("AB"));
+    QByteArray asciiOut;
+    ASSERT_TRUE(widget.tryBuildPayload(&asciiOut));
+    EXPECT_EQ(asciiOut, QByteArrayLiteral("AB\r\n"));
+
+    // Switching to HEX mode disables line ending and never appends CRLF.
+    hexRadio->click();
+    EXPECT_TRUE(hexRadio->isChecked());
+    EXPECT_FALSE(lineEndingCombo->isEnabled());
+    EXPECT_EQ(inputEdit->toPlainText(), QStringLiteral("41 42"));
+
+    QByteArray hexOut;
+    ASSERT_TRUE(widget.tryBuildPayload(&hexOut));
+    EXPECT_EQ(hexOut, QByteArray::fromHex("4142"));
+
+    widget.setSendControlsEnabled(true);
+    QSignalSpy sendSpy(&widget, &GenericInputWidget::sendRequested);
+    QMetaObject::invokeMethod(&widget, "onSendClicked");
+    ASSERT_EQ(sendSpy.count(), 1);
+    EXPECT_EQ(sendSpy.at(0).at(0).toByteArray(), QByteArray::fromHex("4142"));
 }
 
 } // namespace ui::widgets

@@ -195,6 +195,18 @@ void NetworkPage::setupUi() {
             this, &NetworkPage::onBindClicked);
     connect(udpWidget_, &widgets::UdpConnectionWidget::unbindClicked,
             this, &NetworkPage::onUnbindClicked);
+    connect(udpWidget_, &widgets::UdpConnectionWidget::remotePeerEdited,
+            this, [this](const QString& remoteIp, int remotePort) {
+        if (currentProtocol_ == Protocol::Udp) {
+            sessionCtrl_.updateUdpRemotePeer(remoteIp, remotePort, false);
+        }
+    });
+    connect(udpWidget_, &widgets::UdpConnectionWidget::remotePeerCommitted,
+            this, [this](const QString& remoteIp, int remotePort) {
+        if (currentProtocol_ == Protocol::Udp) {
+            sessionCtrl_.updateUdpRemotePeer(remoteIp, remotePort, true);
+        }
+    });
 
     // Input actions & common session bindings
     connect(inputWidget_, &widgets::GenericInputWidget::sendRequested,
@@ -319,6 +331,9 @@ void NetworkPage::switchToProtocol(Protocol protocol) {
         if (serverClientPanel_) {
             serverClientPanel_->clearClients();
             serverClientPanel_->hide();
+        }
+        if (udpWidget_) {
+            sessionCtrl_.updateUdpRemotePeer(udpWidget_->getRemoteIp(), udpWidget_->getRemotePort(), true);
         }
         sessionCtrl_.setRole(application::ChannelRole::Udp);
         break;

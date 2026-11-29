@@ -26,16 +26,28 @@ TEST(ServerClientPanel, TracksClientsAndSelectionState)
 
     auto* list = panel.findChild<QListWidget*>(QStringLiteral("serverClientList"));
     auto* summaryLabel = panel.findChild<QLabel*>(QStringLiteral("serverClientSummaryLabel"));
+    auto* emptyLabel = panel.findChild<QLabel*>(QStringLiteral("serverClientEmptyLabel"));
     auto* broadcastCheck = panel.findChild<QCheckBox*>(QStringLiteral("serverBroadcastCheck"));
+    auto* disconnectSelectedButton =
+        panel.findChild<QPushButton*>(QStringLiteral("serverDisconnectSelectedButton"));
+    auto* disconnectAllButton =
+        panel.findChild<QPushButton*>(QStringLiteral("serverDisconnectAllButton"));
 
     ASSERT_NE(list, nullptr);
     ASSERT_NE(summaryLabel, nullptr);
+    ASSERT_NE(emptyLabel, nullptr);
     ASSERT_NE(broadcastCheck, nullptr);
+    ASSERT_NE(disconnectSelectedButton, nullptr);
+    ASSERT_NE(disconnectAllButton, nullptr);
+    EXPECT_EQ(panel.findChild<QLabel*>(QStringLiteral("serverClientSelectionHintLabel")), nullptr);
+    EXPECT_FALSE(emptyLabel->isHidden());
 
     panel.addOrUpdateClient(1, QStringLiteral("127.0.0.1:502"));
     EXPECT_TRUE(panel.hasClients());
+    EXPECT_TRUE(emptyLabel->isHidden());
     ASSERT_EQ(list->count(), 1);
     EXPECT_EQ(panel.selectedClientIds(), QList<int>({1}));
+    EXPECT_TRUE(disconnectSelectedButton->isEnabled());
     EXPECT_TRUE(summaryLabel->text().contains(QStringLiteral("Connected Clients: 1")));
 
     panel.addOrUpdateClient(2, QStringLiteral("127.0.0.1:503"));
@@ -47,7 +59,12 @@ TEST(ServerClientPanel, TracksClientsAndSelectionState)
     broadcastCheck->setChecked(true);
     EXPECT_TRUE(panel.broadcastEnabled());
     EXPECT_FALSE(list->isEnabled());
+    EXPECT_FALSE(disconnectSelectedButton->isEnabled());
+    EXPECT_TRUE(disconnectAllButton->isEnabled());
     EXPECT_TRUE(summaryLabel->text().contains(QStringLiteral("all clients")));
+
+    broadcastCheck->setChecked(false);
+    EXPECT_TRUE(disconnectSelectedButton->isEnabled());
 
     EXPECT_TRUE(panel.removeClient(1));
     EXPECT_EQ(list->count(), 1);
@@ -56,6 +73,9 @@ TEST(ServerClientPanel, TracksClientsAndSelectionState)
     EXPECT_FALSE(panel.hasClients());
     EXPECT_EQ(list->count(), 0);
     EXPECT_FALSE(panel.broadcastEnabled());
+    EXPECT_FALSE(emptyLabel->isHidden());
+    EXPECT_FALSE(disconnectSelectedButton->isEnabled());
+    EXPECT_FALSE(disconnectAllButton->isEnabled());
 }
 
 TEST(ServerClientPanel, DisconnectActionsEmitExpectedSignals)
