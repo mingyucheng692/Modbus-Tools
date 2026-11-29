@@ -189,13 +189,20 @@ void SerialPage::onWorkerError(const QString& /*deviceHint*/, io::ChannelErrorCo
 void SerialPage::retranslateUi() {
     if (controlSection_) controlSection_->setTitle(tr("Control"));
     if (inputSection_) inputSection_->setTitle(tr("Send Data"));
-    if (dtrCheck_) dtrCheck_->setText(QStringLiteral("DTR"));
-    if (rtsCheck_) rtsCheck_->setText(QStringLiteral("RTS"));
+    if (dtrCheck_) {
+        dtrCheck_->setText(QStringLiteral("DTR"));
+        dtrCheck_->setToolTip(tr("Data Terminal Ready (available while serial port is open)"));
+    }
+    if (rtsCheck_) {
+        rtsCheck_->setText(QStringLiteral("RTS"));
+        rtsCheck_->setToolTip(tr("Request To Send (available while serial port is open)"));
+    }
 }
 
 void SerialPage::changeEvent(QEvent* event) {
     if (event->type() == QEvent::LanguageChange) {
         retranslateUi();
+        sessionCtrl_.refreshSnapshot();
     }
     QWidget::changeEvent(event);
 }

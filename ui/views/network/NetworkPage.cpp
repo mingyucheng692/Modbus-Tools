@@ -305,6 +305,9 @@ void NetworkPage::switchToProtocol(Protocol protocol) {
         inputWidget_->setSettingsGroup(QStringLiteral("network/server/input"));
         if (serverClientPanel_) {
             serverClientPanel_->show();
+            sessionCtrl_.setServerTargetState(
+                serverClientPanel_->hasTargetClients(),
+                serverClientPanel_->broadcastEnabled());
         }
         sessionCtrl_.setRole(application::ChannelRole::TcpServer);
         break;
@@ -431,6 +434,7 @@ void NetworkPage::onWorkerError(const QString& /*deviceHint*/, io::ChannelErrorC
 void NetworkPage::changeEvent(QEvent* event) {
     if (event->type() == QEvent::LanguageChange) {
         retranslateUi();
+        sessionCtrl_.refreshSnapshot();
     }
     QWidget::changeEvent(event);
 }
