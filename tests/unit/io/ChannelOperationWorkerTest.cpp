@@ -37,7 +37,7 @@ TEST_F(ChannelOperationWorkerTest, Construct_DestructNoCrash) {
 // Open TCP — verify the attempt does not crash even if destroyed while connectToHost
 // is in flight (half-open ConnectingState must abort safely before socket teardown).
 TEST_F(ChannelOperationWorkerTest, OpenTcp_NoCrash) {
-    QSignalSpy stateSpy(worker_.get(), &ChannelOperationWorker::stateChangedWithGeneration);
+    QSignalSpy stateSpy(worker_.get(), &ChannelOperationWorker::stateChanged);
 
     worker_->openTcp(QStringLiteral("127.0.0.1"), 1502, 7);
     ASSERT_GE(stateSpy.count(), 1);
@@ -51,7 +51,7 @@ TEST_F(ChannelOperationWorkerTest, OpenTcp_NoCrash) {
 
 // Open Serial — verify error path works
 TEST_F(ChannelOperationWorkerTest, OpenSerial_InvalidPort_EmitsError) {
-    QSignalSpy errorSpy(worker_.get(), &ChannelOperationWorker::channelErrorOccurred);
+    QSignalSpy errorSpy(worker_.get(), &ChannelOperationWorker::errorOccurred);
 
     SerialConfig cfg;
     cfg.portName = QStringLiteral("COM_NONEXISTENT_99999");
@@ -69,7 +69,7 @@ TEST_F(ChannelOperationWorkerTest, OpenSerial_InvalidPort_EmitsError) {
 }
 
 TEST_F(ChannelOperationWorkerTest, OpenSerial_EmptyPortName_EmitsError) {
-    QSignalSpy errorSpy(worker_.get(), &ChannelOperationWorker::channelErrorOccurred);
+    QSignalSpy errorSpy(worker_.get(), &ChannelOperationWorker::errorOccurred);
 
     SerialConfig cfg;
     cfg.portName.clear();
@@ -89,7 +89,7 @@ TEST_F(ChannelOperationWorkerTest, OpenSerial_EmptyPortName_EmitsError) {
 // BEFORE close during cleanup so a torn-down channel cannot emit stale
 // generation-tagged states.
 TEST_F(ChannelOperationWorkerTest, OpenSerial_Failure_StatesCarryGeneration) {
-    QSignalSpy spy(worker_.get(), &ChannelOperationWorker::stateChangedWithGeneration);
+    QSignalSpy spy(worker_.get(), &ChannelOperationWorker::stateChanged);
 
     SerialConfig cfg;
     cfg.portName = QStringLiteral("COM_NONEXISTENT_99999");
@@ -106,7 +106,7 @@ TEST_F(ChannelOperationWorkerTest, OpenSerial_Failure_StatesCarryGeneration) {
 }
 
 TEST_F(ChannelOperationWorkerTest, OpenSerial_SecondAttempt_NoStaleGenerationEvents) {
-    QSignalSpy spy(worker_.get(), &ChannelOperationWorker::stateChangedWithGeneration);
+    QSignalSpy spy(worker_.get(), &ChannelOperationWorker::stateChanged);
 
     SerialConfig cfg;
     cfg.portName = QStringLiteral("COM_NONEXISTENT_99999");
@@ -132,7 +132,7 @@ TEST_F(ChannelOperationWorkerTest, OpenSerial_SecondAttempt_NoStaleGenerationEve
 
 // Write without open channel
 TEST_F(ChannelOperationWorkerTest, Write_ChannelNotOpen_EmitsError) {
-    QSignalSpy errorSpy(worker_.get(), &ChannelOperationWorker::channelErrorOccurred);
+    QSignalSpy errorSpy(worker_.get(), &ChannelOperationWorker::errorOccurred);
 
     worker_->write(QByteArrayLiteral("test data"));
 
@@ -152,7 +152,7 @@ TEST_F(ChannelOperationWorkerTest, DtrRts_NoChannel_DoesNotCrash) {
 
 // Repeated writes
 TEST_F(ChannelOperationWorkerTest, RepeatedWrites_WithoutChannel_EmitsMultipleErrors) {
-    QSignalSpy errorSpy(worker_.get(), &ChannelOperationWorker::channelErrorOccurred);
+    QSignalSpy errorSpy(worker_.get(), &ChannelOperationWorker::errorOccurred);
 
     worker_->write(QByteArrayLiteral("data1"));
     worker_->write(QByteArrayLiteral("data2"));
@@ -161,7 +161,7 @@ TEST_F(ChannelOperationWorkerTest, RepeatedWrites_WithoutChannel_EmitsMultipleEr
 }
 
 TEST_F(ChannelOperationWorkerTest, OpenUdp_GenerationPlumbing_AttachesGenerationToStates) {
-    QSignalSpy spy(worker_.get(), &ChannelOperationWorker::stateChangedWithGeneration);
+    QSignalSpy spy(worker_.get(), &ChannelOperationWorker::stateChanged);
 
     worker_->openUdp(QStringLiteral("127.0.0.1"), 0, QString(), 0, 99);
     ASSERT_GE(spy.count(), 1);

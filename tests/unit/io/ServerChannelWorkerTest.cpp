@@ -129,7 +129,7 @@ TEST(ServerChannelWorkerTest, OpenTcpServer_Failure_EmitsErrorAndTerminalClosed)
     ASSERT_TRUE(blocker.listen(QHostAddress::LocalHost, 0));
 
     ServerChannelWorker worker;
-    QSignalSpy errorSpy(&worker, &ServerChannelWorker::channelErrorOccurred);
+    QSignalSpy errorSpy(&worker, &ServerChannelWorker::errorOccurred);
     QSignalSpy stateSpy(&worker, &ServerChannelWorker::stateChanged);
 
     worker.openTcpServer(QStringLiteral("127.0.0.1"),
@@ -236,7 +236,7 @@ TEST(ServerChannelWorkerTest, ClientTraffic_MonitorWithClientEmitsOncePerRxAndTx
     EXPECT_EQ(monitorSpy.at(0).at(2).toInt(), clientId);
     EXPECT_EQ(client.readAll(), txPayload);
 
-    worker.closeAllClients();
+    worker.stopServer();
 }
 
 TEST(ServerChannelWorkerTest, MaxClientsOne_RejectsSecondConnection) {
@@ -259,7 +259,7 @@ TEST(ServerChannelWorkerTest, MaxClientsOne_RejectsSecondConnection) {
     }));
     EXPECT_EQ(connSpy.count(), 1);
 
-    worker.closeAllClients();
+    worker.stopServer();
 }
 
 } // namespace

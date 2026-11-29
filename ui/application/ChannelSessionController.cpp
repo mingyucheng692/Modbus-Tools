@@ -51,7 +51,7 @@ io::ChannelOperationWorker* ChannelSessionController::ensureOperationWorker() {
 
         connect(operationWorker_.get(), &io::ChannelOperationWorker::stateChanged,
                 this, &ChannelSessionController::onWorkerStateChanged);
-        connect(operationWorker_.get(), &io::ChannelOperationWorker::channelErrorOccurred,
+        connect(operationWorker_.get(), &io::ChannelOperationWorker::errorOccurred,
                 this, &ChannelSessionController::errorOccurred);
         connect(operationWorker_.get(), &io::ChannelOperationWorker::monitor,
                 this, &ChannelSessionController::trafficOccurred);
@@ -69,7 +69,7 @@ io::ServerChannelWorker* ChannelSessionController::ensureServerWorker() {
 
         connect(serverWorker_.get(), &io::ServerChannelWorker::stateChanged,
                 this, &ChannelSessionController::onWorkerStateChanged);
-        connect(serverWorker_.get(), &io::ServerChannelWorker::channelErrorOccurred,
+        connect(serverWorker_.get(), &io::ServerChannelWorker::errorOccurred,
                 this, &ChannelSessionController::errorOccurred);
         connect(serverWorker_.get(), &io::ServerChannelWorker::monitorWithClient,
                 this, &ChannelSessionController::clientTrafficOccurred);

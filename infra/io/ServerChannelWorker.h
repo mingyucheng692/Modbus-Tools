@@ -28,7 +28,6 @@ public slots:
     void closeClient(int clientId);
     void disconnectAllClients();
     void stopServer();
-    void closeAllClients();
     void writeToClient(int clientId, const QByteArray& data);
 
 signals:
@@ -36,7 +35,7 @@ signals:
     void clientConnected(int clientId, const QString& peerInfo);
     void clientDisconnected(int clientId);
     void stateChanged(ChannelState state, quint64 generation = 0);
-    void channelErrorOccurred(const QString& deviceHint, io::ChannelErrorCode code, const QString& error);
+    void errorOccurred(const QString& deviceHint, io::ChannelErrorCode code, const QString& error);
 
 private:
     TcpServerHandle* serverHandle_ = nullptr;

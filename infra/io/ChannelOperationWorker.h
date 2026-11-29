@@ -38,11 +38,14 @@ public slots:
 
 signals:
     void stateChanged(ChannelState state, quint64 generation = 0);
-    void stateChangedWithGeneration(ChannelState state, quint64 generation);
-    void channelErrorOccurred(const QString& deviceHint, io::ChannelErrorCode code, const QString& error);
+    void errorOccurred(const QString& deviceHint, io::ChannelErrorCode code, const QString& error);
     void monitor(bool isTx, const QByteArray& data);
 
 private:
+    void openChannelWith(const QString& deviceHint,
+                         quint64 generation,
+                         std::shared_ptr<IChannel> channel,
+                         const QString& fallbackError);
     void setupChannel();
     void cleanupChannel();
     void emitError(io::ChannelErrorCode code, const QString& error);

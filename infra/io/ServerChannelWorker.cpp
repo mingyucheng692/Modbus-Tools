@@ -20,7 +20,7 @@ ServerChannelWorker::ServerChannelWorker(QObject* parent)
         });
 
         channel->setErrorHandler([this](const ChannelError& err) {
-            emit channelErrorOccurred(QStringLiteral("TCP Server"), err.code, err.message);
+            emit errorOccurred(QStringLiteral("TCP Server"), err.code, err.message);
         });
 
         const QString peerInfo = QStringLiteral("%1:%2").arg(peerAddress).arg(peerPort);
@@ -32,7 +32,7 @@ ServerChannelWorker::ServerChannelWorker(QObject* parent)
 
     QObject::connect(serverHandle_, &TcpServerHandle::errorOccurred,
                      this, [this](const QString& error) {
-        emit channelErrorOccurred(QStringLiteral("TCP Server"), io::ChannelErrorCode::ConnectionFailed, error);
+        emit errorOccurred(QStringLiteral("TCP Server"), io::ChannelErrorCode::ConnectionFailed, error);
         emit stateChanged(ChannelState::Error, serverGeneration_);
     });
 }
@@ -50,7 +50,7 @@ void ServerChannelWorker::openTcpServer(const QString& listenIp, int port, int m
 {
     serverGeneration_ = generation;
     if (!serverHandle_->start(listenIp, port, maxClients)) {
-        emit channelErrorOccurred(
+        emit errorOccurred(
             QStringLiteral("TCP Server"),
             io::ChannelErrorCode::ConnectionFailed,
             QStringLiteral("Failed to start TCP server"));
@@ -84,11 +84,6 @@ void ServerChannelWorker::stopServer()
     emit stateChanged(ChannelState::Closed, serverGeneration_);
 }
 
-void ServerChannelWorker::closeAllClients()
-{
-    stopServer();
-}
-
 void ServerChannelWorker::disconnectAllClients()
 {
     if (!serverHandle_) return;
@@ -102,14 +97,14 @@ void ServerChannelWorker::writeToClient(int clientId, const QByteArray& data)
 {
     auto* channel = serverHandle_->clientChannel(clientId);
     if (!channel) {
-        emit channelErrorOccurred(
+        emit errorOccurred(
             QStringLiteral("TCP Server"),
             io::ChannelErrorCode::Unknown,
             QStringLiteral("Client not found"));
         return;
     }
     if (!channel->isOpen()) {
-        emit channelErrorOccurred(
+        emit errorOccurred(
             QStringLiteral("TCP Server"),
             io::ChannelErrorCode::Unknown,
             QStringLiteral("Client channel not open"));
@@ -117,7 +112,7 @@ void ServerChannelWorker::writeToClient(int clientId, const QByteArray& data)
     }
     if (!channel->write(data)) {
         if (channel->state() != ChannelState::Error) {
-            emit channelErrorOccurred(
+            emit errorOccurred(
                 QStringLiteral("TCP Server"),
                 io::ChannelErrorCode::WriteFailed,
                 QStringLiteral("Write to client failed"));
