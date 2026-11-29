@@ -12,6 +12,7 @@
 #include "../../widgets/CollapsibleSection.h"
 #include "../../widgets/ServerClientPanel.h"
 #include "../../common/ConnectionAlert.h"
+#include "../../common/ChannelSessionViewBinding.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QComboBox>
@@ -55,7 +56,9 @@ NetworkPage::NetworkPage(infra::config::ISettingsService* settingsService, QWidg
     setupUi();
 }
 
-NetworkPage::~NetworkPage() noexcept = default;
+NetworkPage::~NetworkPage() noexcept {
+    sessionCtrl_.shutdown();
+}
 
 void NetworkPage::setDisconnectAlertHandler(DisconnectAlertHandler handler) noexcept {
     disconnectAlertHandler_ = std::move(handler);
@@ -193,25 +196,25 @@ void NetworkPage::setupUi() {
     connect(udpWidget_, &widgets::UdpConnectionWidget::unbindClicked,
             this, &NetworkPage::onUnbindClicked);
 
-    // Input actions & auto send
+    // Input actions & common session bindings
     connect(inputWidget_, &widgets::GenericInputWidget::sendRequested,
             this, &NetworkPage::onSendRequested);
-    connect(inputWidget_, &widgets::GenericInputWidget::autoSendToggled,
-            this, [this](bool checked, int intervalMs) {
-        sessionCtrl_.setAutoSend(checked, intervalMs,
-            [this]() { return inputWidget_ ? inputWidget_->getData() : QByteArray(); },
-            [this](const QByteArray& data) { onSendRequested(data); });
-    });
-    connect(inputWidget_, &widgets::GenericInputWidget::autoSendIntervalChanged,
-            this, [this](int intervalMs) { sessionCtrl_.setAutoSendInterval(intervalMs); });
-    connect(&sessionCtrl_, &application::ChannelSessionController::autoSendStateChanged,
-            inputWidget_, &widgets::GenericInputWidget::setAutoSendEnabled);
+    ui::common::bindCommonSessionSignals(
+        this,
+        sessionCtrl_,
+        inputWidget_,
+        monitor_,
+        [this](const QByteArray& data) { onSendRequested(data); },
+        [this]() {
+            emit unexpectedDisconnectDetected();
+            if (disconnectAlertHandler_) {
+                disconnectAlertHandler_();
+            }
+        });
 
     // Session controller signals
     connect(&sessionCtrl_, &application::ChannelSessionController::snapshotChanged,
             this, &NetworkPage::onSessionSnapshotChanged);
-    connect(&sessionCtrl_, &application::ChannelSessionController::trafficOccurred,
-            monitor_, &widgets::ByteMonitorWidget::appendMessage);
     connect(&sessionCtrl_, &application::ChannelSessionController::clientTrafficOccurred,
             monitor_, &widgets::ByteMonitorWidget::appendMessageWithClient);
     connect(&sessionCtrl_, &application::ChannelSessionController::clientConnected,
@@ -232,13 +235,6 @@ void NetworkPage::setupUi() {
     });
     connect(&sessionCtrl_, &application::ChannelSessionController::errorOccurred,
             this, &NetworkPage::onWorkerError);
-    connect(&sessionCtrl_, &application::ChannelSessionController::unexpectedDisconnectDetected,
-            this, [this]() {
-        emit unexpectedDisconnectDetected();
-        if (disconnectAlertHandler_) {
-            disconnectAlertHandler_();
-        }
-    });
 
     // Server client panel actions
     connect(serverClientPanel_, &widgets::ServerClientPanel::targetSelectionChanged,
@@ -423,19 +419,13 @@ void NetworkPage::onSessionSnapshotChanged(const application::SessionUiSnapshot&
     if (auto* active = activeConnectionWidget()) {
         active->applyChannelState(snap.state);
     }
-    if (inputWidget_) {
-        inputWidget_->setSendControlsEnabled(snap.sendControlsEnabled, snap.sendDisabledTooltip);
-    }
-    if (snap.stateChanged && monitor_) {
-        monitor_->appendInfo(tr("State changed: %1").arg(snap.stateText));
-    }
+    ui::common::applyCommonSessionSnapshot(
+        snap, inputWidget_, monitor_, tr("State changed: %1").arg(snap.stateText));
 }
 
 void NetworkPage::onWorkerError(const QString& /*deviceHint*/, io::ChannelErrorCode code, const QString& error) {
-    if (monitor_) {
-        const QString localized = application::ChannelSessionController::formatChannelError(code, error);
-        monitor_->appendError(tr("Error: %1").arg(localized));
-    }
+    ui::common::appendLocalizedChannelError(
+        monitor_, tr("Error: %1"), static_cast<int>(code), error);
 }
 
 void NetworkPage::changeEvent(QEvent* event) {

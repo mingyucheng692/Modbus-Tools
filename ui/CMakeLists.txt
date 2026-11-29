@@ -73,6 +73,8 @@ add_library(ui STATIC)
 target_sources(ui PRIVATE
     common/CompactMenuBarStyle.cpp
     common/CompactMenuBarStyle.h
+    common/ChannelSessionViewBinding.cpp
+    common/ChannelSessionViewBinding.h
     common/ModbusDataHelper.h
     common/ModbusDataHelper.cpp
     common/ConnectionAlert.h

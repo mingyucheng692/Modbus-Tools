@@ -1,0 +1,47 @@
+// Copyright (c) 2025 - present mingyucheng692. Licensed under the MIT License.
+
+#pragma once
+
+#include <QByteArray>
+#include <QString>
+#include <functional>
+
+class QObject;
+
+namespace ui::application {
+class ChannelSessionController;
+struct SessionUiSnapshot;
+}
+
+namespace ui::widgets {
+class ByteMonitorWidget;
+class GenericInputWidget;
+}
+
+namespace ui::common {
+
+// Binds shared auto-send, traffic/error logging, and unexpected-disconnect
+// forwarding between a ChannelSessionController and page-level widgets.
+void bindCommonSessionSignals(
+    QObject* owner,
+    application::ChannelSessionController& sessionCtrl,
+    widgets::GenericInputWidget* inputWidget,
+    widgets::ByteMonitorWidget* monitor,
+    std::function<void(const QByteArray&)> sendAction,
+    std::function<void()> onUnexpectedDisconnect);
+
+// Projects shared send-control enablement and state-change info logs onto widgets.
+void applyCommonSessionSnapshot(
+    const application::SessionUiSnapshot& snap,
+    widgets::GenericInputWidget* inputWidget,
+    widgets::ByteMonitorWidget* monitor,
+    const QString& stateChangedText);
+
+// Formats and appends a localized channel error message to the byte monitor.
+void appendLocalizedChannelError(
+    widgets::ByteMonitorWidget* monitor,
+    const QString& errorLineFormat,
+    int codeValue,
+    const QString& detail);
+
+} // namespace ui::common

@@ -408,7 +408,7 @@ void GenericInputWidget::setAutoSendEnabled(bool enabled) {
         autoSendCheck_->setChecked(enabled);
     }
     if (intervalSpin_) {
-        intervalSpin_->setEnabled(enabled);
+        intervalSpin_->setEnabled(enabled && sendControlsEnabled_);
     }
 }
 

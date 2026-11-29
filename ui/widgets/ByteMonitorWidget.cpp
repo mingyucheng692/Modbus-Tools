@@ -19,8 +19,10 @@
 #include <QClipboard>
 #include <QMenu>
 #include <QEvent>
+#include <QMetaObject>
 #include <QSignalBlocker>
 #include <QSizePolicy>
+#include <QThread>
 
 namespace ui::widgets {
 
@@ -56,19 +58,6 @@ ByteMonitorWidget::ByteMonitorWidget(infra::config::ISettingsService* settingsSe
       settingsService_(settingsService) {
     elapsedTimer_.start();
     setupUi();
-
-    connect(this, &ByteMonitorWidget::txDataReceived,
-            this, &ByteMonitorWidget::onTxData, Qt::QueuedConnection);
-    connect(this, &ByteMonitorWidget::rxDataReceived,
-            this, &ByteMonitorWidget::onRxData, Qt::QueuedConnection);
-    connect(this, &ByteMonitorWidget::clientTrafficReceived,
-            this, &ByteMonitorWidget::onClientTrafficData, Qt::QueuedConnection);
-    connect(this, &ByteMonitorWidget::infoMessageReceived,
-            this, &ByteMonitorWidget::onInfoMessage, Qt::QueuedConnection);
-    connect(this, &ByteMonitorWidget::errorMessageReceived,
-            this, &ByteMonitorWidget::onErrorMessage, Qt::QueuedConnection);
-    connect(this, &ByteMonitorWidget::warnMessageReceived,
-            this, &ByteMonitorWidget::onWarnMessage, Qt::QueuedConnection);
 
     flushTimer_ = new QTimer(this);
     flushTimer_->setInterval(kUiFlushIntervalMs);
@@ -192,35 +181,61 @@ void ByteMonitorWidget::setupUi() {
 }
 
 void ByteMonitorWidget::appendTx(const QByteArray& data) {
-    emit txDataReceived(data);
+    if (QThread::currentThread() != thread()) {
+        QMetaObject::invokeMethod(this, [this, data]() { onTxData(data); }, Qt::QueuedConnection);
+        return;
+    }
+    onTxData(data);
 }
 
 void ByteMonitorWidget::appendRx(const QByteArray& data) {
-    emit rxDataReceived(data);
+    if (QThread::currentThread() != thread()) {
+        QMetaObject::invokeMethod(this, [this, data]() { onRxData(data); }, Qt::QueuedConnection);
+        return;
+    }
+    onRxData(data);
 }
 
 void ByteMonitorWidget::appendMessage(bool isTx, const QByteArray& data) {
     if (isTx) {
-        emit txDataReceived(data);
+        appendTx(data);
     } else {
-        emit rxDataReceived(data);
+        appendRx(data);
     }
 }
 
 void ByteMonitorWidget::appendMessageWithClient(bool isTx, const QByteArray& data, int clientId) {
-    emit clientTrafficReceived(isTx, data, clientId);
+    if (QThread::currentThread() != thread()) {
+        QMetaObject::invokeMethod(this, [this, isTx, data, clientId]() {
+            onClientTrafficData(isTx, data, clientId);
+        }, Qt::QueuedConnection);
+        return;
+    }
+    onClientTrafficData(isTx, data, clientId);
 }
 
 void ByteMonitorWidget::appendInfo(const QString& message) {
-    emit infoMessageReceived(message);
+    if (QThread::currentThread() != thread()) {
+        QMetaObject::invokeMethod(this, [this, message]() { onInfoMessage(message); }, Qt::QueuedConnection);
+        return;
+    }
+    onInfoMessage(message);
 }
 
 void ByteMonitorWidget::appendError(const QString& message) {
-    emit errorMessageReceived(message);
+    if (QThread::currentThread() != thread()) {
+        QMetaObject::invokeMethod(this, [this, message]() { onErrorMessage(message); }, Qt::QueuedConnection);
+        return;
+    }
+    onErrorMessage(message);
 }
 
 void ByteMonitorWidget::appendWarn(const QString& message) {
-    emit warnMessageReceived(message);
+    if (QThread::currentThread() != thread()) {
+        QMetaObject::invokeMethod(this, [this, message]() { onWarnMessage(message); }, Qt::QueuedConnection);
+        return;
+    }
+    onWarnMessage(message);
 }
 
 void ByteMonitorWidget::clear() {

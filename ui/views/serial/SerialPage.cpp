@@ -8,6 +8,7 @@
 #include "../../widgets/GenericInputWidget.h"
 #include "../../widgets/CollapsibleSection.h"
 #include "../../common/ConnectionAlert.h"
+#include "../../common/ChannelSessionViewBinding.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QCheckBox>
@@ -24,7 +25,9 @@ SerialPage::SerialPage(infra::config::ISettingsService* settingsService, QWidget
     setupUi();
 }
 
-SerialPage::~SerialPage() noexcept = default;
+SerialPage::~SerialPage() noexcept {
+    sessionCtrl_.shutdown();
+}
 
 void SerialPage::setDisconnectAlertHandler(DisconnectAlertHandler handler) noexcept {
     disconnectAlertHandler_ = std::move(handler);
@@ -93,31 +96,24 @@ void SerialPage::setupUi() {
 
     connect(inputWidget_, &widgets::GenericInputWidget::sendRequested,
             this, [this](const QByteArray& data) { sessionCtrl_.write(data); });
-    connect(inputWidget_, &widgets::GenericInputWidget::autoSendToggled,
-            this, [this](bool checked, int intervalMs) {
-        sessionCtrl_.setAutoSend(checked, intervalMs, [this]() {
-            return inputWidget_ ? inputWidget_->getData() : QByteArray();
+    ui::common::bindCommonSessionSignals(
+        this,
+        sessionCtrl_,
+        inputWidget_,
+        monitor_,
+        nullptr,
+        [this]() {
+            emit unexpectedDisconnectDetected();
+            if (disconnectAlertHandler_) {
+                disconnectAlertHandler_();
+            }
         });
-    });
-    connect(inputWidget_, &widgets::GenericInputWidget::autoSendIntervalChanged,
-            this, [this](int intervalMs) { sessionCtrl_.setAutoSendInterval(intervalMs); });
-    connect(&sessionCtrl_, &application::ChannelSessionController::autoSendStateChanged,
-            inputWidget_, &widgets::GenericInputWidget::setAutoSendEnabled);
 
     // Session controller signals
     connect(&sessionCtrl_, &application::ChannelSessionController::snapshotChanged,
             this, &SerialPage::onSessionSnapshotChanged);
-    connect(&sessionCtrl_, &application::ChannelSessionController::trafficOccurred,
-            monitor_, &widgets::ByteMonitorWidget::appendMessage);
     connect(&sessionCtrl_, &application::ChannelSessionController::errorOccurred,
             this, &SerialPage::onWorkerError);
-    connect(&sessionCtrl_, &application::ChannelSessionController::unexpectedDisconnectDetected,
-            this, [this]() {
-        emit unexpectedDisconnectDetected();
-        if (disconnectAlertHandler_) {
-            disconnectAlertHandler_();
-        }
-    });
 
     connect(dtrCheck_, &QCheckBox::toggled, this, &SerialPage::onDtrChanged);
     connect(rtsCheck_, &QCheckBox::toggled, this, &SerialPage::onRtsChanged);
@@ -159,12 +155,8 @@ void SerialPage::onSessionSnapshotChanged(const application::SessionUiSnapshot& 
     if (rtsCheck_) {
         rtsCheck_->setEnabled(snap.serialControlLinesEnabled);
     }
-    if (inputWidget_) {
-        inputWidget_->setSendControlsEnabled(snap.sendControlsEnabled, snap.sendDisabledTooltip);
-    }
-    if (snap.stateChanged && monitor_) {
-        monitor_->appendInfo(tr("State changed: %1").arg(snap.stateText));
-    }
+    ui::common::applyCommonSessionSnapshot(
+        snap, inputWidget_, monitor_, tr("State changed: %1").arg(snap.stateText));
 
     if (snap.state == io::ChannelState::Open) {
         const bool dtr = dtrCheck_ && dtrCheck_->isChecked();
@@ -190,10 +182,8 @@ void SerialPage::onRtsChanged(bool checked) {
 }
 
 void SerialPage::onWorkerError(const QString& /*deviceHint*/, io::ChannelErrorCode code, const QString& error) {
-    if (monitor_) {
-        const QString localized = application::ChannelSessionController::formatChannelError(code, error);
-        monitor_->appendError(tr("Error: %1").arg(localized));
-    }
+    ui::common::appendLocalizedChannelError(
+        monitor_, tr("Error: %1"), static_cast<int>(code), error);
 }
 
 void SerialPage::retranslateUi() {

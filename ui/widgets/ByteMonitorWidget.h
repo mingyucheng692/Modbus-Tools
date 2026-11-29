@@ -57,12 +57,6 @@ public:
     void setSettingsGroup(const QString& group);
 
 signals:
-    void txDataReceived(QByteArray data);
-    void rxDataReceived(QByteArray data);
-    void clientTrafficReceived(bool isTx, QByteArray data, int clientId);
-    void infoMessageReceived(QString message);
-    void errorMessageReceived(QString message);
-    void warnMessageReceived(QString message);
     void logCopied(const QString& text);
 
 private slots:
