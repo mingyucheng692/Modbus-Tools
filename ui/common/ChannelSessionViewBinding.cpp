@@ -4,16 +4,12 @@
 #include "../application/ChannelSessionController.h"
 #include "../widgets/ByteMonitorWidget.h"
 #include "../widgets/GenericInputWidget.h"
-#include "core/common/TrContext.h"
 #include "infra/config/ISettingsService.h"
+#include <QCoreApplication>
 #include <QObject>
 #include <QSplitter>
 
 namespace ui::common {
-
-namespace {
-constexpr char kBindingTrContext[] = "ui::common::ChannelSessionViewBinding";
-} // namespace
 
 void bindCommonSessionSignals(
     QObject* owner,
@@ -63,19 +59,19 @@ QString formatSendGuardReason(application::SendGuardReason reason) {
     case Reason::None:
         return {};
     case Reason::Disconnected:
-        return TrContext<kBindingTrContext>::tr("Connect first to send data");
+        return QCoreApplication::translate("ui::common::ChannelSessionViewBinding", "Connect first to send data");
     case Reason::Connecting:
-        return TrContext<kBindingTrContext>::tr("Connecting...");
+        return QCoreApplication::translate("ui::common::ChannelSessionViewBinding", "Connecting...");
     case Reason::Disconnecting:
-        return TrContext<kBindingTrContext>::tr("Disconnecting...");
+        return QCoreApplication::translate("ui::common::ChannelSessionViewBinding", "Disconnecting...");
     case Reason::NoClientSelected:
-        return TrContext<kBindingTrContext>::tr("Select at least one client");
+        return QCoreApplication::translate("ui::common::ChannelSessionViewBinding", "Select at least one client");
     case Reason::NoConnectedClients:
-        return TrContext<kBindingTrContext>::tr("No connected clients");
+        return QCoreApplication::translate("ui::common::ChannelSessionViewBinding", "No connected clients");
     case Reason::MissingUdpRemote:
-        return TrContext<kBindingTrContext>::tr("Set Remote peer");
+        return QCoreApplication::translate("ui::common::ChannelSessionViewBinding", "Set Remote peer");
     case Reason::InvalidUdpRemote:
-        return TrContext<kBindingTrContext>::tr("Invalid Remote peer");
+        return QCoreApplication::translate("ui::common::ChannelSessionViewBinding", "Invalid Remote peer");
     }
     return {};
 }
@@ -111,11 +107,11 @@ void appendLocalizedChannelError(
     const QString localized = application::ChannelSessionController::formatChannelError(
         static_cast<io::ChannelErrorCode>(codeValue), detail);
     if (deviceHint.trimmed().isEmpty()) {
-        monitor->appendError(TrContext<kBindingTrContext>::tr("Error: %1").arg(localized));
+        monitor->appendError(QCoreApplication::translate("ui::common::ChannelSessionViewBinding", "Error: %1").arg(localized));
         return;
     }
     monitor->appendError(
-        TrContext<kBindingTrContext>::tr("[%1] Error: %2").arg(deviceHint.trimmed(), localized));
+        QCoreApplication::translate("ui::common::ChannelSessionViewBinding", "[%1] Error: %2").arg(deviceHint.trimmed(), localized));
 }
 
 void bindSplitterPersistence(
