@@ -932,9 +932,15 @@
     </message>
     <message>
         <location filename="../MainWindow.cpp" line="215"/>
-        <location filename="../MainWindow.cpp" line="411"/>
-        <source>Frame Analyzer</source>
+        <location filename="../MainWindow.cpp" line="420"/>
+        <source>Analyzer</source>
         <translation>報文分析</translation>
+    </message>
+    <message>
+        <location filename="../MainWindow.cpp" line="217"/>
+        <location filename="../MainWindow.cpp" line="427"/>
+        <source>Modbus Frame Analyzer</source>
+        <translation>Modbus 報文分析</translation>
     </message>
     <message>
         <location filename="../MainWindow.cpp" line="215"/>

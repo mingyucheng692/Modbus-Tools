@@ -8,6 +8,7 @@
 #include <cstdint>
 #include "modbus/base/ModbusFrame.h"
 #include "modbus/base/ModbusTypes.h"
+#include "modbus/base/ModbusAddressMapping.h"
 #include "modbus/parser/ModbusFrameParser.h"
 #include "analyzer/AnalyzerCommon.h"
 
@@ -59,6 +60,7 @@ public:
 
     void exitLiveMode();
     void setLivePaused(bool paused);
+    void updateAddressBase(::modbus::address::AddressBase base);
     [[nodiscard]] QMap<uint16_t, ::modbus::analyzer::DataMetadata> metadataSnapshot() const;
 
 signals:
@@ -170,6 +172,7 @@ private:
     bool isLivePaused = false;
     ::modbus::parser::ParseResult lastLiveResult;
     ::modbus::base::RegisterOrder registerOrder = ::modbus::base::RegisterOrder::ABCD;
+    ::modbus::address::AddressBase addressBase_ = ::modbus::address::AddressBase::Offset0Based;
 };
 
 } // namespace ui::views::analyzer

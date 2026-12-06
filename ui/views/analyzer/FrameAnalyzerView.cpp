@@ -932,14 +932,7 @@ void FrameAnalyzerView::renderResult(const ParseResult& result)
     renderOverviewTree(result, protocolText, typeText);
 
     if (dataTable) {
-        modbus::address::AddressBase addressBase = modbus::address::AddressBase::Offset0Based;
-        if (settingsService_) {
-            const QVariant val = settingsService_->value(core::common::settings_keys::kModbusAddressBase);
-            if (val.isValid()) {
-                addressBase = static_cast<modbus::address::AddressBase>(val.toInt());
-            }
-        }
-        dataTable->renderData(result, globalDataType, registerOrder, addressBase);
+        dataTable->renderData(result, globalDataType, registerOrder, addressBase_);
     }
 
     updateResetButtonState();
@@ -1049,6 +1042,18 @@ void FrameAnalyzerView::exitLiveMode()
     clearResult();
 }
 
+void FrameAnalyzerView::updateAddressBase(::modbus::address::AddressBase base)
+{
+    if (addressBase_ == base) {
+        return;
+    }
+    addressBase_ = base;
+    const ParseResult& activeResult = (isLiveMode && lastLiveResult.isValid) ? lastLiveResult : currentResult;
+    if (activeResult.isValid) {
+        renderResult(activeResult);
+    }
+}
+
 void FrameAnalyzerView::setLivePaused(bool paused)
 {
     isLivePaused = paused;
@@ -1082,6 +1087,13 @@ void FrameAnalyzerView::loadSettings()
         displayModeCombo->setCurrentIndex(mode);
         globalDataType = static_cast<RegisterDataType>(displayModeCombo->currentData().toInt());
         displayMode = (globalDataType == RegisterDataType::Int16) ? NumberDisplayMode::Signed : NumberDisplayMode::Unsigned;
+    }
+
+    if (settingsService_->contains(core::common::settings_keys::kModbusAddressBase)) {
+        const QVariant val = settingsService_->value(core::common::settings_keys::kModbusAddressBase);
+        if (val.isValid()) {
+            addressBase_ = static_cast<::modbus::address::AddressBase>(val.toInt());
+        }
     }
 
     if (settingsService_->contains(core::common::settings_keys::kFrameAnalyzerHistoryCollapsed)) {

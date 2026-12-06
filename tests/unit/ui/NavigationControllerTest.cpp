@@ -10,15 +10,21 @@
 #include "../../../ui/views/converter/ModbusFrameBuilderWidget.h"
 #include "../../../ui/views/analyzer/FrameAnalyzerView.h"
 #include "../../../ui/application/analyzer/FrameAnalyzerPresenter.h"
+#include "../../../ui/views/modbus/ModbusPage.h"
+#include "../../../core/modbus/base/ModbusAduBuilder.h"
 #include "../../../infra/platform/PathResolver.h"
 #include "../../mocks/UiTestDoubles.h"
 
+#include <QApplication>
+#include <QEvent>
 #include <QListWidget>
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QStackedWidget>
+#include <QTableWidget>
 #include <QTemporaryDir>
 #include <QToolButton>
+#include <QTranslator>
 #include <QWidget>
 
 namespace {
@@ -160,6 +166,80 @@ TEST(NavigationControllerTest, MainWindow_ManualNavigationPreservedAcrossWindowR
     toggleBtn->click();
     EXPECT_FALSE(window.isNavigationCollapsed());
     EXPECT_FALSE(settings.value(QStringLiteral("app/navigationCollapsed")).toBool());
+}
+
+TEST(NavigationControllerTest, SeparateShortTitleAndToolTip_PreservesWidthAndCollapsedLabel) {
+    QListWidget navigationList;
+    QWidget navigationPane;
+    QToolButton navigationToggleButton;
+    ui::shell::NavigationController controller(&navigationList, &navigationPane, &navigationToggleButton);
+    controller.initialize({
+        QStringLiteral("Modbus"),
+        QStringLiteral("Network"),
+        QStringLiteral("Serial"),
+        QStringLiteral("Analyzer"),
+        QStringLiteral("Utilities")
+    });
+    controller.setNavigationToolTips({
+        QStringLiteral("Modbus"),
+        QStringLiteral("Network"),
+        QStringLiteral("Serial"),
+        QStringLiteral("Modbus Frame Analyzer"),
+        QStringLiteral("Utilities")
+    });
+
+    EXPECT_EQ(navigationPane.width(), config::Ui::kNavigationExpandedWidth);
+    ASSERT_EQ(navigationList.count(), 5);
+    EXPECT_EQ(navigationList.item(3)->text(), QStringLiteral("Analyzer"));
+    EXPECT_EQ(navigationList.item(3)->toolTip(), QStringLiteral("Modbus Frame Analyzer"));
+
+    controller.setCollapsed(true);
+    EXPECT_TRUE(navigationList.item(3)->text().isEmpty());
+    EXPECT_EQ(navigationList.item(3)->toolTip(), QStringLiteral("Modbus Frame Analyzer"));
+
+    controller.setCollapsed(false);
+    EXPECT_EQ(navigationList.item(3)->text(), QStringLiteral("Analyzer"));
+    EXPECT_EQ(navigationList.item(3)->toolTip(), QStringLiteral("Modbus Frame Analyzer"));
+}
+
+TEST(NavigationControllerTest, MainWindow_ShortAnalyzerSidebarAndAddressBaseSyncsToAnalyzer) {
+    QTemporaryDir sandbox;
+    ASSERT_TRUE(sandbox.isValid());
+    infra::platform::PathResolver resolver(sandbox.path());
+    tests::mocks::FakeSettingsService settings;
+    settings.setValue(QStringLiteral("app/disclaimerAccepted"), true);
+    settings.setValue(QStringLiteral("app/updateCheckFrequency"), QStringLiteral("never"));
+    settings.setValue(QStringLiteral("app/language"), QStringLiteral("en_US"));
+    ui::common::ThemeController theme(settings);
+    ui::MainWindow window(&settings, &theme, resolver);
+
+    auto* navList = window.findChild<QListWidget*>();
+    ASSERT_NE(navList, nullptr);
+    ASSERT_EQ(navList->count(), 5);
+    EXPECT_EQ(navList->item(3)->text(), QStringLiteral("Analyzer"));
+    EXPECT_EQ(navList->item(3)->toolTip(), QStringLiteral("Modbus Frame Analyzer"));
+    EXPECT_EQ(navList->item(4)->text(), QStringLiteral("Utilities"));
+
+    auto* analyzer = window.findChild<ui::views::analyzer::FrameAnalyzerView*>();
+    auto* modbusPage = window.findChild<ui::views::modbus::ModbusPage*>();
+    ASSERT_NE(analyzer, nullptr);
+    ASSERT_NE(modbusPage, nullptr);
+    auto* presenter = analyzer->findChild<ui::application::analyzer::FrameAnalyzerPresenter*>();
+    ASSERT_NE(presenter, nullptr);
+
+    QSignalSpy parsed(presenter, &ui::application::analyzer::FrameAnalyzerPresenter::parseFinished);
+    const QByteArray validRtu = ::modbus::base::buildRtuAdu(
+        1, ::modbus::base::Pdu(::modbus::base::FunctionCode::ReadHoldingRegisters, QByteArray::fromHex("02000A")));
+    analyzer->loadAndParseHex(QString::fromLatin1(validRtu.toHex(' ').toUpper()));
+    ASSERT_TRUE(parsed.wait(3000));
+
+    auto* table = analyzer->findChild<QTableWidget*>();
+    ASSERT_NE(table, nullptr);
+    ASSERT_EQ(table->rowCount(), 1);
+    EXPECT_EQ(table->item(0, 0)->text(), QStringLiteral("0 (0x0000)"));
+
+    emit modbusPage->addressBaseChanged(::modbus::address::AddressBase::PlcAddress1Based);
+    EXPECT_EQ(table->item(0, 0)->text(), QStringLiteral("1 (0x0000)"));
 }
 
 } // namespace

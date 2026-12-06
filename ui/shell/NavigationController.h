@@ -17,6 +17,7 @@ public:
     NavigationController(QListWidget* navigationList, QWidget* navigationPane, QToolButton* navigationToggleButton);
 
     void initialize(const QStringList& titles);
+    void setNavigationToolTips(const QStringList& toolTips);
     void bindToStack(QStackedWidget* stackedWidget, const std::vector<int>& pageIndexByNavigationRow);
     void setCollapsed(bool collapsed);
     [[nodiscard]] bool isCollapsed() const;

@@ -22,6 +22,8 @@
 
 namespace {
 
+constexpr int kTitleRole = Qt::UserRole;
+
 struct NavigationItemMetadata {
     const char* iconPath;
     const char* accentColor;
@@ -107,12 +109,26 @@ void NavigationController::initialize(const QStringList& titles) {
                                                QColor(QString::fromLatin1(kNavigationItems[i].accentColor)));
         auto* item = new QListWidgetItem(icon.isNull() ? navigationList_->style()->standardIcon(QStyle::SP_FileIcon) : icon,
                                          titles[i]);
+        item->setData(kTitleRole, titles[i]);
         item->setToolTip(titles[i]);
         navigationList_->addItem(item);
     }
 
     recalculateExpandedWidth();
     setCollapsed(collapsed_);
+}
+
+void NavigationController::setNavigationToolTips(const QStringList& toolTips) {
+    if (!navigationList_) {
+        return;
+    }
+
+    const int itemCount = qMin(toolTips.size(), navigationList_->count());
+    for (int i = 0; i < itemCount; ++i) {
+        if (auto* item = navigationList_->item(i)) {
+            item->setToolTip(toolTips[i]);
+        }
+    }
 }
 
 void NavigationController::bindToStack(QStackedWidget* stackedWidget, const std::vector<int>& pageIndexByNavigationRow) {
@@ -138,7 +154,8 @@ void NavigationController::setCollapsed(bool collapsed) {
     if (navigationList_) {
         for (int i = 0; i < navigationList_->count(); ++i) {
             auto* item = navigationList_->item(i);
-            item->setText(collapsed_ ? QString() : item->toolTip());
+            const QString title = item->data(kTitleRole).toString();
+            item->setText(collapsed_ ? QString() : title);
             item->setTextAlignment(collapsed_ ? Qt::AlignCenter : (Qt::AlignLeft | Qt::AlignVCenter));
         }
     }
@@ -160,7 +177,11 @@ void NavigationController::retranslateUi(const QStringList& titles,
     const int itemCount = qMin(titles.size(), navigationList_->count());
     for (int i = 0; i < itemCount; ++i) {
         auto* item = navigationList_->item(i);
-        item->setToolTip(titles[i]);
+        const QString prevTitle = item->data(kTitleRole).toString();
+        item->setData(kTitleRole, titles[i]);
+        if (item->toolTip().isEmpty() || item->toolTip() == prevTitle) {
+            item->setToolTip(titles[i]);
+        }
         item->setText(collapsed_ ? QString() : titles[i]);
     }
 
@@ -188,7 +209,7 @@ void NavigationController::recalculateExpandedWidth() {
     const QFontMetrics metrics(navigationList_->fontMetrics());
     int maxTextWidth = 0;
     for (int i = 0; i < navigationList_->count(); ++i) {
-        maxTextWidth = qMax(maxTextWidth, metrics.horizontalAdvance(navigationList_->item(i)->toolTip()));
+        maxTextWidth = qMax(maxTextWidth, metrics.horizontalAdvance(navigationList_->item(i)->data(kTitleRole).toString()));
     }
     expandedWidth_ = qMax(config::Ui::kNavigationExpandedWidth, maxTextWidth + 60);
 }

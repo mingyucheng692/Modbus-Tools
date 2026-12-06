@@ -212,7 +212,9 @@ void MainWindow::createNavigation() {
 
     navigationController_ = std::make_unique<shell::NavigationController>(navigationList_, navigationPane_, navigationToggleButton_);
     navigationController_->initialize(
-        {tr("Modbus"), tr("Network"), tr("Serial"), tr("Frame Analyzer"), tr("Utilities")});
+        {tr("Modbus"), tr("Network"), tr("Serial"), tr("Analyzer"), tr("Utilities")});
+    navigationController_->setNavigationToolTips(
+        {tr("Modbus"), tr("Network"), tr("Serial"), tr("Modbus Frame Analyzer"), tr("Utilities")});
 
     common::theme_ui::applyNavigationTheme(navigationList_->palette(), navigationPane_, navigationToggleButton_, navigationList_);
     auto invoke = [this](auto fn, auto&&... args) {
@@ -356,6 +358,9 @@ void MainWindow::applyAddressBaseToViews(::modbus::address::AddressBase base) {
     if (modbusView_) {
         modbusView_->updateAddressBase(base);
     }
+    if (frameAnalyzer_) {
+        frameAnalyzer_->updateAddressBase(base);
+    }
 }
 
 void MainWindow::openModbusSettingsDialog() {
@@ -408,11 +413,19 @@ void MainWindow::retranslateUi(const QString& effectiveLocale) {
         tr("Modbus"),
         tr("Network"),
         tr("Serial"),
-        tr("Frame Analyzer"),
+        tr("Analyzer"),
+        tr("Utilities")
+    };
+    const QStringList toolTips = {
+        tr("Modbus"),
+        tr("Network"),
+        tr("Serial"),
+        tr("Modbus Frame Analyzer"),
         tr("Utilities")
     };
     if (navigationController_) {
         navigationController_->retranslateUi(titles, tr("Expand Navigation"), tr("Collapse Navigation"));
+        navigationController_->setNavigationToolTips(toolTips);
     }
     if (languageMenu_) languageMenu_->setTitle(tr("Language"));
     if (settingsMenu_) settingsMenu_->setTitle(tr("Settings"));
