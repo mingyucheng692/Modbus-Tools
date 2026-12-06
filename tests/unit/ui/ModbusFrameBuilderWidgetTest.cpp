@@ -15,6 +15,7 @@
 #include <QDir>
 #include <QEvent>
 #include <QLabel>
+#include <QLayout>
 #include <QLineEdit>
 #include <QPalette>
 #include <QPlainTextEdit>
@@ -582,6 +583,38 @@ TEST(FrameAnalyzerViewBatch4Test, ThemePaletteChangeUpdatesSummaryBannerStyle) {
     EXPECT_FALSE(lightCss.isEmpty());
     EXPECT_FALSE(darkCss.isEmpty());
     EXPECT_NE(lightCss, darkCss);
+}
+
+TEST_F(FrameBuilderTest, ResponsiveLayout_ZeroClipAtNarrowAndZeroButtonStretchAtWide) {
+    widget->show();
+    for (const QSize size : {QSize(560, 480), QSize(1440, 900)}) {
+        const QSize oldSize = widget->size();
+        widget->resize(size);
+        QResizeEvent resizeEvt(size, oldSize);
+        QApplication::sendEvent(widget.get(), &resizeEvt);
+        if (widget->layout()) widget->layout()->activate();
+
+        for (const char* name : {"builderProtocol", "builderSlaveId", "builderFunction",
+                                 "builderAddressBase", "builderAddress", "builderQuantity",
+                                 "builderOutput"}) {
+            auto* ctrl = widget->findChild<QWidget*>(QString::fromLatin1(name));
+            ASSERT_NE(ctrl, nullptr) << name;
+            const QRect bounds(ctrl->mapTo(widget.get(), QPoint(0, 0)), ctrl->size());
+            EXPECT_GE(bounds.left(), 0) << name;
+            EXPECT_LE(bounds.right(), widget->width()) << name;
+        }
+        EXPECT_LE(edit(*widget, "builderSlaveId")->width(), 120);
+
+        for (const char* btnName : {"builderCopySpaced", "builderCopyCompact", "builderCopyCArray", "builderInspect"}) {
+            auto* btn = button(*widget, btnName);
+            ASSERT_NE(btn, nullptr) << btnName;
+            const QRect bounds(btn->mapTo(widget.get(), QPoint(0, 0)), btn->size());
+            EXPECT_GE(bounds.left(), 0) << btnName;
+            EXPECT_LE(bounds.right(), widget->width()) << btnName;
+            EXPECT_LE(btn->width(), btn->sizeHint().width() + 8) << btnName;
+        }
+    }
+    widget->close();
 }
 
 } // namespace

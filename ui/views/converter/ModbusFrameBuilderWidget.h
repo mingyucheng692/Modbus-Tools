@@ -2,21 +2,22 @@
 
 #pragma once
 
-#include <QWidget>
 #include <QByteArray>
 #include <QString>
+#include <QWidget>
 #include <cstdint>
-#include "modbus/base/ModbusFrame.h"
 #include "modbus/base/ModbusAddressMapping.h"
+#include "modbus/base/ModbusFrame.h"
 
 class QComboBox;
-class QLineEdit;
-class QSpinBox;
+class QGridLayout;
 class QLabel;
+class QLineEdit;
 class QPushButton;
+class QSpinBox;
 class QTableWidget;
-class QGroupBox;
 class QTimer;
+class QVBoxLayout;
 
 namespace infra::config {
 class ISettingsService;
@@ -40,6 +41,7 @@ signals:
 
 protected:
     void changeEvent(QEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
 
 private slots:
     void onProtocolChanged(int index);
@@ -53,6 +55,15 @@ private slots:
 
 private:
     void setupUi();
+    void setupParameterSection(QVBoxLayout* mainLayout);
+    void setupOutputSection(QVBoxLayout* mainLayout);
+    void setupActionsBar(QVBoxLayout* mainLayout);
+    void assignControlObjectNames();
+    void connectSignals();
+    void applyResponsiveParamGrid(bool twoColumns);
+    void applyResponsiveActionsBar(bool compactActions);
+    void updateAdaptiveLayout();
+    void applyThemeStyles();
     void retranslateUi();
     void loadSettings();
     void saveSettings();
@@ -69,13 +80,16 @@ private:
 
     // --- State ---
     bool isSyncing_ = false;
+    bool twoColParamGrid_ = false;
+    bool compactActionsBar_ = false;
     QTimer* rebuildTimer_ = nullptr;
     QByteArray currentAdu_;
     QString currentSpacedHex_;
 
     // --- UI Controls ---
-    // Parameters Group
-    QGroupBox* paramGroup_ = nullptr;
+    // Parameters Section
+    QLabel* paramTitleLabel_ = nullptr;
+    QGridLayout* paramGridLayout_ = nullptr;
     QLabel* protocolLabel_ = nullptr;
     QComboBox* protocolCombo_ = nullptr;
     QLabel* slaveIdLabel_ = nullptr;
@@ -93,12 +107,14 @@ private:
     QLabel* dataFormatLabel_ = nullptr;
     QComboBox* dataFormatCombo_ = nullptr;
 
-    // Output & Breakdown Group
-    QGroupBox* outputGroup_ = nullptr;
+    // Output & Breakdown Section
+    QLabel* outputTitleLabel_ = nullptr;
     QLabel* hexOutputLabel_ = nullptr;
     QLineEdit* hexOutputEdit_ = nullptr;
     QLabel* errorLabel_ = nullptr;
     QTableWidget* breakdownTable_ = nullptr;
+    QGridLayout* actionsGridLayout_ = nullptr;
+    QWidget* copyButtonsContainer_ = nullptr;
     QPushButton* copySpacedBtn_ = nullptr;
     QPushButton* copyCompactBtn_ = nullptr;
     QPushButton* copyCArrayBtn_ = nullptr;

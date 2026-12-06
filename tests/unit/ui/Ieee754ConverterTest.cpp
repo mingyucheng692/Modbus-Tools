@@ -1,16 +1,19 @@
 // Copyright (c) 2025 - present mingyucheng692. Licensed under the MIT License.
 
 #include <gtest/gtest.h>
+#include "common/ThemeUi.h"
 #include "views/converter/Ieee754ConverterWidget.h"
 
 #include <QApplication>
 #include <QEvent>
 #include <QLabel>
+#include <QLayout>
 #include <QLineEdit>
-#include <QTableWidget>
-#include <QRadioButton>
 #include <QPushButton>
+#include <QRadioButton>
+#include <QResizeEvent>
 #include <QSignalSpy>
+#include <QTableWidget>
 #include <limits>
 
 namespace ui::views::converter {
@@ -180,7 +183,8 @@ TEST_F(Ieee754ConverterTest, InvalidInputAppliesErrorBorderAndSubnormalFormulaAn
 
     floatEdit->setText(QStringLiteral("not-a-float"));
     QMetaObject::invokeMethod(floatEdit, "textEdited", Q_ARG(QString, QStringLiteral("not-a-float")));
-    EXPECT_TRUE(floatEdit->styleSheet().contains(QStringLiteral("#EF4444")));
+    const QString expectedErrHex = ui::common::theme_ui::errorTextColor(floatEdit->palette()).name(QColor::HexRgb);
+    EXPECT_TRUE(floatEdit->styleSheet().contains(expectedErrHex, Qt::CaseInsensitive));
 
     // Float32 smallest subnormal (0x00000001): formula must use 2^(-126) and (0 + ...), not (1 + ...).
     hexEdit->setText(QStringLiteral("00 00 00 01"));
@@ -207,6 +211,33 @@ TEST_F(Ieee754ConverterTest, InvalidInputAppliesErrorBorderAndSubnormalFormulaAn
     ASSERT_NE(copyHexBtn, nullptr);
     copyHexBtn->click();
     EXPECT_EQ(copiedSpy.count(), 1);
+}
+
+TEST_F(Ieee754ConverterTest, ResponsiveLayout_NarrowAndWideWrapButtonsWithoutStretching) {
+    widget_->show();
+    for (const QSize size : {QSize(560, 480), QSize(1440, 900)}) {
+        const QSize oldSize = widget_->size();
+        widget_->resize(size);
+        QResizeEvent resizeEvt(size, oldSize);
+        QApplication::sendEvent(widget_.get(), &resizeEvt);
+        if (widget_->layout()) widget_->layout()->activate();
+
+        auto* presetsBox = widget_->findChild<QWidget*>(QStringLiteral("ieeePresetsContainer"));
+        ASSERT_NE(presetsBox, nullptr);
+        if (presetsBox->layout()) presetsBox->layout()->activate();
+        for (auto* btn : presetsBox->findChildren<QPushButton*>()) {
+            const QRect bounds(btn->mapTo(widget_.get(), QPoint(0, 0)), btn->size());
+            EXPECT_GE(bounds.left(), 0);
+            EXPECT_LE(bounds.right(), widget_->width());
+            EXPECT_LE(btn->width(), btn->sizeHint().width() + 8);
+        }
+        for (auto* edit : widget_->findChildren<QLineEdit*>()) {
+            const QRect bounds(edit->mapTo(widget_.get(), QPoint(0, 0)), edit->size());
+            EXPECT_GE(bounds.left(), 0);
+            EXPECT_LE(bounds.right(), widget_->width());
+        }
+    }
+    widget_->close();
 }
 
 } // namespace ui::views::converter

@@ -10,25 +10,7 @@
 #include "views/analyzer/FrameAnalyzerView.h"
 #include "views/tools/UtilitiesView.h"
 
-#include <QFrame>
-#include <QScrollArea>
-#include <QSizePolicy>
 #include <QStackedWidget>
-
-namespace {
-
-QWidget* createScrollablePage(QWidget* page, QStackedWidget* stackedWidget) {
-    auto* scrollArea = new QScrollArea(stackedWidget);
-    scrollArea->setWidgetResizable(true);
-    scrollArea->setFrameShape(QFrame::NoFrame);
-    scrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scrollArea->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
-    page->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-    scrollArea->setWidget(page);
-    return scrollArea;
-}
-
-} // namespace
 
 namespace ui {
 
@@ -62,7 +44,7 @@ MainWindowPages buildMainWindowPages(infra::config::ISettingsService* settingsSe
 
     pages.utilities = new views::tools::UtilitiesView(settingsService, owner);
     pages.pageIndexByNavigationRow[static_cast<std::size_t>(MainPage::Utilities)] =
-        stackedWidget->addWidget(createScrollablePage(pages.utilities, stackedWidget));
+        stackedWidget->addWidget(pages.utilities);
 
     return pages;
 }

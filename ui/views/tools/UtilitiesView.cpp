@@ -4,11 +4,29 @@
 #include "views/converter/Ieee754ConverterWidget.h"
 #include "views/converter/ModbusFrameBuilderWidget.h"
 
+#include <QEvent>
+#include <QFrame>
+#include <QScrollArea>
+#include <QSizePolicy>
 #include <QTabWidget>
 #include <QVBoxLayout>
-#include <QEvent>
 
 namespace ui::views::tools {
+
+namespace {
+
+QScrollArea* wrapTabPage(QWidget* content, QWidget* parent) {
+    auto* scrollArea = new QScrollArea(parent);
+    scrollArea->setWidgetResizable(true);
+    scrollArea->setFrameShape(QFrame::NoFrame);
+    scrollArea->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scrollArea->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    content->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+    scrollArea->setWidget(content);
+    return scrollArea;
+}
+
+} // namespace
 
 UtilitiesView::UtilitiesView(infra::config::ISettingsService* settingsService, QWidget* parent)
     : QWidget(parent),
@@ -25,10 +43,10 @@ void UtilitiesView::setupUi() {
     tabWidget_->setDocumentMode(true);
 
     ieee754Converter_ = new converter::Ieee754ConverterWidget(this);
-    tabWidget_->addTab(ieee754Converter_, tr("IEEE 754 Converter"));
+    tabWidget_->addTab(wrapTabPage(ieee754Converter_, tabWidget_), tr("IEEE 754 Converter"));
 
     frameBuilder_ = new converter::ModbusFrameBuilderWidget(settingsService_, this);
-    tabWidget_->addTab(frameBuilder_, tr("Frame Builder"));
+    tabWidget_->addTab(wrapTabPage(frameBuilder_, tabWidget_), tr("Frame Builder"));
 
     layout->addWidget(tabWidget_);
 

@@ -82,6 +82,8 @@ target_sources(ui PRIVATE
     common/ConnectionAlert.h
     common/FileExporter.h
     common/FileExporter.cpp
+    common/FlowLayout.h
+    common/FlowLayout.cpp
     common/Theme.h
     common/ThemeController.cpp
     common/ThemeController.h

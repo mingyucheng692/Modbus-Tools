@@ -1,24 +1,31 @@
 // Copyright (c) 2025 - present mingyucheng692. Licensed under the MIT License.
 
 #include "views/converter/Ieee754ConverterWidget.h"
+#include "common/FlowLayout.h"
+#include "common/ThemeUi.h"
 #include "modbus/base/RegisterValueDecoder.h"
 #include "modbus/base/ModbusByteOrder.h"
 
-#include <QVBoxLayout>
-#include <QHBoxLayout>
+#include <QButtonGroup>
+#include <QClipboard>
+#include <QCursor>
+#include <QEvent>
+#include <QFontDatabase>
+#include <QFrame>
 #include <QGridLayout>
-#include <QGroupBox>
+#include <QGuiApplication>
+#include <QHBoxLayout>
+#include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
-#include <QRadioButton>
-#include <QButtonGroup>
 #include <QPushButton>
+#include <QRadioButton>
+#include <QResizeEvent>
+#include <QScrollBar>
 #include <QTableWidget>
-#include <QHeaderView>
-#include <QClipboard>
-#include <QGuiApplication>
 #include <QToolTip>
-#include <QEvent>
+#include <QVBoxLayout>
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <limits>
@@ -26,6 +33,36 @@
 namespace ui::views::converter {
 
 namespace {
+
+constexpr int kInputTwoColEnterWidth = 620;
+constexpr int kInputWrapHysteresisPx = 24;
+
+QLabel* createSectionHeader(const QString& text, QWidget* parent) {
+    auto* label = new QLabel(text, parent);
+    QFont headerFont = label->font();
+    headerFont.setBold(true);
+    label->setFont(headerFont);
+    return label;
+}
+
+QFrame* createSectionDivider(QWidget* parent) {
+    auto* divider = new QFrame(parent);
+    divider->setFrameShape(QFrame::HLine);
+    divider->setFrameShadow(QFrame::Plain);
+    return divider;
+}
+
+QString badgeStyleSheet(const QColor& accent, bool isDark) {
+    const int bgAlpha = isDark ? 42 : 28;
+    return QStringLiteral(
+               "QLabel { padding: 3px 8px; border-radius: 4px; "
+               "background-color: rgba(%1, %2, %3, %4); border: 1px solid %5; }")
+        .arg(accent.red())
+        .arg(accent.green())
+        .arg(accent.blue())
+        .arg(bgAlpha)
+        .arg(accent.name(QColor::HexRgb));
+}
 
 // Helper to format float with high precision
 QString formatDouble(double val, int sigDigits = 9) {
@@ -91,212 +128,303 @@ Ieee754ConverterWidget::Ieee754ConverterWidget(QWidget* parent)
     : QWidget(parent)
 {
     setupUi();
+    applyThemeStyles();
     updateAllViewsFromRaw();
 }
 
 void Ieee754ConverterWidget::setupUi()
 {
     auto* mainLayout = new QVBoxLayout(this);
-    mainLayout->setContentsMargins(10, 10, 10, 10);
-    mainLayout->setSpacing(8);
+    mainLayout->setContentsMargins(12, 10, 12, 12);
+    mainLayout->setSpacing(10);
 
-    // 1. Top Bar: Precision Selector & Presets
-    auto* topLayout = new QHBoxLayout();
-    topLayout->setSpacing(10);
+    setupPrecisionSection(mainLayout);
+    setupPresetsSection(mainLayout);
+    mainLayout->addWidget(createSectionDivider(this));
+    setupInputSection(mainLayout);
+    mainLayout->addWidget(createSectionDivider(this));
+    setupMatrixSection(mainLayout);
+    mainLayout->addWidget(createSectionDivider(this));
+    setupBitfieldSection(mainLayout);
+    mainLayout->addStretch(1);
 
-    precisionGroup_ = new QGroupBox(tr("Precision"), this);
-    precisionGroup_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
-    auto* precisionLayout = new QHBoxLayout(precisionGroup_);
-    precisionLayout->setContentsMargins(10, 6, 10, 6);
-    precisionLayout->setSpacing(12);
+    retranslateUi();
+    updateAdaptiveLayout();
+}
 
-    radioFloat32_ = new QRadioButton(tr("Float32 (32-bit, 2 Regs)"), precisionGroup_);
-    radioFloat64_ = new QRadioButton(tr("Float64 (64-bit, 4 Regs)"), precisionGroup_);
+void Ieee754ConverterWidget::setupPrecisionSection(QVBoxLayout* mainLayout)
+{
+    precisionTitleLabel_ = createSectionHeader(tr("Precision"), this);
+    mainLayout->addWidget(precisionTitleLabel_);
+
+    auto* precisionRow = new common::FlowLayout(0, 12, 6);
+    radioFloat32_ = new QRadioButton(tr("Float32 (32-bit, 2 Regs)"), this);
+    radioFloat64_ = new QRadioButton(tr("Float64 (64-bit, 4 Regs)"), this);
+    radioFloat32_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+    radioFloat64_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
     radioFloat32_->setChecked(true);
 
     precisionBtnGroup_ = new QButtonGroup(this);
     precisionBtnGroup_->addButton(radioFloat32_, 0);
     precisionBtnGroup_->addButton(radioFloat64_, 1);
-    precisionLayout->addWidget(radioFloat32_);
-    precisionLayout->addWidget(radioFloat64_);
+    precisionRow->addWidget(radioFloat32_);
+    precisionRow->addWidget(radioFloat64_);
 
     connect(precisionBtnGroup_, &QButtonGroup::idClicked, this, &Ieee754ConverterWidget::onPrecisionChanged);
-    topLayout->addWidget(precisionGroup_);
+    mainLayout->addLayout(precisionRow);
+}
 
-    // Presets (2-Row Responsive Layout)
-    presetsGroup_ = new QGroupBox(tr("Quick Presets"), this);
-    presetsGroup_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    auto* presetsMainLayout = new QVBoxLayout(presetsGroup_);
-    presetsMainLayout->setContentsMargins(8, 4, 8, 4);
-    presetsMainLayout->setSpacing(4);
+void Ieee754ConverterWidget::setupPresetsSection(QVBoxLayout* mainLayout)
+{
+    presetsTitleLabel_ = createSectionHeader(tr("Quick Presets"), this);
+    mainLayout->addWidget(presetsTitleLabel_);
 
-    auto* row1Layout = new QHBoxLayout();
-    row1Layout->setContentsMargins(0, 0, 0, 0);
-    row1Layout->setSpacing(4);
-    auto* row2Layout = new QHBoxLayout();
-    row2Layout->setContentsMargins(0, 0, 0, 0);
-    row2Layout->setSpacing(4);
+    presetsContainer_ = new QWidget(this);
+    presetsContainer_->setObjectName(QStringLiteral("ieeePresetsContainer"));
+    auto* presetsFlow = new common::FlowLayout(presetsContainer_, 0, 6, 6);
 
-    auto addPresetTo = [this](QHBoxLayout* layout, const QString& label, double val, bool isSpecial = false, uint64_t specialRaw = 0) -> QPushButton* {
-        auto* btn = new QPushButton(label, presetsGroup_);
-        btn->setFixedHeight(22);
-        connect(btn, &QPushButton::clicked, this, [this, val, isSpecial, specialRaw]() {
-            onPresetClicked(val, isSpecial, specialRaw);
-        });
-        layout->addWidget(btn);
+    auto addPreset = [this, presetsFlow](const QString& label, double val) -> QPushButton* {
+        auto* btn = new QPushButton(label, presetsContainer_);
+        btn->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+        btn->setMinimumHeight(26);
+        connect(btn, &QPushButton::clicked, this, [this, val]() { onPresetClicked(val); });
+        presetsFlow->addWidget(btn);
+        presetButtons_.append(btn);
         return btn;
     };
 
-    addPresetTo(row1Layout, QStringLiteral("0.0"), 0.0);
-    addPresetTo(row1Layout, QStringLiteral("1.0"), 1.0);
-    addPresetTo(row1Layout, QStringLiteral("-1.0"), -1.0);
-    addPresetTo(row1Layout, QStringLiteral("100.0"), 100.0);
-    addPresetTo(row1Layout, QStringLiteral("123.456"), 123.456);
-    addPresetTo(row1Layout, QStringLiteral("π"), 3.141592653589793);
-    row1Layout->addStretch(1);
+    addPreset(QStringLiteral("0.0"), 0.0);
+    addPreset(QStringLiteral("1.0"), 1.0);
+    addPreset(QStringLiteral("-1.0"), -1.0);
+    addPreset(QStringLiteral("100.0"), 100.0);
+    addPreset(QStringLiteral("123.456"), 123.456);
+    addPreset(QStringLiteral("π"), 3.141592653589793);
 
-    maxNormalBtn_ = new QPushButton(tr("Max Normal"), presetsGroup_);
-    maxNormalBtn_->setFixedHeight(22);
+    maxNormalBtn_ = new QPushButton(tr("Max Normal"), presetsContainer_);
+    maxNormalBtn_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+    maxNormalBtn_->setMinimumHeight(26);
     connect(maxNormalBtn_, &QPushButton::clicked, this, [this]() {
         const double maxNormal = (precision_ == Precision::Float32)
             ? static_cast<double>(std::numeric_limits<float>::max())
             : std::numeric_limits<double>::max();
         onPresetClicked(maxNormal);
     });
-    row2Layout->addWidget(maxNormalBtn_);
-    infBtn_ = addPresetTo(row2Layout, tr("+Infinity"), std::numeric_limits<double>::infinity());
-    nanBtn_ = addPresetTo(row2Layout, tr("NaN"), std::numeric_limits<double>::quiet_NaN());
-    row2Layout->addStretch(1);
+    presetsFlow->addWidget(maxNormalBtn_);
+    presetButtons_.append(maxNormalBtn_);
 
-    presetsMainLayout->addLayout(row1Layout);
-    presetsMainLayout->addLayout(row2Layout);
-    topLayout->addWidget(presetsGroup_, 1);
-    mainLayout->addLayout(topLayout);
+    infBtn_ = addPreset(tr("+Infinity"), std::numeric_limits<double>::infinity());
+    nanBtn_ = addPreset(tr("NaN"), std::numeric_limits<double>::quiet_NaN());
+    mainLayout->addWidget(presetsContainer_);
+}
 
-    // 2. Interactive Reactive Inputs
-    inputGroup_ = new QGroupBox(tr("Interactive Inputs (Two-Way Live Sync)"), this);
-    inputGroup_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
-    auto* inputGridLayout = new QGridLayout(inputGroup_);
-    inputGridLayout->setContentsMargins(12, 10, 12, 10);
-    inputGridLayout->setSpacing(8);
+void Ieee754ConverterWidget::setupInputSection(QVBoxLayout* mainLayout)
+{
+    inputTitleLabel_ = createSectionHeader(tr("Interactive Inputs (Two-Way Live Sync)"), this);
+    mainLayout->addWidget(inputTitleLabel_);
 
-    floatLabel_ = new QLabel(tr("Floating Point:"), inputGroup_);
-    floatEdit_ = new QLineEdit(inputGroup_);
-    floatEdit_->setPlaceholderText(tr("e.g. 123.456, -1.0, 1e-5, NaN, Inf"));
-    inputGridLayout->addWidget(floatLabel_, 0, 0);
-    inputGridLayout->addWidget(floatEdit_, 0, 1);
+    inputGridLayout_ = new QGridLayout();
+    inputGridLayout_->setContentsMargins(0, 0, 0, 0);
+    inputGridLayout_->setHorizontalSpacing(10);
+    inputGridLayout_->setVerticalSpacing(6);
 
-    hexLabel_ = new QLabel(tr("Hex (Big-Endian):"), inputGroup_);
-    hexEdit_ = new QLineEdit(inputGroup_);
-    hexEdit_->setPlaceholderText(tr("e.g. 42 F6 E9 79 or 42F6E979"));
-    inputGridLayout->addWidget(hexLabel_, 0, 2);
-    inputGridLayout->addWidget(hexEdit_, 0, 3);
+    auto configureEdit = [this](const QString& placeholder) -> QLineEdit* {
+        auto* edit = new QLineEdit(this);
+        edit->setPlaceholderText(placeholder);
+        edit->setMinimumWidth(140);
+        edit->setMaximumWidth(420);
+        edit->setMinimumHeight(28);
+        edit->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        return edit;
+    };
 
-    signedLabel_ = new QLabel(tr("Signed Integer:"), inputGroup_);
-    signedEdit_ = new QLineEdit(inputGroup_);
-    inputGridLayout->addWidget(signedLabel_, 1, 0);
-    inputGridLayout->addWidget(signedEdit_, 1, 1);
-
-    unsignedLabel_ = new QLabel(tr("Unsigned Integer:"), inputGroup_);
-    unsignedEdit_ = new QLineEdit(inputGroup_);
-    inputGridLayout->addWidget(unsignedLabel_, 1, 2);
-    inputGridLayout->addWidget(unsignedEdit_, 1, 3);
-
-    inputHintLabel_ = new QLabel(inputGroup_);
-    inputHintLabel_->setStyleSheet(QStringLiteral("color: gray; font-size: 11px;"));
-    inputHintLabel_->setText(tr("Editing any field instantly derives all others in real-time."));
-    inputGridLayout->addWidget(inputHintLabel_, 2, 0, 1, 4);
+    floatLabel_ = new QLabel(tr("Floating Point:"), this);
+    floatEdit_ = configureEdit(tr("e.g. 123.456, -1.0, 1e-5, NaN, Inf"));
+    hexLabel_ = new QLabel(tr("Hex (Big-Endian):"), this);
+    hexEdit_ = configureEdit(tr("e.g. 42 F6 E9 79 or 42F6E979"));
+    signedLabel_ = new QLabel(tr("Signed Integer:"), this);
+    signedEdit_ = configureEdit({});
+    unsignedLabel_ = new QLabel(tr("Unsigned Integer:"), this);
+    unsignedEdit_ = configureEdit({});
 
     connect(floatEdit_, &QLineEdit::textEdited, this, &Ieee754ConverterWidget::onFloatInputEdited);
     connect(hexEdit_, &QLineEdit::textEdited, this, &Ieee754ConverterWidget::onHexInputEdited);
     connect(signedEdit_, &QLineEdit::textEdited, this, &Ieee754ConverterWidget::onSignedIntInputEdited);
     connect(unsignedEdit_, &QLineEdit::textEdited, this, &Ieee754ConverterWidget::onUnsignedIntInputEdited);
 
-    mainLayout->addWidget(inputGroup_);
+    twoColInputGrid_ = false;
+    applyResponsiveInputGrid(true);
+    mainLayout->addLayout(inputGridLayout_);
 
-    // 3. Modbus Endian Matrix Table
-    matrixGroup_ = new QGroupBox(tr("Four-Endian Live Matrix (Modbus Permutations)"), this);
-    matrixGroup_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
-    auto* matrixLayout = new QVBoxLayout(matrixGroup_);
-    matrixLayout->setContentsMargins(8, 8, 8, 8);
+    inputHintLabel_ = new QLabel(this);
+    inputHintLabel_->setWordWrap(true);
+    inputHintLabel_->setText(tr("Editing any field instantly derives all others in real-time."));
+    mainLayout->addWidget(inputHintLabel_);
+}
 
-    matrixTable_ = new QTableWidget(4, 7, matrixGroup_);
+void Ieee754ConverterWidget::setupMatrixSection(QVBoxLayout* mainLayout)
+{
+    matrixTitleLabel_ = createSectionHeader(tr("Four-Endian Live Matrix (Modbus Permutations)"), this);
+    mainLayout->addWidget(matrixTitleLabel_);
+
+    matrixTable_ = new QTableWidget(4, 7, this);
+    matrixTable_->setObjectName(QStringLiteral("ieeeMatrixTable"));
     matrixTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     matrixTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
     matrixTable_->setSelectionMode(QAbstractItemView::SingleSelection);
+    matrixTable_->setAlternatingRowColors(true);
     matrixTable_->verticalHeader()->setVisible(false);
     matrixTable_->horizontalHeader()->setStretchLastSection(false);
     matrixTable_->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    matrixTable_->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     matrixTable_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    matrixTable_->setFixedHeight(160);
+    mainLayout->addWidget(matrixTable_);
+}
 
-    matrixLayout->addWidget(matrixTable_);
-    mainLayout->addWidget(matrixGroup_);
+void Ieee754ConverterWidget::setupBitfieldSection(QVBoxLayout* mainLayout)
+{
+    bitfieldTitleLabel_ = createSectionHeader(tr("IEEE 754 Binary Bitfield Breakdown"), this);
+    mainLayout->addWidget(bitfieldTitleLabel_);
 
-    // 4. IEEE 754 Bitfield Breakdown
-    bitfieldGroup_ = new QGroupBox(tr("IEEE 754 Binary Bitfield Breakdown"), this);
-    bitfieldGroup_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
-    auto* bitfieldLayout = new QVBoxLayout(bitfieldGroup_);
-    bitfieldLayout->setContentsMargins(12, 10, 12, 10);
-    bitfieldLayout->setSpacing(6);
-
-    binaryFullLabel_ = new QLabel(bitfieldGroup_);
-    binaryFullLabel_->setStyleSheet(QStringLiteral("font-family: monospace; font-size: 13px; font-weight: bold;"));
+    binaryFullLabel_ = new QLabel(this);
+    QFont monoBold = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    monoBold.setBold(true);
+    binaryFullLabel_->setFont(monoBold);
     binaryFullLabel_->setWordWrap(true);
-    bitfieldLayout->addWidget(binaryFullLabel_);
+    binaryFullLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    mainLayout->addWidget(binaryFullLabel_);
 
-    auto* fieldsLayout = new QHBoxLayout();
-    fieldsLayout->setSpacing(8);
+    auto* badgesLayout = new common::FlowLayout(0, 8, 6);
+    signBitLabel_ = new QLabel(this);
+    signBitLabel_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+    expBitsLabel_ = new QLabel(this);
+    expBitsLabel_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+    fracBitsLabel_ = new QLabel(this);
+    fracBitsLabel_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+    badgesLayout->addWidget(signBitLabel_);
+    badgesLayout->addWidget(expBitsLabel_);
+    badgesLayout->addWidget(fracBitsLabel_);
+    mainLayout->addLayout(badgesLayout);
 
-    signBitLabel_ = new QLabel(bitfieldGroup_);
-    signBitLabel_->setStyleSheet(QStringLiteral("padding: 4px 8px; border-radius: 4px; background: rgba(59, 130, 246, 0.15); border: 1px solid #3B82F6; font-size: 11px;"));
-    fieldsLayout->addWidget(signBitLabel_);
+    formulaLabel_ = new QLabel(this);
+    formulaLabel_->setWordWrap(true);
+    formulaLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    mainLayout->addWidget(formulaLabel_);
+}
 
-    expBitsLabel_ = new QLabel(bitfieldGroup_);
-    expBitsLabel_->setStyleSheet(QStringLiteral("padding: 4px 8px; border-radius: 4px; background: rgba(16, 185, 129, 0.15); border: 1px solid #10B981; font-size: 11px;"));
-    fieldsLayout->addWidget(expBitsLabel_);
+void Ieee754ConverterWidget::applyResponsiveInputGrid(bool twoColumns)
+{
+    if (!inputGridLayout_ || twoColumns == twoColInputGrid_) return;
+    twoColInputGrid_ = twoColumns;
 
-    fracBitsLabel_ = new QLabel(bitfieldGroup_);
-    fracBitsLabel_->setStyleSheet(QStringLiteral("padding: 4px 8px; border-radius: 4px; background: rgba(245, 158, 11, 0.15); border: 1px solid #F59E0B; font-size: 11px;"));
-    fieldsLayout->addWidget(fracBitsLabel_, 1);
+    for (QWidget* w : QList<QWidget*>{floatLabel_, floatEdit_, hexLabel_, hexEdit_,
+                                      signedLabel_, signedEdit_, unsignedLabel_, unsignedEdit_}) {
+        inputGridLayout_->removeWidget(w);
+    }
 
-    bitfieldLayout->addLayout(fieldsLayout);
+    if (twoColumns) {
+        inputGridLayout_->addWidget(floatLabel_, 0, 0);
+        inputGridLayout_->addWidget(floatEdit_, 0, 1);
+        inputGridLayout_->addWidget(hexLabel_, 0, 2);
+        inputGridLayout_->addWidget(hexEdit_, 0, 3);
+        inputGridLayout_->addWidget(signedLabel_, 1, 0);
+        inputGridLayout_->addWidget(signedEdit_, 1, 1);
+        inputGridLayout_->addWidget(unsignedLabel_, 1, 2);
+        inputGridLayout_->addWidget(unsignedEdit_, 1, 3);
+        inputGridLayout_->setColumnStretch(1, 1);
+        inputGridLayout_->setColumnStretch(3, 1);
+        inputGridLayout_->setColumnStretch(4, 1);
+    } else {
+        inputGridLayout_->addWidget(floatLabel_, 0, 0);
+        inputGridLayout_->addWidget(floatEdit_, 0, 1);
+        inputGridLayout_->addWidget(hexLabel_, 1, 0);
+        inputGridLayout_->addWidget(hexEdit_, 1, 1);
+        inputGridLayout_->addWidget(signedLabel_, 2, 0);
+        inputGridLayout_->addWidget(signedEdit_, 2, 1);
+        inputGridLayout_->addWidget(unsignedLabel_, 3, 0);
+        inputGridLayout_->addWidget(unsignedEdit_, 3, 1);
+        inputGridLayout_->setColumnStretch(1, 1);
+        inputGridLayout_->setColumnStretch(3, 0);
+        inputGridLayout_->setColumnStretch(4, 0);
+    }
+}
 
-    formulaLabel_ = new QLabel(bitfieldGroup_);
-    formulaLabel_->setStyleSheet(QStringLiteral("color: gray; font-size: 11px; margin-top: 4px;"));
-    bitfieldLayout->addWidget(formulaLabel_);
+void Ieee754ConverterWidget::updateAdaptiveLayout()
+{
+    const int w = width();
+    if (w > 0) {
+        const bool nextTwoCol = twoColInputGrid_
+            ? (w >= kInputTwoColEnterWidth - kInputWrapHysteresisPx)
+            : (w >= kInputTwoColEnterWidth);
+        applyResponsiveInputGrid(nextTwoCol);
+    }
+    updateMatrixColumnWidths();
+    updateMatrixTableHeight();
+}
 
-    mainLayout->addWidget(bitfieldGroup_);
-    mainLayout->addStretch(1);
+void Ieee754ConverterWidget::applyThemeStyles()
+{
+    const QPalette& pal = palette();
+    const bool dark = common::theme_ui::isDarkPalette(pal);
 
-    retranslateUi();
+    const QString presetStyle = common::theme_ui::neutralActionStyleSheet(pal);
+    for (QPushButton* btn : presetButtons_) {
+        if (btn) btn->setStyleSheet(presetStyle);
+    }
+    for (QPushButton* btn : matrixTable_ ? matrixTable_->findChildren<QPushButton*>() : QList<QPushButton*>{}) {
+        btn->setStyleSheet(presetStyle);
+    }
+
+    if (signBitLabel_) signBitLabel_->setStyleSheet(badgeStyleSheet(common::theme_ui::infoTextColor(pal), dark));
+    if (expBitsLabel_) expBitsLabel_->setStyleSheet(badgeStyleSheet(common::theme_ui::successTextColor(pal), dark));
+    if (fracBitsLabel_) fracBitsLabel_->setStyleSheet(badgeStyleSheet(common::theme_ui::warningTextColor(pal), dark));
+    if (formulaLabel_) formulaLabel_->setStyleSheet(common::theme_ui::colorTextStyleSheet(common::theme_ui::mutedTextColor(pal)));
+
+    if (errorField_) {
+        errorField_->setStyleSheet(common::theme_ui::inputErrorBorderStyleSheet(pal, QStringLiteral("QLineEdit")));
+        if (inputHintLabel_) {
+            inputHintLabel_->setStyleSheet(common::theme_ui::colorTextStyleSheet(common::theme_ui::errorTextColor(pal)));
+        }
+    } else if (inputHintLabel_) {
+        inputHintLabel_->setStyleSheet(common::theme_ui::colorTextStyleSheet(common::theme_ui::mutedTextColor(pal)));
+    }
+}
+
+void Ieee754ConverterWidget::resizeEvent(QResizeEvent* event)
+{
+    QWidget::resizeEvent(event);
+    updateAdaptiveLayout();
 }
 
 void Ieee754ConverterWidget::changeEvent(QEvent* event)
 {
     if (event->type() == QEvent::LanguageChange) {
         retranslateUi();
+    } else if (event->type() == QEvent::PaletteChange) {
+        applyThemeStyles();
+        updateBitfieldBreakdown();
     }
     QWidget::changeEvent(event);
 }
 
 void Ieee754ConverterWidget::retranslateUi()
 {
-    if (precisionGroup_) precisionGroup_->setTitle(tr("Precision"));
+    if (precisionTitleLabel_) precisionTitleLabel_->setText(tr("Precision"));
     if (radioFloat32_) radioFloat32_->setText(tr("Float32 (32-bit, 2 Regs)"));
     if (radioFloat64_) radioFloat64_->setText(tr("Float64 (64-bit, 4 Regs)"));
-    if (presetsGroup_) presetsGroup_->setTitle(tr("Quick Presets"));
+    if (presetsTitleLabel_) presetsTitleLabel_->setText(tr("Quick Presets"));
     if (maxNormalBtn_) maxNormalBtn_->setText(tr("Max Normal"));
     if (infBtn_) infBtn_->setText(tr("+Infinity"));
     if (nanBtn_) nanBtn_->setText(tr("NaN"));
-    if (inputGroup_) inputGroup_->setTitle(tr("Interactive Inputs (Two-Way Live Sync)"));
+    if (inputTitleLabel_) inputTitleLabel_->setText(tr("Interactive Inputs (Two-Way Live Sync)"));
     if (floatLabel_) floatLabel_->setText(tr("Floating Point:"));
     if (hexLabel_) hexLabel_->setText(tr("Hex (Big-Endian):"));
     if (signedLabel_) signedLabel_->setText(precision_ == Precision::Float32 ? tr("Signed Int32:") : tr("Signed Int64:"));
     if (unsignedLabel_) unsignedLabel_->setText(precision_ == Precision::Float32 ? tr("Unsigned UInt32:") : tr("Unsigned UInt64:"));
-    if (inputHintLabel_) inputHintLabel_->setText(tr("Editing any field instantly derives all others in real-time."));
-    if (matrixGroup_) matrixGroup_->setTitle(tr("Four-Endian Live Matrix (Modbus Permutations)"));
-    if (bitfieldGroup_) bitfieldGroup_->setTitle(tr("IEEE 754 Binary Bitfield Breakdown"));
+    if (inputHintLabel_ && !errorField_) {
+        inputHintLabel_->setText(tr("Editing any field instantly derives all others in real-time."));
+    }
+    if (matrixTitleLabel_) matrixTitleLabel_->setText(tr("Four-Endian Live Matrix (Modbus Permutations)"));
+    if (bitfieldTitleLabel_) bitfieldTitleLabel_->setText(tr("IEEE 754 Binary Bitfield Breakdown"));
 
     if (matrixTable_) {
         matrixTable_->setHorizontalHeaderLabels({
@@ -308,14 +436,9 @@ void Ieee754ConverterWidget::retranslateUi()
             tr("Unsigned Int"),
             tr("Actions")
         });
-        matrixTable_->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
-        matrixTable_->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
-        matrixTable_->horizontalHeader()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
-        matrixTable_->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);
-        matrixTable_->horizontalHeader()->setSectionResizeMode(4, QHeaderView::ResizeToContents);
-        matrixTable_->horizontalHeader()->setSectionResizeMode(5, QHeaderView::ResizeToContents);
-        matrixTable_->horizontalHeader()->setSectionResizeMode(6, QHeaderView::Fixed);
-        matrixTable_->setColumnWidth(6, 185);
+        for (int c = 0; c < matrixTable_->columnCount(); ++c) {
+            matrixTable_->horizontalHeader()->setSectionResizeMode(c, QHeaderView::ResizeToContents);
+        }
     }
 
     updateMatrixTable();
@@ -609,6 +732,11 @@ void Ieee754ConverterWidget::updateMatrixTable()
         }
     }
 
+    const QFont fixedFont = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    QFont boldFont = matrixTable_->font();
+    boldFont.setBold(true);
+    const QString btnStyle = common::theme_ui::neutralActionStyleSheet(palette());
+
     for (int r = 0; r < 4; ++r) {
         uint8_t buf[8];
         if (precision_ == Precision::Float32) {
@@ -620,13 +748,13 @@ void Ieee754ConverterWidget::updateMatrixTable()
         // Column 0: Order (Compact label with rich tooltip)
         auto* item0 = new QTableWidgetItem(QStringLiteral("%1 (%2)").arg(specs[r].name, specs[r].label));
         item0->setToolTip(QStringLiteral("%1 (%2)").arg(specs[r].name, specs[r].fullDesc));
-        item0->setFont(QFont(QStringLiteral("sans-serif"), 9, QFont::Bold));
+        item0->setFont(boldFont);
         matrixTable_->setItem(r, 0, item0);
 
         // Column 1: Hex
         const QString hexStr = rawHexFormatted(buf, count);
         auto* item1 = new QTableWidgetItem(hexStr);
-        item1->setFont(QFont(QStringLiteral("monospace"), 9));
+        item1->setFont(fixedFont);
         matrixTable_->setItem(r, 1, item1);
 
         // Column 2: Words
@@ -636,7 +764,7 @@ void Ieee754ConverterWidget::updateMatrixTable()
             wordsList << QStringLiteral("R%1: %2").arg(i).arg(QString::number(w, 16).toUpper().rightJustified(4, QLatin1Char('0')));
         }
         auto* item2 = new QTableWidgetItem(wordsList.join(QStringLiteral(", ")));
-        item2->setFont(QFont(QStringLiteral("monospace"), 9));
+        item2->setFont(fixedFont);
         matrixTable_->setItem(r, 2, item2);
 
         // Values derived from this permutation
@@ -672,45 +800,86 @@ void Ieee754ConverterWidget::updateMatrixTable()
 
         // Column 3: Float
         auto* item3 = new QTableWidgetItem(floatStr);
-        item3->setFont(QFont(QStringLiteral("monospace"), 9));
+        item3->setFont(fixedFont);
         matrixTable_->setItem(r, 3, item3);
 
         // Column 4: Signed
         auto* item4 = new QTableWidgetItem(signedStr);
-        item4->setFont(QFont(QStringLiteral("monospace"), 9));
+        item4->setFont(fixedFont);
         matrixTable_->setItem(r, 4, item4);
 
         // Column 5: Unsigned
         auto* item5 = new QTableWidgetItem(unsignedStr);
-        item5->setFont(QFont(QStringLiteral("monospace"), 9));
+        item5->setFont(fixedFont);
         matrixTable_->setItem(r, 5, item5);
 
-        // Column 6: Action Buttons
+        // Column 6: Action Buttons (natural width, never stretched)
         auto* actionContainer = new QWidget(matrixTable_);
         auto* actionLayout = new QHBoxLayout(actionContainer);
-        actionLayout->setContentsMargins(2, 2, 2, 2);
+        actionLayout->setContentsMargins(4, 2, 4, 2);
         actionLayout->setSpacing(4);
 
         auto* copyHexBtn = new QPushButton(tr("Copy Hex"), actionContainer);
-        copyHexBtn->setFixedHeight(22);
-        copyHexBtn->setMinimumWidth(75);
+        copyHexBtn->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+        copyHexBtn->setMinimumHeight(24);
+        copyHexBtn->setStyleSheet(btnStyle);
         copyHexBtn->setToolTip(tr("Copy Hex formatted bytes"));
         connect(copyHexBtn, &QPushButton::clicked, this, [this, r]() { onCopyHexClicked(r); });
         actionLayout->addWidget(copyHexBtn);
 
         auto* copyWordsBtn = new QPushButton(tr("Copy Words"), actionContainer);
-        copyWordsBtn->setFixedHeight(22);
-        copyWordsBtn->setMinimumWidth(80);
+        copyWordsBtn->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+        copyWordsBtn->setMinimumHeight(24);
+        copyWordsBtn->setStyleSheet(btnStyle);
         copyWordsBtn->setToolTip(tr("Copy Modbus Register Words"));
         connect(copyWordsBtn, &QPushButton::clicked, this, [this, r]() { onCopyWordsClicked(r); });
         actionLayout->addWidget(copyWordsBtn);
 
         matrixTable_->setCellWidget(r, 6, actionContainer);
     }
+
+    updateMatrixColumnWidths();
+    updateMatrixTableHeight();
+}
+
+void Ieee754ConverterWidget::updateMatrixColumnWidths()
+{
+    if (!matrixTable_) return;
+    QHeaderView* header = matrixTable_->horizontalHeader();
+    header->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+    matrixTable_->resizeColumnsToContents();
+
+    int totalNaturalWidth = 0;
+    for (int c = 0; c < matrixTable_->columnCount(); ++c) {
+        totalNaturalWidth += matrixTable_->columnWidth(c);
+    }
+    const int viewportWidth = matrixTable_->viewport()->width();
+    if (viewportWidth > totalNaturalWidth) {
+        header->setSectionResizeMode(3, QHeaderView::Stretch);
+    }
+}
+
+void Ieee754ConverterWidget::updateMatrixTableHeight()
+{
+    if (!matrixTable_) return;
+    matrixTable_->resizeRowsToContents();
+    const int headerH = matrixTable_->horizontalHeader()->isVisible()
+        ? matrixTable_->horizontalHeader()->sizeHint().height() : 0;
+    int rowsH = 0;
+    for (int r = 0; r < matrixTable_->rowCount(); ++r) {
+        rowsH += std::max(matrixTable_->rowHeight(r), 28);
+    }
+    const int scrollH = matrixTable_->horizontalScrollBar()->isVisible()
+        ? matrixTable_->horizontalScrollBar()->sizeHint().height() : 0;
+    const int totalH = headerH + rowsH + matrixTable_->frameWidth() * 2 + scrollH + 4;
+    matrixTable_->setFixedHeight(std::max(120, totalH));
 }
 
 void Ieee754ConverterWidget::clearInputValidationErrors()
 {
+    errorField_ = nullptr;
+    errorReason_.clear();
+    const QPalette& pal = palette();
     for (QLineEdit* edit : {floatEdit_, hexEdit_, signedEdit_, unsignedEdit_}) {
         if (edit) {
             edit->setStyleSheet(QString());
@@ -718,7 +887,7 @@ void Ieee754ConverterWidget::clearInputValidationErrors()
         }
     }
     if (inputHintLabel_) {
-        inputHintLabel_->setStyleSheet(QStringLiteral("color: #6B7280; font-size: 11px;"));
+        inputHintLabel_->setStyleSheet(common::theme_ui::colorTextStyleSheet(common::theme_ui::mutedTextColor(pal)));
         inputHintLabel_->setText(tr("Editing any field instantly derives all others in real-time."));
     }
 }
@@ -726,12 +895,15 @@ void Ieee754ConverterWidget::clearInputValidationErrors()
 void Ieee754ConverterWidget::setFieldValidationError(QLineEdit* edit, const QString& reason)
 {
     clearInputValidationErrors();
+    errorField_ = edit;
+    errorReason_ = reason;
+    const QPalette& pal = palette();
     if (edit) {
-        edit->setStyleSheet(QStringLiteral("QLineEdit { border: 1px solid #EF4444; }"));
+        edit->setStyleSheet(common::theme_ui::inputErrorBorderStyleSheet(pal, QStringLiteral("QLineEdit")));
         edit->setToolTip(reason);
     }
     if (inputHintLabel_) {
-        inputHintLabel_->setStyleSheet(QStringLiteral("color: #EF4444; font-size: 11px;"));
+        inputHintLabel_->setStyleSheet(common::theme_ui::colorTextStyleSheet(common::theme_ui::errorTextColor(pal)));
         inputHintLabel_->setText(reason);
     }
 }
@@ -758,10 +930,14 @@ void Ieee754ConverterWidget::updateFloat32Bitfield()
     const QString binSign = QString::number(sign, 2);
     const QString binExp = QString::number(exp, 2).rightJustified(8, QLatin1Char('0'));
     const QString binFrac = QString::number(frac, 2).rightJustified(23, QLatin1Char('0'));
-    binaryFullLabel_->setText(QStringLiteral("<span style='color: #3B82F6;'>%1</span> "
-                                             "<span style='color: #10B981;'>%2</span> "
-                                             "<span style='color: #F59E0B;'>%3</span>")
-                                  .arg(binSign, binExp, binFrac));
+    const QPalette& pal = palette();
+    const QString signHex = common::theme_ui::infoTextColor(pal).name(QColor::HexRgb);
+    const QString expHex = common::theme_ui::successTextColor(pal).name(QColor::HexRgb);
+    const QString fracColorHex = common::theme_ui::warningTextColor(pal).name(QColor::HexRgb);
+    binaryFullLabel_->setText(QStringLiteral("<span style='color: %1;'>%2</span> "
+                                             "<span style='color: %3;'>%4</span> "
+                                             "<span style='color: %5;'>%6</span>")
+                                  .arg(signHex, binSign, expHex, binExp, fracColorHex, binFrac));
     signBitLabel_->setText(tr("Sign [Bit 31]: %1 (%2)").arg(sign).arg(sign == 0 ? tr("Positive +") : tr("Negative -")));
 
     if (exp == 0xFF) {
@@ -808,10 +984,14 @@ void Ieee754ConverterWidget::updateFloat64Bitfield()
     const QString binSign = QString::number(sign, 2);
     const QString binExp = QString::number(exp, 2).rightJustified(11, QLatin1Char('0'));
     const QString binFrac = QString::number(frac, 2).rightJustified(52, QLatin1Char('0'));
-    binaryFullLabel_->setText(QStringLiteral("<span style='color: #3B82F6;'>%1</span> "
-                                             "<span style='color: #10B981;'>%2</span> "
-                                             "<span style='color: #F59E0B;'>%3</span>")
-                                  .arg(binSign, binExp, binFrac));
+    const QPalette& pal = palette();
+    const QString signHex = common::theme_ui::infoTextColor(pal).name(QColor::HexRgb);
+    const QString expHex = common::theme_ui::successTextColor(pal).name(QColor::HexRgb);
+    const QString fracColorHex = common::theme_ui::warningTextColor(pal).name(QColor::HexRgb);
+    binaryFullLabel_->setText(QStringLiteral("<span style='color: %1;'>%2</span> "
+                                             "<span style='color: %3;'>%4</span> "
+                                             "<span style='color: %5;'>%6</span>")
+                                  .arg(signHex, binSign, expHex, binExp, fracColorHex, binFrac));
     signBitLabel_->setText(tr("Sign [Bit 63]: %1 (%2)").arg(sign).arg(sign == 0 ? tr("Positive +") : tr("Negative -")));
 
     if (exp == 0x7FF) {

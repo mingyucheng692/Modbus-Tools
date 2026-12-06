@@ -2,18 +2,19 @@
 
 #pragma once
 
+#include <QList>
 #include <QWidget>
 #include <cstdint>
 #include "analyzer/AnalyzerCommon.h"
 #include "modbus/base/ModbusTypes.h"
 
-class QLineEdit;
-class QLabel;
-class QTableWidget;
-class QRadioButton;
 class QButtonGroup;
+class QGridLayout;
+class QLabel;
+class QLineEdit;
 class QPushButton;
-class QGroupBox;
+class QRadioButton;
+class QTableWidget;
 
 namespace ui::views::converter {
 
@@ -37,6 +38,7 @@ signals:
 
 protected:
     void changeEvent(QEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
 
 private slots:
     void onPrecisionChanged(int id);
@@ -50,6 +52,16 @@ private slots:
 
 private:
     void setupUi();
+    void setupPrecisionSection(class QVBoxLayout* mainLayout);
+    void setupPresetsSection(class QVBoxLayout* mainLayout);
+    void setupInputSection(class QVBoxLayout* mainLayout);
+    void setupMatrixSection(class QVBoxLayout* mainLayout);
+    void setupBitfieldSection(class QVBoxLayout* mainLayout);
+    void applyResponsiveInputGrid(bool twoColumns);
+    void updateAdaptiveLayout();
+    void applyThemeStyles();
+    void updateMatrixColumnWidths();
+    void updateMatrixTableHeight();
     void retranslateUi();
     void updateAllViewsFromRaw();
     void updateInputFields();
@@ -68,21 +80,27 @@ private:
     Precision precision_ = Precision::Float32;
     uint64_t rawData_ = 0x42F6E979; ///< Default to 123.456f in Big-Endian
     bool isSyncing_ = false;
+    bool twoColInputGrid_ = false;
+    QLineEdit* errorField_ = nullptr;
+    QString errorReason_;
 
     // --- UI Controls ---
-    QGroupBox* precisionGroup_ = nullptr;
+    QLabel* precisionTitleLabel_ = nullptr;
     QButtonGroup* precisionBtnGroup_ = nullptr;
     QRadioButton* radioFloat32_ = nullptr;
     QRadioButton* radioFloat64_ = nullptr;
 
     // Quick Presets
-    QGroupBox* presetsGroup_ = nullptr;
+    QLabel* presetsTitleLabel_ = nullptr;
+    QWidget* presetsContainer_ = nullptr;
+    QList<QPushButton*> presetButtons_;
     QPushButton* maxNormalBtn_ = nullptr;
     QPushButton* infBtn_ = nullptr;
     QPushButton* nanBtn_ = nullptr;
 
     // Reactive Input Area
-    QGroupBox* inputGroup_ = nullptr;
+    QLabel* inputTitleLabel_ = nullptr;
+    QGridLayout* inputGridLayout_ = nullptr;
     QLabel* floatLabel_ = nullptr;
     QLineEdit* floatEdit_ = nullptr;
     QLabel* hexLabel_ = nullptr;
@@ -94,11 +112,11 @@ private:
     QLabel* inputHintLabel_ = nullptr;
 
     // Endian Matrix Table
-    QGroupBox* matrixGroup_ = nullptr;
+    QLabel* matrixTitleLabel_ = nullptr;
     QTableWidget* matrixTable_ = nullptr;
 
     // Bitfield Breakdown
-    QGroupBox* bitfieldGroup_ = nullptr;
+    QLabel* bitfieldTitleLabel_ = nullptr;
     QLabel* binaryFullLabel_ = nullptr;
     QLabel* signBitLabel_ = nullptr;
     QLabel* expBitsLabel_ = nullptr;
