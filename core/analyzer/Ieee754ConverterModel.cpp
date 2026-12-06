@@ -184,12 +184,24 @@ EndianMatrixRow buildMatrixRow(const uint8_t* src,
     }
 
     QStringList wordsList;
+    QStringList rawWordsList;
     for (int i = 0; i < count / 2; ++i) {
         const uint16_t w = (static_cast<uint16_t>(buf[i * 2]) << 8) | static_cast<uint16_t>(buf[i * 2 + 1]);
-        wordsList << QStringLiteral("R%1: %2").arg(i).arg(QString::number(w, 16).toUpper().rightJustified(4, QLatin1Char('0')));
+        const QString wordHex = QString::number(w, 16).toUpper().rightJustified(4, QLatin1Char('0'));
+        wordsList << QStringLiteral("R%1: %2").arg(i).arg(wordHex);
+        rawWordsList << wordHex;
     }
 
-    EndianMatrixRow row{label, fullDesc, formatHexBytes(buf, count), wordsList.join(QStringLiteral(", ")), {}, {}, {}};
+    EndianMatrixRow row{
+        label,
+        fullDesc,
+        formatHexBytes(buf, count),
+        wordsList.join(QStringLiteral(", ")),
+        rawWordsList.join(QLatin1Char(' ')),
+        {},
+        {},
+        {}
+    };
     const uint64_t uVal = readBigEndianBytes(buf, count);
     if (precision == Precision::Float32) {
         float f = 0.0f;
@@ -324,7 +336,29 @@ BitfieldProjection buildBitfield(uint64_t rawData, Precision precision) {
     out.fracText = (precision == Precision::Float32)
         ? trConv("Mantissa [Bits 22-0]: %1 (Significand: %2)").arg(fracHexPadded).arg(significand, 0, 'g', 8)
         : trConv("Mantissa [Bits 51-0]: %1 (Significand: %2)").arg(fracHexPadded).arg(significand, 0, 'g', 15);
-    out.formulaText = buildFormulaText(precision, sign, exp, frac, fracHex, formatDouble(val, spec.sigDigits), spec);
+    const QString formattedVal = formatDouble(val, spec.sigDigits);
+    out.formulaText = buildFormulaText(precision, sign, exp, frac, fracHex, formattedVal, spec);
+    if (exp == spec.maxExp) {
+        out.valueClass = (frac == 0) ? ValueClass::Infinity : ValueClass::NaN;
+        out.classLabel = (frac == 0) ? trConv("Infinity") : trConv("NaN");
+        out.cLiteralText = (frac == 0)
+            ? (sign == 0 ? QStringLiteral("INFINITY") : QStringLiteral("-INFINITY"))
+            : QStringLiteral("NAN");
+    } else if (exp == 0) {
+        out.valueClass = (frac == 0) ? ValueClass::Zero : ValueClass::Subnormal;
+        out.classLabel = (frac == 0) ? trConv("Zero") : trConv("Subnormal");
+        const QString zeroLit = (sign == 0) ? QStringLiteral("0.0") : QStringLiteral("-0.0");
+        const QString baseLit = (frac == 0) ? zeroLit : formattedVal;
+        out.cLiteralText = (precision == Precision::Float32) ? (baseLit + QLatin1Char('f')) : baseLit;
+    } else {
+        out.valueClass = ValueClass::Normal;
+        out.classLabel = trConv("Normal");
+        const QString baseLit = formattedVal.contains(QLatin1Char('.')) || formattedVal.contains(QLatin1Char('e')) ||
+                                formattedVal.contains(QLatin1Char('E'))
+            ? formattedVal
+            : (formattedVal + QStringLiteral(".0"));
+        out.cLiteralText = (precision == Precision::Float32) ? (baseLit + QLatin1Char('f')) : baseLit;
+    }
     return out;
 }
 

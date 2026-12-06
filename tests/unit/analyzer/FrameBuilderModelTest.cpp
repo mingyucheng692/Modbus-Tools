@@ -82,3 +82,35 @@ TEST(FrameBuilderModelTest, WriteCoilMaskingAndValidationBoundaries) {
     wrapAddr.quantity = 2;
     EXPECT_FALSE(buildFrame(wrapAddr).isValid);
 }
+
+TEST(FrameBuilderModelTest, BreakdownDescriptionsPreserveCaseAndSplitAsciiWrites) {
+    FrameBuildRequest req;
+    req.protocol = FrameProtocol::Tcp;
+    req.slaveIdText = QStringLiteral("1");
+    req.functionCode = modbus::base::FunctionCode::ReadHoldingRegisters;
+    req.startAddressText = QStringLiteral("0x1F");
+    req.quantity = 30;
+
+    const auto tcpOut = buildFrame(req);
+    ASSERT_TRUE(tcpOut.isValid);
+    ASSERT_GE(tcpOut.fieldRows.size(), 7);
+    EXPECT_EQ(tcpOut.fieldRows[5].description, QStringLiteral("Address 31 (0x001F)"));
+    EXPECT_EQ(tcpOut.fieldRows[6].description, QStringLiteral("30 registers (0x001E)"));
+
+    FrameBuildRequest asciiWrite;
+    asciiWrite.protocol = FrameProtocol::Ascii;
+    asciiWrite.slaveIdText = QStringLiteral("1");
+    asciiWrite.functionCode = modbus::base::FunctionCode::WriteMultipleRegisters;
+    asciiWrite.startAddressText = QStringLiteral("0x0010");
+    asciiWrite.quantity = 2;
+    asciiWrite.dataFormatIndex = 0;
+    asciiWrite.writeDataText = QStringLiteral("12 34 56 78");
+
+    const auto asciiOut = buildFrame(asciiWrite);
+    ASSERT_TRUE(asciiOut.isValid);
+    ASSERT_EQ(asciiOut.fieldRows.size(), 9);
+    EXPECT_EQ(asciiOut.fieldRows[3].field, QStringLiteral("Start Address"));
+    EXPECT_EQ(asciiOut.fieldRows[4].field, QStringLiteral("Quantity"));
+    EXPECT_EQ(asciiOut.fieldRows[5].field, QStringLiteral("Byte Count"));
+    EXPECT_EQ(asciiOut.fieldRows[6].field, QStringLiteral("Write Payload"));
+}

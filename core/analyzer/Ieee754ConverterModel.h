@@ -27,11 +27,20 @@ struct InputFieldsProjection {
     QString unsignedText;
 };
 
+enum class ValueClass {
+    Normal,
+    Subnormal,
+    Zero,
+    Infinity,
+    NaN
+};
+
 struct EndianMatrixRow {
     QString orderLabel;
     QString fullDesc;
     QString rawHex;
     QString registerWords;
+    QString rawRegisterWords;
     QString floatValue;
     QString signedValue;
     QString unsignedValue;
@@ -45,6 +54,9 @@ struct BitfieldProjection {
     QString expText;
     QString fracText;
     QString formulaText;
+    ValueClass valueClass = ValueClass::Normal;
+    QString classLabel;
+    QString cLiteralText;
 };
 
 struct ConversionSnapshot {

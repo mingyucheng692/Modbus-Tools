@@ -1,6 +1,7 @@
 // Copyright (c) 2025 - present mingyucheng692. Licensed under the MIT License.
 
 #include <gtest/gtest.h>
+#include "analyzer/FrameBuilderModel.h"
 #include "common/ThemeUi.h"
 #include "views/converter/Ieee754ConverterWidget.h"
 
@@ -13,7 +14,9 @@
 #include <QRadioButton>
 #include <QResizeEvent>
 #include <QSignalSpy>
+#include <QStackedWidget>
 #include <QTableWidget>
+#include <QToolButton>
 #include <limits>
 
 namespace ui::views::converter {
@@ -284,9 +287,9 @@ TEST_F(Ieee754ConverterTest, MatrixAutoFoldsIntColumnsWhenNarrowAndRestoresWhenW
     ASSERT_NE(matrixTable, nullptr);
     ASSERT_NE(showIntColsBtn, nullptr);
 
-    const QSize narrowSize(560, 480);
-    widget_->resize(narrowSize);
-    QResizeEvent narrowEvt(narrowSize, QSize(1440, 900));
+    const QSize mediumSize(700, 560);
+    widget_->resize(mediumSize);
+    QResizeEvent narrowEvt(mediumSize, QSize(1440, 900));
     QApplication::sendEvent(widget_.get(), &narrowEvt);
     if (widget_->layout()) widget_->layout()->activate();
 
@@ -304,13 +307,80 @@ TEST_F(Ieee754ConverterTest, MatrixAutoFoldsIntColumnsWhenNarrowAndRestoresWhenW
 
     const QSize wideSize(1440, 900);
     widget_->resize(wideSize);
-    QResizeEvent wideEvt(wideSize, narrowSize);
+    QResizeEvent wideEvt(wideSize, mediumSize);
     QApplication::sendEvent(widget_.get(), &wideEvt);
     if (widget_->layout()) widget_->layout()->activate();
 
     EXPECT_FALSE(matrixTable->isColumnHidden(4));
     EXPECT_FALSE(matrixTable->isColumnHidden(5));
     EXPECT_TRUE(showIntColsBtn->isHidden());
+    widget_->close();
+}
+
+TEST_F(Ieee754ConverterTest, CopyWordsFeedsFrameBuilderAndInteractiveBitFlipWorks) {
+    QSignalSpy copiedSpy(widget_.get(), &Ieee754ConverterWidget::copiedToClipboard);
+    QPushButton* cdabWordsBtn = nullptr;
+    int wordsBtnCount = 0;
+    for (auto* btn : widget_->findChildren<QPushButton*>()) {
+        if (btn->text() == QStringLiteral("Copy Words")) {
+            if (wordsBtnCount == 1) {
+                cdabWordsBtn = btn;
+                break;
+            }
+            ++wordsBtnCount;
+        }
+    }
+    ASSERT_NE(cdabWordsBtn, nullptr);
+    cdabWordsBtn->click();
+    ASSERT_EQ(copiedSpy.count(), 1);
+    const QString copiedWords = copiedSpy.takeFirst().at(0).toString();
+    EXPECT_EQ(copiedWords, QStringLiteral("E979 42F6"));
+
+    ::modbus::analyzer::frame_builder::FrameBuildRequest req;
+    req.protocol = ::modbus::analyzer::frame_builder::FrameProtocol::Rtu;
+    req.slaveIdText = QStringLiteral("1");
+    req.functionCode = ::modbus::base::FunctionCode::WriteMultipleRegisters;
+    req.startAddressText = QStringLiteral("0");
+    req.quantity = 2;
+    req.dataFormatIndex = 0;
+    req.writeDataText = copiedWords;
+    const auto built = ::modbus::analyzer::frame_builder::buildFrame(req);
+    EXPECT_TRUE(built.isValid);
+
+    auto* signBitBtn = widget_->findChild<QToolButton*>(QStringLiteral("ieeeBitBtn31"));
+    ASSERT_NE(signBitBtn, nullptr);
+    EXPECT_EQ(signBitBtn->text(), QStringLiteral("0"));
+    signBitBtn->click();
+    EXPECT_EQ(signBitBtn->text(), QStringLiteral("1"));
+    auto edits = widget_->findChildren<QLineEdit*>();
+    ASSERT_GE(edits.size(), 1);
+    EXPECT_EQ(edits.first()->text(), QStringLiteral("-123.456"));
+
+    auto* copyLiteralBtn = widget_->findChild<QPushButton*>(QStringLiteral("ieeeCopyLiteralBtn"));
+    ASSERT_NE(copyLiteralBtn, nullptr);
+    copyLiteralBtn->click();
+    ASSERT_EQ(copiedSpy.count(), 1);
+    EXPECT_EQ(copiedSpy.takeFirst().at(0).toString(), QStringLiteral("-123.456f"));
+}
+
+TEST_F(Ieee754ConverterTest, ExtremelyNarrowWidthSwitchesMatrixToCardViewAndRestoresTable) {
+    widget_->show();
+    auto* stack = widget_->findChild<QStackedWidget*>(QStringLiteral("ieeeMatrixStack"));
+    ASSERT_NE(stack, nullptr);
+
+    const QSize veryNarrow(420, 640);
+    widget_->resize(veryNarrow);
+    QResizeEvent narrowEvt(veryNarrow, QSize(1440, 900));
+    QApplication::sendEvent(widget_.get(), &narrowEvt);
+    if (widget_->layout()) widget_->layout()->activate();
+    EXPECT_EQ(stack->currentIndex(), 1);
+
+    const QSize wide(1440, 900);
+    widget_->resize(wide);
+    QResizeEvent wideEvt(wide, veryNarrow);
+    QApplication::sendEvent(widget_.get(), &wideEvt);
+    if (widget_->layout()) widget_->layout()->activate();
+    EXPECT_EQ(stack->currentIndex(), 0);
     widget_->close();
 }
 

@@ -433,14 +433,7 @@ void ModbusFrameBuilderWidget::applyThemeStyles() {
         inspectAnalyzerBtn_->setStyleSheet(common::theme_ui::primaryActionStyleSheet(pal));
     }
     if (errorLabel_) {
-        const QColor errColor = common::theme_ui::errorTextColor(pal);
-        const bool dark = common::theme_ui::isDarkPalette(pal);
-        const QString bgHex = dark ? QStringLiteral("#3b1c20") : QStringLiteral("#ffebee");
-        const QString borderHex = dark ? QStringLiteral("#8c3740") : QStringLiteral("#ef9a9a");
-        errorLabel_->setStyleSheet(
-            QStringLiteral("QLabel { color: %1; background-color: %2; border: 1px solid %3; "
-                           "border-radius: 4px; font-weight: bold; padding: 4px 8px; }")
-                .arg(errColor.name(QColor::HexRgb), bgHex, borderHex));
+        errorLabel_->setStyleSheet(common::theme_ui::errorBannerStyleSheet(pal, QStringLiteral("QLabel")));
     }
 }
 
@@ -510,6 +503,30 @@ void ModbusFrameBuilderWidget::onProtocolChanged(int /*index*/) {
 
 void ModbusFrameBuilderWidget::onFunctionCodeChanged(int /*index*/) {
     updateFormVisibility();
+    if (!isSyncing_ && writeDataEdit_ && writeDataEdit_->isVisible()) {
+        const auto fc = static_cast<modbus::base::FunctionCode>(functionCombo_->currentData().toInt());
+        const QString cur = writeDataEdit_->text().trimmed();
+        const bool isDefaultSample = cur.isEmpty() || cur == QLatin1String("0001 0002") ||
+                                     cur == QLatin1String("ON") || cur == QLatin1String("0001") ||
+                                     cur == QLatin1String("1 0");
+        if (isDefaultSample && !fb::buildFrame(buildRequest()).isValid) {
+            const QSignalBlocker blocker(writeDataEdit_);
+            if (fc == modbus::base::FunctionCode::WriteSingleCoil) {
+                writeDataEdit_->setText(QStringLiteral("ON"));
+            } else if (fc == modbus::base::FunctionCode::WriteSingleRegister) {
+                writeDataEdit_->setText(QStringLiteral("0001"));
+            } else if (fc == modbus::base::FunctionCode::WriteMultipleCoils) {
+                const int qty = quantitySpin_ ? quantitySpin_->value() : 2;
+                QStringList bits;
+                for (int i = 0; i < qty; ++i) bits << QString::number((i + 1) % 2);
+                writeDataEdit_->setText(dataFormatCombo_ && dataFormatCombo_->currentIndex() == 0
+                                            ? QStringLiteral("03")
+                                            : bits.join(QLatin1Char(' ')));
+            } else if (fc == modbus::base::FunctionCode::WriteMultipleRegisters) {
+                writeDataEdit_->setText(QStringLiteral("0001 0002"));
+            }
+        }
+    }
     onParameterChanged();
 }
 

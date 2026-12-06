@@ -4,17 +4,25 @@
 
 #include <QList>
 #include <QWidget>
+#include <array>
 #include <cstdint>
 #include "analyzer/Ieee754ConverterModel.h"
 
 class QButtonGroup;
+class QFrame;
 class QGridLayout;
 class QLabel;
 class QLineEdit;
 class QPushButton;
 class QRadioButton;
 class QTableWidget;
+class QTableWidgetItem;
+class QToolButton;
 class QVBoxLayout;
+
+namespace ui::widgets {
+class CompactStackedWidget;
+}
 
 namespace ui::views::converter {
 
@@ -45,28 +53,48 @@ private slots:
     void onPresetClicked(double value);
     void onCopyHexClicked(int row);
     void onCopyWordsClicked(int row);
+    void onCopyLiteralClicked();
+    void onBitToggled(int bitIndex);
 
 private:
+    struct EndianCardWidgets {
+        QFrame* frame = nullptr;
+        QLabel* titleLabel = nullptr;
+        QToolButton* copyHexBtn = nullptr;
+        QToolButton* copyWordsBtn = nullptr;
+        QLabel* hexLabel = nullptr;
+        QLabel* wordsLabel = nullptr;
+        QLabel* floatLabel = nullptr;
+        QLabel* intLabel = nullptr;
+    };
+
     void setupUi();
-    void setupPrecisionSection(QVBoxLayout* mainLayout);
-    void setupPresetsSection(QVBoxLayout* mainLayout);
+    QFrame* createSectionCard(const QString& objectName, QVBoxLayout* parentLayout, QVBoxLayout** innerLayoutOut);
+    void setupTopControlsCard(QVBoxLayout* mainLayout);
+    void setupPresetsSection(QVBoxLayout* cardLayout);
     void setupInputSection(QVBoxLayout* mainLayout);
     void setupMatrixSection(QVBoxLayout* mainLayout);
+    void setupMatrixCards(QVBoxLayout* stackParent);
     void setupBitfieldSection(QVBoxLayout* mainLayout);
+    void setupBitStrip(QVBoxLayout* cardLayout);
     void applyResponsiveInputGrid(bool twoColumns);
     void updateAdaptiveLayout();
     void applyThemeStyles();
+    void applyBitfieldStyles();
     void updateInputFieldWidths();
     void updateMatrixColumnWidths();
     void updateMatrixTableHeight();
     void retranslateUi();
 
     [[nodiscard]] ::modbus::analyzer::ieee754::Precision modelPrecision() const noexcept;
+    [[nodiscard]] QTableWidgetItem* ensureMatrixItem(int row, int col, const QFont& font);
     void handleFieldEdited(QLineEdit* sourceEdit, ::modbus::analyzer::ieee754::InputField field);
     void renderSnapshot(const ::modbus::analyzer::ieee754::ConversionSnapshot& snapshot,
                         QLineEdit* skipEdit = nullptr);
     void renderMatrixRow(int row, const ::modbus::analyzer::ieee754::EndianMatrixRow& data);
+    void renderMatrixCard(int row, const ::modbus::analyzer::ieee754::EndianMatrixRow& data);
     void renderBitfield(const ::modbus::analyzer::ieee754::BitfieldProjection& bitfield);
+    void renderBitStrip();
     void clearInputValidationErrors();
     void setFieldValidationError(QLineEdit* edit, const QString& reason);
     void copyToClipboard(const QString& text, const QString& successMsg);
@@ -79,14 +107,17 @@ private:
     bool userShowIntCols_ = false;
     QLineEdit* errorField_ = nullptr;
     QString errorReason_;
+    QString currentCLiteral_;
+    ::modbus::analyzer::ieee754::ValueClass currentValueClass_ = ::modbus::analyzer::ieee754::ValueClass::Normal;
 
-    // --- UI Controls ---
+    // --- Cards ---
+    QList<QFrame*> sectionCards_;
+
+    // --- Precision & Presets ---
     QLabel* precisionTitleLabel_ = nullptr;
     QButtonGroup* precisionBtnGroup_ = nullptr;
     QRadioButton* radioFloat32_ = nullptr;
     QRadioButton* radioFloat64_ = nullptr;
-
-    // Quick Presets
     QLabel* presetsTitleLabel_ = nullptr;
     QWidget* presetsContainer_ = nullptr;
     QList<QPushButton*> presetButtons_;
@@ -94,7 +125,7 @@ private:
     QPushButton* infBtn_ = nullptr;
     QPushButton* nanBtn_ = nullptr;
 
-    // Reactive Input Area
+    // --- Reactive Input Area ---
     QLabel* inputTitleLabel_ = nullptr;
     QGridLayout* inputGridLayout_ = nullptr;
     QLabel* floatLabel_ = nullptr;
@@ -107,13 +138,24 @@ private:
     QLineEdit* unsignedEdit_ = nullptr;
     QLabel* inputHintLabel_ = nullptr;
 
-    // Endian Matrix Table
+    // --- Endian Matrix & Narrow Cards ---
     QLabel* matrixTitleLabel_ = nullptr;
     QPushButton* showIntColsBtn_ = nullptr;
+    widgets::CompactStackedWidget* matrixViewStack_ = nullptr;
     QTableWidget* matrixTable_ = nullptr;
+    QWidget* matrixCardsContainer_ = nullptr;
+    std::array<QPushButton*, 4> matrixCopyHexBtns_{};
+    std::array<QPushButton*, 4> matrixCopyWordsBtns_{};
+    std::array<EndianCardWidgets, 4> matrixCards_{};
 
-    // Bitfield Breakdown
+    // --- Bitfield Breakdown & Interactive Bit Strip ---
     QLabel* bitfieldTitleLabel_ = nullptr;
+    QLabel* classBadgeLabel_ = nullptr;
+    QPushButton* copyLiteralBtn_ = nullptr;
+    QWidget* bitStripContainer_ = nullptr;
+    std::array<QWidget*, 16> nibbleContainers_{};
+    std::array<QLabel*, 16> nibbleRangeLabels_{};
+    std::array<QToolButton*, 64> bitButtons_{};
     QLabel* binaryFullLabel_ = nullptr;
     QLabel* signBitLabel_ = nullptr;
     QLabel* expBitsLabel_ = nullptr;

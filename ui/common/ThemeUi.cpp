@@ -155,6 +155,40 @@ QString ui::common::theme_ui::inputErrorBorderStyleSheet(const QPalette& palette
     return QStringLiteral("%1 { border: 1px solid %2; }").arg(selector, errHex);
 }
 
+QString ui::common::theme_ui::errorBannerStyleSheet(const QPalette& palette, const QString& selector) {
+    const QString errHex = errorTextColor(palette).name(QColor::HexRgb);
+    const bool dark = isDarkPalette(palette);
+    const QString bgHex = dark ? QStringLiteral("#3b1c20") : QStringLiteral("#ffebee");
+    const QString borderHex = dark ? QStringLiteral("#8c3740") : QStringLiteral("#ef9a9a");
+    const QString target = selector.isEmpty() ? QStringLiteral("QLabel") : selector;
+    return QStringLiteral("%1 { color: %2; background-color: %3; border: 1px solid %4; "
+                          "border-radius: 4px; font-weight: bold; padding: 4px 8px; }")
+        .arg(target, errHex, bgHex, borderHex);
+}
+
+QString ui::common::theme_ui::tintedBadgeStyleSheet(const QPalette& palette, const QColor& accent) {
+    const int bgAlpha = isDarkPalette(palette) ? 42 : 28;
+    return QStringLiteral("QLabel { padding: 3px 8px; border-radius: 4px; "
+                          "background-color: rgba(%1, %2, %3, %4); border: 1px solid %5; }")
+        .arg(accent.red())
+        .arg(accent.green())
+        .arg(accent.blue())
+        .arg(bgAlpha)
+        .arg(accent.name(QColor::HexRgb));
+}
+
+QString ui::common::theme_ui::sectionCardStyleSheet(const QPalette& palette, const QString& objectName) {
+    const bool dark = isDarkPalette(palette);
+    const QColor win = palette.color(QPalette::Window);
+    const QColor cardBg = dark ? win.lighter(110) : palette.color(QPalette::Base);
+    const QString borderHex = dark ? QStringLiteral("#363d47") : QStringLiteral("#dce1e8");
+    const QString selector = objectName.isEmpty()
+        ? QStringLiteral("QFrame")
+        : QStringLiteral("QFrame#%1").arg(objectName);
+    return QStringLiteral("%1 { background-color: %2; border: 1px solid %3; border-radius: 6px; }")
+        .arg(selector, cardBg.name(QColor::HexRgb), borderHex);
+}
+
 QString ui::common::theme_ui::statusBannerStyleSheet(const QPalette& palette, bool isError) {
     const bool dark = isDarkPalette(palette);
     if (isError) {

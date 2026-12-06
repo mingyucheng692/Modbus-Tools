@@ -3051,6 +3051,42 @@ Choose update method:</source>
         <translation>無符號</translation>
     </message>
     <message>
+        <source>Copy C Literal</source>
+        <translation>複製 C 字面值</translation>
+    </message>
+    <message>
+        <source>Copy C/C++ literal: %1</source>
+        <translation>複製 C/C++ 字面值: %1</translation>
+    </message>
+    <message>
+        <source>Copied C literal: %1</source>
+        <translation>已複製 C 字面值: %1</translation>
+    </message>
+    <message>
+        <source>Normal</source>
+        <translation>規格化數 (Normal)</translation>
+    </message>
+    <message>
+        <source>Subnormal</source>
+        <translation>非規格化數 (Subnormal)</translation>
+    </message>
+    <message>
+        <source>Zero</source>
+        <translation>零 (Zero)</translation>
+    </message>
+    <message>
+        <source>Bit %1 (click to toggle)</source>
+        <translation>位元 %1 (點擊翻轉)</translation>
+    </message>
+    <message>
+        <source>Words</source>
+        <translation>暫存器字</translation>
+    </message>
+    <message>
+        <source>Float</source>
+        <translation>浮點值</translation>
+    </message>
+    <message>
         <location filename="../views/converter/Ieee754ConverterWidget.cpp" line="306"/>
         <source>Floating Value</source>
         <translation>浮點解析值</translation>

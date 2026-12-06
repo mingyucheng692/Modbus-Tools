@@ -19,6 +19,9 @@ TEST(Ieee754ConverterModelTest, Float32FourWayParseAndEndianPermutations) {
     ASSERT_EQ(snap.matrixRows.size(), 4);
     EXPECT_EQ(snap.matrixRows[0].rawHex, QStringLiteral("42 C8 00 00"));
     EXPECT_EQ(snap.matrixRows[0].registerWords, QStringLiteral("R0: 42C8, R1: 0000"));
+    EXPECT_EQ(snap.matrixRows[0].rawRegisterWords, QStringLiteral("42C8 0000"));
+    EXPECT_EQ(snap.bitfield.valueClass, ValueClass::Normal);
+    EXPECT_EQ(snap.bitfield.cLiteralText, QStringLiteral("100.0f"));
     EXPECT_EQ(snap.matrixRows[1].rawHex, QStringLiteral("00 00 42 C8"));
     EXPECT_EQ(snap.matrixRows[2].rawHex, QStringLiteral("C8 42 00 00"));
     EXPECT_EQ(snap.matrixRows[3].rawHex, QStringLiteral("00 00 C8 42"));

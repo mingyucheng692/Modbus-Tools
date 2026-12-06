@@ -30,6 +30,9 @@ enum class ToggleTone {
 [[nodiscard]] QColor successTextColor(const QPalette& palette) noexcept;
 [[nodiscard]] QString colorTextStyleSheet(const QColor& color, bool bold = false);
 [[nodiscard]] QString inputErrorBorderStyleSheet(const QPalette& palette, const QString& selector = {});
+[[nodiscard]] QString errorBannerStyleSheet(const QPalette& palette, const QString& selector = {});
+[[nodiscard]] QString tintedBadgeStyleSheet(const QPalette& palette, const QColor& accent);
+[[nodiscard]] QString sectionCardStyleSheet(const QPalette& palette, const QString& objectName = {});
 [[nodiscard]] QString statusBannerStyleSheet(const QPalette& palette, bool isError);
 [[nodiscard]] QString checkableToggleStyleSheet(const QPalette& palette, ToggleTone tone);
 [[nodiscard]] QString neutralActionStyleSheet(const QPalette& palette);
