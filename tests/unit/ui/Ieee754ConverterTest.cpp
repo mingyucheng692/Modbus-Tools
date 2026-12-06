@@ -288,10 +288,34 @@ TEST_F(Ieee754ConverterTest, MatrixAutoFoldsIntColumnsWhenNarrowAndRestoresWhenW
     ASSERT_NE(matrixTable, nullptr);
     ASSERT_NE(showIntColsBtn, nullptr);
 
-    const QSize mediumSize(700, 560);
-    widget_->resize(mediumSize);
-    QResizeEvent narrowEvt(mediumSize, QSize(1440, 900));
-    QApplication::sendEvent(widget_.get(), &narrowEvt);
+    // A fixed 700px "narrow" anchor is font-dependent: with wider platform
+    // fonts the five core columns alone exceed it and the widget correctly
+    // switches to the scrolling card view instead of folding. Derive a
+    // font-independent fold window instead: switch to the expanded state
+    // from a narrow width (the user branch keeps pure ResizeToContents
+    // widths — the fit branch would stretch columns 2/3 and pollute the
+    // measurement), then pick the midpoint between the core-only width and
+    // the all-columns width. Folding then holds with a large margin on both
+    // sides.
+    widget_->resize(300, 560);
+    QCoreApplication::processEvents();
+    if (widget_->layout()) widget_->layout()->activate();
+    showIntColsBtn->click();  // expanded state -> column widths = content widths
+
+    int allColsWidth = 0;
+    int coreColsWidth = 0;
+    for (int c = 0; c < matrixTable->columnCount(); ++c) {
+        const int w = matrixTable->columnWidth(c);
+        allColsWidth += w;
+        if (c != 4 && c != 5) coreColsWidth += w;
+    }
+    ASSERT_GT(allColsWidth, coreColsWidth + 40);
+    const int foldWidth =
+        (coreColsWidth + allColsWidth) / 2 + matrixTable->frameWidth() * 2 + 20;
+
+    showIntColsBtn->click();  // restore automatic behaviour at the fold width
+    widget_->resize(foldWidth, 560);
+    QCoreApplication::processEvents();
     if (widget_->layout()) widget_->layout()->activate();
 
     EXPECT_TRUE(matrixTable->isColumnHidden(4));
@@ -308,7 +332,7 @@ TEST_F(Ieee754ConverterTest, MatrixAutoFoldsIntColumnsWhenNarrowAndRestoresWhenW
 
     const QSize wideSize(1440, 900);
     widget_->resize(wideSize);
-    QResizeEvent wideEvt(wideSize, mediumSize);
+    QResizeEvent wideEvt(wideSize, QSize(foldWidth, 560));
     QApplication::sendEvent(widget_.get(), &wideEvt);
     if (widget_->layout()) widget_->layout()->activate();
 
