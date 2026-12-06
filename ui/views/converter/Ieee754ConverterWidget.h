@@ -5,8 +5,7 @@
 #include <QList>
 #include <QWidget>
 #include <cstdint>
-#include "analyzer/AnalyzerCommon.h"
-#include "modbus/base/ModbusTypes.h"
+#include "analyzer/Ieee754ConverterModel.h"
 
 class QButtonGroup;
 class QGridLayout;
@@ -15,10 +14,11 @@ class QLineEdit;
 class QPushButton;
 class QRadioButton;
 class QTableWidget;
+class QVBoxLayout;
 
 namespace ui::views::converter {
 
-// Role: Interactive conversion workspace for IEEE 754 Float32/Float64 and Modbus endianness permutations.
+// Role: Passive View for IEEE 754 Float32/Float64 and Modbus endianness permutations.
 // Thread-safety: Single-threaded (bound to GUI thread).
 // Ownership: Owned by QObject parent hierarchy.
 class Ieee754ConverterWidget : public QWidget {
@@ -42,43 +42,37 @@ protected:
 
 private slots:
     void onPrecisionChanged(int id);
-    void onFloatInputEdited();
-    void onHexInputEdited();
-    void onSignedIntInputEdited();
-    void onUnsignedIntInputEdited();
-    void onPresetClicked(double value, bool isSpecial = false, uint64_t specialRaw = 0);
+    void onPresetClicked(double value);
     void onCopyHexClicked(int row);
     void onCopyWordsClicked(int row);
 
 private:
     void setupUi();
-    void setupPrecisionSection(class QVBoxLayout* mainLayout);
-    void setupPresetsSection(class QVBoxLayout* mainLayout);
-    void setupInputSection(class QVBoxLayout* mainLayout);
-    void setupMatrixSection(class QVBoxLayout* mainLayout);
-    void setupBitfieldSection(class QVBoxLayout* mainLayout);
+    void setupPrecisionSection(QVBoxLayout* mainLayout);
+    void setupPresetsSection(QVBoxLayout* mainLayout);
+    void setupInputSection(QVBoxLayout* mainLayout);
+    void setupMatrixSection(QVBoxLayout* mainLayout);
+    void setupBitfieldSection(QVBoxLayout* mainLayout);
     void applyResponsiveInputGrid(bool twoColumns);
     void updateAdaptiveLayout();
     void applyThemeStyles();
     void updateMatrixColumnWidths();
     void updateMatrixTableHeight();
     void retranslateUi();
-    void updateAllViewsFromRaw();
-    void updateInputFields();
-    void updateMatrixTable();
-    void updateBitfieldBreakdown();
-    void updateFloat32Bitfield();
-    void updateFloat64Bitfield();
+
+    [[nodiscard]] ::modbus::analyzer::ieee754::Precision modelPrecision() const noexcept;
+    void handleFieldEdited(QLineEdit* sourceEdit, ::modbus::analyzer::ieee754::InputField field);
+    void renderSnapshot(const ::modbus::analyzer::ieee754::ConversionSnapshot& snapshot,
+                        QLineEdit* skipEdit = nullptr);
+    void renderMatrixRow(int row, const ::modbus::analyzer::ieee754::EndianMatrixRow& data);
+    void renderBitfield(const ::modbus::analyzer::ieee754::BitfieldProjection& bitfield);
     void clearInputValidationErrors();
     void setFieldValidationError(QLineEdit* edit, const QString& reason);
     void copyToClipboard(const QString& text, const QString& successMsg);
 
-    [[nodiscard]] QString formatBinaryWithSpaces(uint64_t val, int bitCount) const;
-    [[nodiscard]] QString rawHexFormatted(const uint8_t* bytes, int count) const;
-
     // --- State ---
     Precision precision_ = Precision::Float32;
-    uint64_t rawData_ = 0x42F6E979; ///< Default to 123.456f in Big-Endian
+    uint64_t rawData_ = 0x42F6E979ULL;
     bool isSyncing_ = false;
     bool twoColInputGrid_ = false;
     QLineEdit* errorField_ = nullptr;

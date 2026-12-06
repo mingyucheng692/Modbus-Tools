@@ -62,8 +62,12 @@ target_sources(core PRIVATE
     analyzer/AnalyzerCommon.h
     analyzer/AnalyzerExporter.h
     analyzer/AnalyzerExporter.cpp
+    analyzer/FrameBuilderModel.h
+    analyzer/FrameBuilderModel.cpp
     analyzer/FrameProjection.h
     analyzer/FrameProjection.cpp
+    analyzer/Ieee754ConverterModel.h
+    analyzer/Ieee754ConverterModel.cpp
     analyzer/ValueFormatter.h
     analyzer/ValueFormatter.cpp
     update/PlatformReleaseAssetStrategy.h

@@ -127,6 +127,8 @@ target_sources(ui PRIVATE
     application/AnalyzerLinkCoordinator.h
     application/analyzer/FrameAnalyzerPresenter.cpp
     application/analyzer/FrameAnalyzerPresenter.h
+    application/tools/FrameBuilderPresenter.cpp
+    application/tools/FrameBuilderPresenter.h
     shell/NavigationController.cpp
     shell/NavigationController.h
     shell/MainWindowPageBuilder.cpp

@@ -2,12 +2,9 @@
 
 #pragma once
 
-#include <QByteArray>
 #include <QString>
 #include <QWidget>
-#include <cstdint>
-#include "modbus/base/ModbusAddressMapping.h"
-#include "modbus/base/ModbusFrame.h"
+#include "analyzer/FrameBuilderModel.h"
 
 class QComboBox;
 class QGridLayout;
@@ -16,18 +13,21 @@ class QLineEdit;
 class QPushButton;
 class QSpinBox;
 class QTableWidget;
-class QTimer;
 class QVBoxLayout;
 
 namespace infra::config {
 class ISettingsService;
 }
 
+namespace ui::application::tools {
+class FrameBuilderPresenter;
+}
+
 namespace ui::views::converter {
 
-// Role: Visual builder for raw Modbus RTU, TCP, and ASCII frames with field breakdown.
+// Role: Passive View for visual building of raw Modbus RTU, TCP, and ASCII frames.
 // Thread-safety: Single-threaded (bound to GUI thread).
-// Ownership: Owned by QObject parent hierarchy.
+// Ownership: Owned by QObject parent hierarchy; owns FrameBuilderPresenter.
 class ModbusFrameBuilderWidget : public QWidget {
     Q_OBJECT
 
@@ -47,7 +47,7 @@ private slots:
     void onProtocolChanged(int index);
     void onFunctionCodeChanged(int index);
     void onParameterChanged();
-    void rebuildFrame();
+    void onFrameBuilt(const ::modbus::analyzer::frame_builder::FrameBuildOutput& output);
     void onCopySpacedHexClicked();
     void onCopyCompactHexClicked();
     void onCopyCArrayClicked();
@@ -65,29 +65,22 @@ private:
     void updateAdaptiveLayout();
     void applyThemeStyles();
     void retranslateUi();
-    void loadSettings();
-    void saveSettings();
-
+    void applySettingsFromPresenter();
     void updateFormVisibility();
-    void clearBuilderOutput(const QString& errorMsg);
-    void commitBuiltFrame(int proto, uint8_t slaveOrUnitId, ::modbus::base::FunctionCode fc,
-                          uint16_t startPduAddr, const ::modbus::base::Pdu& pdu);
-    void populateFieldTable(int protocol, uint8_t slaveOrUnitId, ::modbus::base::FunctionCode fc,
-                            uint16_t startPduAddr, int quantity, const QByteArray& adu);
+    void setActionButtonsEnabled(bool enabled);
+    void renderFieldRows(const QVector<::modbus::analyzer::frame_builder::FrameFieldRow>& rows);
     void copyToClipboard(const QString& text, const QString& message);
 
-    infra::config::ISettingsService* settingsService_ = nullptr;
+    [[nodiscard]] ::modbus::analyzer::frame_builder::FrameBuildRequest buildRequest() const;
+
+    application::tools::FrameBuilderPresenter* presenter_ = nullptr;
 
     // --- State ---
     bool isSyncing_ = false;
     bool twoColParamGrid_ = false;
     bool compactActionsBar_ = false;
-    QTimer* rebuildTimer_ = nullptr;
-    QByteArray currentAdu_;
-    QString currentSpacedHex_;
 
     // --- UI Controls ---
-    // Parameters Section
     QLabel* paramTitleLabel_ = nullptr;
     QGridLayout* paramGridLayout_ = nullptr;
     QLabel* protocolLabel_ = nullptr;
@@ -107,7 +100,6 @@ private:
     QLabel* dataFormatLabel_ = nullptr;
     QComboBox* dataFormatCombo_ = nullptr;
 
-    // Output & Breakdown Section
     QLabel* outputTitleLabel_ = nullptr;
     QLabel* hexOutputLabel_ = nullptr;
     QLineEdit* hexOutputEdit_ = nullptr;

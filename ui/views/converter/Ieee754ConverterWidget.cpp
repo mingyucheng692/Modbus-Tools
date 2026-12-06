@@ -3,8 +3,6 @@
 #include "views/converter/Ieee754ConverterWidget.h"
 #include "common/FlowLayout.h"
 #include "common/ThemeUi.h"
-#include "modbus/base/RegisterValueDecoder.h"
-#include "modbus/base/ModbusByteOrder.h"
 
 #include <QButtonGroup>
 #include <QClipboard>
@@ -26,13 +24,13 @@
 #include <QToolTip>
 #include <QVBoxLayout>
 #include <algorithm>
-#include <cmath>
-#include <cstring>
 #include <limits>
 
 namespace ui::views::converter {
 
 namespace {
+
+namespace model = ::modbus::analyzer::ieee754;
 
 constexpr int kInputTwoColEnterWidth = 620;
 constexpr int kInputWrapHysteresisPx = 24;
@@ -64,76 +62,17 @@ QString badgeStyleSheet(const QColor& accent, bool isDark) {
         .arg(accent.name(QColor::HexRgb));
 }
 
-// Helper to format float with high precision
-QString formatDouble(double val, int sigDigits = 9) {
-    if (std::isnan(val)) {
-        return QStringLiteral("NaN");
-    }
-    if (std::isinf(val)) {
-        return std::signbit(val) ? QStringLiteral("-Infinity") : QStringLiteral("+Infinity");
-    }
-    return modbus::codec::formatFloatScientific(val, sigDigits);
-}
-
-bool tryParseFloatText(const QString& text, bool isFloat32, uint64_t* rawOut) {
-    bool ok = false;
-    if (isFloat32) {
-        float val = 0.0f;
-        if (text.compare(QStringLiteral("nan"), Qt::CaseInsensitive) == 0) {
-            val = std::numeric_limits<float>::quiet_NaN();
-            ok = true;
-        } else if (text.compare(QStringLiteral("+inf"), Qt::CaseInsensitive) == 0 ||
-                   text.compare(QStringLiteral("inf"), Qt::CaseInsensitive) == 0) {
-            val = std::numeric_limits<float>::infinity();
-            ok = true;
-        } else if (text.compare(QStringLiteral("-inf"), Qt::CaseInsensitive) == 0) {
-            val = -std::numeric_limits<float>::infinity();
-            ok = true;
-        } else {
-            val = text.toFloat(&ok);
-        }
-        if (ok && rawOut) {
-            uint32_t u32 = 0;
-            std::memcpy(&u32, &val, 4);
-            *rawOut = u32;
-        }
-        return ok;
-    }
-
-    double val = 0.0;
-    if (text.compare(QStringLiteral("nan"), Qt::CaseInsensitive) == 0) {
-        val = std::numeric_limits<double>::quiet_NaN();
-        ok = true;
-    } else if (text.compare(QStringLiteral("+inf"), Qt::CaseInsensitive) == 0 ||
-               text.compare(QStringLiteral("inf"), Qt::CaseInsensitive) == 0) {
-        val = std::numeric_limits<double>::infinity();
-        ok = true;
-    } else if (text.compare(QStringLiteral("-inf"), Qt::CaseInsensitive) == 0) {
-        val = -std::numeric_limits<double>::infinity();
-        ok = true;
-    } else {
-        val = text.toDouble(&ok);
-    }
-    if (ok && rawOut) {
-        uint64_t u64 = 0;
-        std::memcpy(&u64, &val, 8);
-        *rawOut = u64;
-    }
-    return ok;
-}
-
 } // namespace
 
 Ieee754ConverterWidget::Ieee754ConverterWidget(QWidget* parent)
-    : QWidget(parent)
-{
+    : QWidget(parent),
+      rawData_(model::defaultRawData(model::Precision::Float32)) {
     setupUi();
     applyThemeStyles();
-    updateAllViewsFromRaw();
+    renderSnapshot(model::buildSnapshot(rawData_, modelPrecision()));
 }
 
-void Ieee754ConverterWidget::setupUi()
-{
+void Ieee754ConverterWidget::setupUi() {
     auto* mainLayout = new QVBoxLayout(this);
     mainLayout->setContentsMargins(12, 10, 12, 12);
     mainLayout->setSpacing(10);
@@ -152,8 +91,7 @@ void Ieee754ConverterWidget::setupUi()
     updateAdaptiveLayout();
 }
 
-void Ieee754ConverterWidget::setupPrecisionSection(QVBoxLayout* mainLayout)
-{
+void Ieee754ConverterWidget::setupPrecisionSection(QVBoxLayout* mainLayout) {
     precisionTitleLabel_ = createSectionHeader(tr("Precision"), this);
     mainLayout->addWidget(precisionTitleLabel_);
 
@@ -174,8 +112,7 @@ void Ieee754ConverterWidget::setupPrecisionSection(QVBoxLayout* mainLayout)
     mainLayout->addLayout(precisionRow);
 }
 
-void Ieee754ConverterWidget::setupPresetsSection(QVBoxLayout* mainLayout)
-{
+void Ieee754ConverterWidget::setupPresetsSection(QVBoxLayout* mainLayout) {
     presetsTitleLabel_ = createSectionHeader(tr("Quick Presets"), this);
     mainLayout->addWidget(presetsTitleLabel_);
 
@@ -217,8 +154,7 @@ void Ieee754ConverterWidget::setupPresetsSection(QVBoxLayout* mainLayout)
     mainLayout->addWidget(presetsContainer_);
 }
 
-void Ieee754ConverterWidget::setupInputSection(QVBoxLayout* mainLayout)
-{
+void Ieee754ConverterWidget::setupInputSection(QVBoxLayout* mainLayout) {
     inputTitleLabel_ = createSectionHeader(tr("Interactive Inputs (Two-Way Live Sync)"), this);
     mainLayout->addWidget(inputTitleLabel_);
 
@@ -246,10 +182,18 @@ void Ieee754ConverterWidget::setupInputSection(QVBoxLayout* mainLayout)
     unsignedLabel_ = new QLabel(tr("Unsigned Integer:"), this);
     unsignedEdit_ = configureEdit({});
 
-    connect(floatEdit_, &QLineEdit::textEdited, this, &Ieee754ConverterWidget::onFloatInputEdited);
-    connect(hexEdit_, &QLineEdit::textEdited, this, &Ieee754ConverterWidget::onHexInputEdited);
-    connect(signedEdit_, &QLineEdit::textEdited, this, &Ieee754ConverterWidget::onSignedIntInputEdited);
-    connect(unsignedEdit_, &QLineEdit::textEdited, this, &Ieee754ConverterWidget::onUnsignedIntInputEdited);
+    connect(floatEdit_, &QLineEdit::textEdited, this, [this]() {
+        handleFieldEdited(floatEdit_, model::InputField::FloatText);
+    });
+    connect(hexEdit_, &QLineEdit::textEdited, this, [this]() {
+        handleFieldEdited(hexEdit_, model::InputField::HexText);
+    });
+    connect(signedEdit_, &QLineEdit::textEdited, this, [this]() {
+        handleFieldEdited(signedEdit_, model::InputField::SignedIntText);
+    });
+    connect(unsignedEdit_, &QLineEdit::textEdited, this, [this]() {
+        handleFieldEdited(unsignedEdit_, model::InputField::UnsignedIntText);
+    });
 
     twoColInputGrid_ = false;
     applyResponsiveInputGrid(true);
@@ -261,8 +205,7 @@ void Ieee754ConverterWidget::setupInputSection(QVBoxLayout* mainLayout)
     mainLayout->addWidget(inputHintLabel_);
 }
 
-void Ieee754ConverterWidget::setupMatrixSection(QVBoxLayout* mainLayout)
-{
+void Ieee754ConverterWidget::setupMatrixSection(QVBoxLayout* mainLayout) {
     matrixTitleLabel_ = createSectionHeader(tr("Four-Endian Live Matrix (Modbus Permutations)"), this);
     mainLayout->addWidget(matrixTitleLabel_);
 
@@ -280,8 +223,7 @@ void Ieee754ConverterWidget::setupMatrixSection(QVBoxLayout* mainLayout)
     mainLayout->addWidget(matrixTable_);
 }
 
-void Ieee754ConverterWidget::setupBitfieldSection(QVBoxLayout* mainLayout)
-{
+void Ieee754ConverterWidget::setupBitfieldSection(QVBoxLayout* mainLayout) {
     bitfieldTitleLabel_ = createSectionHeader(tr("IEEE 754 Binary Bitfield Breakdown"), this);
     mainLayout->addWidget(bitfieldTitleLabel_);
 
@@ -311,8 +253,7 @@ void Ieee754ConverterWidget::setupBitfieldSection(QVBoxLayout* mainLayout)
     mainLayout->addWidget(formulaLabel_);
 }
 
-void Ieee754ConverterWidget::applyResponsiveInputGrid(bool twoColumns)
-{
+void Ieee754ConverterWidget::applyResponsiveInputGrid(bool twoColumns) {
     if (!inputGridLayout_ || twoColumns == twoColInputGrid_) return;
     twoColInputGrid_ = twoColumns;
 
@@ -348,8 +289,7 @@ void Ieee754ConverterWidget::applyResponsiveInputGrid(bool twoColumns)
     }
 }
 
-void Ieee754ConverterWidget::updateAdaptiveLayout()
-{
+void Ieee754ConverterWidget::updateAdaptiveLayout() {
     const int w = width();
     if (w > 0) {
         const bool nextTwoCol = twoColInputGrid_
@@ -361,12 +301,11 @@ void Ieee754ConverterWidget::updateAdaptiveLayout()
     updateMatrixTableHeight();
 }
 
-void Ieee754ConverterWidget::applyThemeStyles()
-{
+void Ieee754ConverterWidget::applyThemeStyles() {
     const QPalette& pal = palette();
     const bool dark = common::theme_ui::isDarkPalette(pal);
-
     const QString presetStyle = common::theme_ui::neutralActionStyleSheet(pal);
+
     for (QPushButton* btn : presetButtons_) {
         if (btn) btn->setStyleSheet(presetStyle);
     }
@@ -389,25 +328,22 @@ void Ieee754ConverterWidget::applyThemeStyles()
     }
 }
 
-void Ieee754ConverterWidget::resizeEvent(QResizeEvent* event)
-{
+void Ieee754ConverterWidget::resizeEvent(QResizeEvent* event) {
     QWidget::resizeEvent(event);
     updateAdaptiveLayout();
 }
 
-void Ieee754ConverterWidget::changeEvent(QEvent* event)
-{
+void Ieee754ConverterWidget::changeEvent(QEvent* event) {
     if (event->type() == QEvent::LanguageChange) {
         retranslateUi();
     } else if (event->type() == QEvent::PaletteChange) {
         applyThemeStyles();
-        updateBitfieldBreakdown();
+        renderBitfield(model::buildSnapshot(rawData_, modelPrecision()).bitfield);
     }
     QWidget::changeEvent(event);
 }
 
-void Ieee754ConverterWidget::retranslateUi()
-{
+void Ieee754ConverterWidget::retranslateUi() {
     if (precisionTitleLabel_) precisionTitleLabel_->setText(tr("Precision"));
     if (radioFloat32_) radioFloat32_->setText(tr("Float32 (32-bit, 2 Regs)"));
     if (radioFloat64_) radioFloat64_->setText(tr("Float64 (64-bit, 4 Regs)"));
@@ -428,422 +364,135 @@ void Ieee754ConverterWidget::retranslateUi()
 
     if (matrixTable_) {
         matrixTable_->setHorizontalHeaderLabels({
-            tr("Endian Order"),
-            tr("Raw Hex"),
-            tr("Modbus Register Words"),
-            tr("Floating Value"),
-            tr("Signed Int"),
-            tr("Unsigned Int"),
-            tr("Actions")
+            tr("Endian Order"), tr("Raw Hex"), tr("Modbus Register Words"),
+            tr("Floating Value"), tr("Signed Int"), tr("Unsigned Int"), tr("Actions")
         });
         for (int c = 0; c < matrixTable_->columnCount(); ++c) {
             matrixTable_->horizontalHeader()->setSectionResizeMode(c, QHeaderView::ResizeToContents);
         }
     }
 
-    updateMatrixTable();
-    updateBitfieldBreakdown();
+    const auto snap = model::buildSnapshot(rawData_, modelPrecision());
+    for (int r = 0; r < snap.matrixRows.size() && r < 4; ++r) {
+        renderMatrixRow(r, snap.matrixRows.at(r));
+    }
+    updateMatrixColumnWidths();
+    updateMatrixTableHeight();
+    renderBitfield(snap.bitfield);
 }
 
-void Ieee754ConverterWidget::onPrecisionChanged(int id)
-{
-    if (id == 0) {
-        precision_ = Precision::Float32;
-        // Clamp rawData_ to 32-bit representation of 123.456f
-        float fVal = 123.456f;
-        uint32_t u32 = 0;
-        std::memcpy(&u32, &fVal, 4);
-        rawData_ = u32;
-    } else {
-        precision_ = Precision::Float64;
-        double dVal = 123.456;
-        uint64_t u64 = 0;
-        std::memcpy(&u64, &dVal, 8);
-        rawData_ = u64;
-    }
+model::Precision Ieee754ConverterWidget::modelPrecision() const noexcept {
+    return (precision_ == Precision::Float32) ? model::Precision::Float32 : model::Precision::Float64;
+}
 
+void Ieee754ConverterWidget::onPrecisionChanged(int id) {
+    precision_ = (id == 0) ? Precision::Float32 : Precision::Float64;
+    rawData_ = model::defaultRawData(modelPrecision());
     if (signedLabel_) signedLabel_->setText(precision_ == Precision::Float32 ? tr("Signed Int32:") : tr("Signed Int64:"));
     if (unsignedLabel_) unsignedLabel_->setText(precision_ == Precision::Float32 ? tr("Unsigned UInt32:") : tr("Unsigned UInt64:"));
 
-    updateAllViewsFromRaw();
-}
-
-void Ieee754ConverterWidget::onFloatInputEdited()
-{
-    if (isSyncing_) return;
-    isSyncing_ = true;
-
-    const QString text = floatEdit_->text().trimmed();
-    uint64_t parsedRaw = 0;
-    const bool ok = tryParseFloatText(text, precision_ == Precision::Float32, &parsedRaw);
-
-    if (ok) {
-        rawData_ = parsedRaw;
-        clearInputValidationErrors();
-        // Keep floatEdit_ as is to preserve user typing, update remaining controls
-        uint8_t bytes[8];
-        if (precision_ == Precision::Float32) {
-            bytes[0] = static_cast<uint8_t>((rawData_ >> 24) & 0xFF);
-            bytes[1] = static_cast<uint8_t>((rawData_ >> 16) & 0xFF);
-            bytes[2] = static_cast<uint8_t>((rawData_ >> 8) & 0xFF);
-            bytes[3] = static_cast<uint8_t>(rawData_ & 0xFF);
-            hexEdit_->setText(rawHexFormatted(bytes, 4));
-            int32_t s32 = 0;
-            std::memcpy(&s32, &rawData_, 4);
-            signedEdit_->setText(QString::number(s32));
-            unsignedEdit_->setText(QString::number(static_cast<uint32_t>(rawData_)));
-        } else {
-            for (int i = 0; i < 8; ++i) {
-                bytes[i] = static_cast<uint8_t>((rawData_ >> ((7 - i) * 8)) & 0xFF);
-            }
-            hexEdit_->setText(rawHexFormatted(bytes, 8));
-            int64_t s64 = 0;
-            std::memcpy(&s64, &rawData_, 8);
-            signedEdit_->setText(QString::number(s64));
-            unsignedEdit_->setText(QString::number(rawData_));
-        }
-
-        updateMatrixTable();
-        updateBitfieldBreakdown();
-    } else {
-        setFieldValidationError(floatEdit_, tr("Invalid floating-point value (use finite number, nan, inf, or -inf)."));
-    }
-
-    isSyncing_ = false;
-}
-
-void Ieee754ConverterWidget::onHexInputEdited()
-{
-    if (isSyncing_) return;
-    isSyncing_ = true;
-
-    QString clean = hexEdit_->text().remove(QLatin1Char(' ')).remove(QStringLiteral("0x"), Qt::CaseInsensitive);
-    bool ok = false;
-
-    if (precision_ == Precision::Float32) {
-        uint32_t u32 = clean.toUInt(&ok, 16);
-        if (ok) {
-            rawData_ = u32;
-        }
-    } else {
-        uint64_t u64 = clean.toULongLong(&ok, 16);
-        if (ok) {
-            rawData_ = u64;
-        }
-    }
-
-    if (ok) {
-        clearInputValidationErrors();
-        // Update float, signed, unsigned
-        if (precision_ == Precision::Float32) {
-            float fVal = 0.0f;
-            std::memcpy(&fVal, &rawData_, 4);
-            floatEdit_->setText(formatDouble(fVal, 7));
-            int32_t s32 = 0;
-            std::memcpy(&s32, &rawData_, 4);
-            signedEdit_->setText(QString::number(s32));
-            unsignedEdit_->setText(QString::number(static_cast<uint32_t>(rawData_)));
-        } else {
-            double dVal = 0.0;
-            std::memcpy(&dVal, &rawData_, 8);
-            floatEdit_->setText(formatDouble(dVal, 15));
-            int64_t s64 = 0;
-            std::memcpy(&s64, &rawData_, 8);
-            signedEdit_->setText(QString::number(s64));
-            unsignedEdit_->setText(QString::number(rawData_));
-        }
-
-        updateMatrixTable();
-        updateBitfieldBreakdown();
-    } else {
-        setFieldValidationError(
-            hexEdit_,
-            precision_ == Precision::Float32
-                ? tr("Invalid hex value (expected up to 8 hex digits).")
-                : tr("Invalid hex value (expected up to 16 hex digits)."));
-    }
-
-    isSyncing_ = false;
-}
-
-void Ieee754ConverterWidget::onSignedIntInputEdited()
-{
-    if (isSyncing_) return;
-    isSyncing_ = true;
-
-    bool ok = false;
-    if (precision_ == Precision::Float32) {
-        int32_t s32 = signedEdit_->text().trimmed().toInt(&ok);
-        if (ok) {
-            uint32_t u32 = 0;
-            std::memcpy(&u32, &s32, 4);
-            rawData_ = u32;
-        }
-    } else {
-        int64_t s64 = signedEdit_->text().trimmed().toLongLong(&ok);
-        if (ok) {
-            uint64_t u64 = 0;
-            std::memcpy(&u64, &s64, 8);
-            rawData_ = u64;
-        }
-    }
-
-    if (ok) {
-        clearInputValidationErrors();
-        updateInputFields();
-        updateMatrixTable();
-        updateBitfieldBreakdown();
-    } else {
-        setFieldValidationError(
-            signedEdit_,
-            precision_ == Precision::Float32
-                ? tr("Invalid signed 32-bit integer.")
-                : tr("Invalid signed 64-bit integer."));
-    }
-
-    isSyncing_ = false;
-}
-
-void Ieee754ConverterWidget::onUnsignedIntInputEdited()
-{
-    if (isSyncing_) return;
-    isSyncing_ = true;
-
-    bool ok = false;
-    if (precision_ == Precision::Float32) {
-        uint32_t u32 = unsignedEdit_->text().trimmed().toUInt(&ok);
-        if (ok) {
-            rawData_ = u32;
-        }
-    } else {
-        uint64_t u64 = unsignedEdit_->text().trimmed().toULongLong(&ok);
-        if (ok) {
-            rawData_ = u64;
-        }
-    }
-
-    if (ok) {
-        clearInputValidationErrors();
-        updateInputFields();
-        updateMatrixTable();
-        updateBitfieldBreakdown();
-    } else {
-        setFieldValidationError(
-            unsignedEdit_,
-            precision_ == Precision::Float32
-                ? tr("Invalid unsigned 32-bit integer.")
-                : tr("Invalid unsigned 64-bit integer."));
-    }
-
-    isSyncing_ = false;
-}
-
-void Ieee754ConverterWidget::onPresetClicked(double value, bool isSpecial, uint64_t specialRaw)
-{
-    if (isSpecial) {
-        rawData_ = specialRaw;
-    } else if (precision_ == Precision::Float32) {
-        float f = static_cast<float>(value);
-        uint32_t u32 = 0;
-        std::memcpy(&u32, &f, 4);
-        rawData_ = u32;
-    } else {
-        uint64_t u64 = 0;
-        std::memcpy(&u64, &value, 8);
-        rawData_ = u64;
-    }
-
-    updateAllViewsFromRaw();
-}
-
-void Ieee754ConverterWidget::updateAllViewsFromRaw()
-{
-    isSyncing_ = true;
     clearInputValidationErrors();
-    updateInputFields();
-    updateMatrixTable();
-    updateBitfieldBreakdown();
+    renderSnapshot(model::buildSnapshot(rawData_, modelPrecision()));
+}
+
+void Ieee754ConverterWidget::handleFieldEdited(QLineEdit* sourceEdit, model::InputField field) {
+    if (isSyncing_ || !sourceEdit) return;
+    isSyncing_ = true;
+
+    const auto parsed = model::parseInput(field, sourceEdit->text(), modelPrecision());
+    if (parsed.isValid) {
+        rawData_ = parsed.rawData;
+        clearInputValidationErrors();
+        renderSnapshot(model::buildSnapshot(rawData_, modelPrecision()), sourceEdit);
+    } else {
+        setFieldValidationError(sourceEdit, parsed.errorMessage);
+    }
     isSyncing_ = false;
 }
 
-void Ieee754ConverterWidget::updateInputFields()
-{
-    uint8_t bytes[8];
-    if (precision_ == Precision::Float32) {
-        float fVal = 0.0f;
-        std::memcpy(&fVal, &rawData_, 4);
-        floatEdit_->setText(formatDouble(fVal, 7));
-
-        bytes[0] = static_cast<uint8_t>((rawData_ >> 24) & 0xFF);
-        bytes[1] = static_cast<uint8_t>((rawData_ >> 16) & 0xFF);
-        bytes[2] = static_cast<uint8_t>((rawData_ >> 8) & 0xFF);
-        bytes[3] = static_cast<uint8_t>(rawData_ & 0xFF);
-        hexEdit_->setText(rawHexFormatted(bytes, 4));
-
-        int32_t s32 = 0;
-        std::memcpy(&s32, &rawData_, 4);
-        signedEdit_->setText(QString::number(s32));
-        unsignedEdit_->setText(QString::number(static_cast<uint32_t>(rawData_)));
-    } else {
-        double dVal = 0.0;
-        std::memcpy(&dVal, &rawData_, 8);
-        floatEdit_->setText(formatDouble(dVal, 15));
-
-        for (int i = 0; i < 8; ++i) {
-            bytes[i] = static_cast<uint8_t>((rawData_ >> ((7 - i) * 8)) & 0xFF);
-        }
-        hexEdit_->setText(rawHexFormatted(bytes, 8));
-
-        int64_t s64 = 0;
-        std::memcpy(&s64, &rawData_, 8);
-        signedEdit_->setText(QString::number(s64));
-        unsignedEdit_->setText(QString::number(rawData_));
-    }
+void Ieee754ConverterWidget::onPresetClicked(double value) {
+    rawData_ = model::rawFromDouble(value, modelPrecision());
+    clearInputValidationErrors();
+    renderSnapshot(model::buildSnapshot(rawData_, modelPrecision()));
 }
 
-void Ieee754ConverterWidget::updateMatrixTable()
-{
-    if (!matrixTable_) return;
+void Ieee754ConverterWidget::renderSnapshot(const model::ConversionSnapshot& snapshot, QLineEdit* skipEdit) {
+    isSyncing_ = true;
+    if (skipEdit != floatEdit_) floatEdit_->setText(snapshot.inputs.floatText);
+    if (skipEdit != hexEdit_) hexEdit_->setText(snapshot.inputs.hexText);
+    if (skipEdit != signedEdit_) signedEdit_->setText(snapshot.inputs.signedText);
+    if (skipEdit != unsignedEdit_) unsignedEdit_->setText(snapshot.inputs.unsignedText);
 
-    struct OrderSpec {
-        modbus::base::RegisterOrder order;
-        QString name;
-        QString label;
-        QString fullDesc;
-    };
-
-    const OrderSpec specs[4] = {
-        { modbus::base::RegisterOrder::ABCD, QStringLiteral("ABCD"), tr("Big-Endian"), tr("Big-Endian (Standard / High-Word First)") },
-        { modbus::base::RegisterOrder::CDAB, QStringLiteral("CDAB"), tr("Word Swap"), tr("Word Swap (Little-Endian Words / Middle-Endian)") },
-        { modbus::base::RegisterOrder::BADC, QStringLiteral("BADC"), tr("Byte Swap"), tr("Byte Swap (Word-Level Endian Inversion)") },
-        { modbus::base::RegisterOrder::DCBA, QStringLiteral("DCBA"), tr("Little-Endian"), tr("Little-Endian (True Little-Endian / Low-Word First)") }
-    };
-
-    uint8_t src[8];
-    const int count = (precision_ == Precision::Float32) ? 4 : 8;
-    if (precision_ == Precision::Float32) {
-        src[0] = static_cast<uint8_t>((rawData_ >> 24) & 0xFF);
-        src[1] = static_cast<uint8_t>((rawData_ >> 16) & 0xFF);
-        src[2] = static_cast<uint8_t>((rawData_ >> 8) & 0xFF);
-        src[3] = static_cast<uint8_t>(rawData_ & 0xFF);
-    } else {
-        for (int i = 0; i < 8; ++i) {
-            src[i] = static_cast<uint8_t>((rawData_ >> ((7 - i) * 8)) & 0xFF);
-        }
+    for (int r = 0; r < snapshot.matrixRows.size() && r < 4; ++r) {
+        renderMatrixRow(r, snapshot.matrixRows.at(r));
     }
+    updateMatrixColumnWidths();
+    updateMatrixTableHeight();
+    renderBitfield(snapshot.bitfield);
+    isSyncing_ = false;
+}
 
+void Ieee754ConverterWidget::renderMatrixRow(int row, const model::EndianMatrixRow& data) {
+    if (!matrixTable_) return;
     const QFont fixedFont = QFontDatabase::systemFont(QFontDatabase::FixedFont);
     QFont boldFont = matrixTable_->font();
     boldFont.setBold(true);
-    const QString btnStyle = common::theme_ui::neutralActionStyleSheet(palette());
 
-    for (int r = 0; r < 4; ++r) {
-        uint8_t buf[8];
-        if (precision_ == Precision::Float32) {
-            modbus::base::rearrangeBytes32(src, buf, specs[r].order);
-        } else {
-            modbus::base::rearrangeBytes64(src, buf, specs[r].order);
-        }
+    auto* item0 = new QTableWidgetItem(data.orderLabel);
+    item0->setToolTip(data.fullDesc);
+    item0->setFont(boldFont);
+    matrixTable_->setItem(row, 0, item0);
 
-        // Column 0: Order (Compact label with rich tooltip)
-        auto* item0 = new QTableWidgetItem(QStringLiteral("%1 (%2)").arg(specs[r].name, specs[r].label));
-        item0->setToolTip(QStringLiteral("%1 (%2)").arg(specs[r].name, specs[r].fullDesc));
-        item0->setFont(boldFont);
-        matrixTable_->setItem(r, 0, item0);
-
-        // Column 1: Hex
-        const QString hexStr = rawHexFormatted(buf, count);
-        auto* item1 = new QTableWidgetItem(hexStr);
-        item1->setFont(fixedFont);
-        matrixTable_->setItem(r, 1, item1);
-
-        // Column 2: Words
-        QStringList wordsList;
-        for (int i = 0; i < count / 2; ++i) {
-            uint16_t w = (static_cast<uint16_t>(buf[i * 2]) << 8) | static_cast<uint16_t>(buf[i * 2 + 1]);
-            wordsList << QStringLiteral("R%1: %2").arg(i).arg(QString::number(w, 16).toUpper().rightJustified(4, QLatin1Char('0')));
-        }
-        auto* item2 = new QTableWidgetItem(wordsList.join(QStringLiteral(", ")));
-        item2->setFont(fixedFont);
-        matrixTable_->setItem(r, 2, item2);
-
-        // Values derived from this permutation
-        QString floatStr;
-        QString signedStr;
-        QString unsignedStr;
-
-        if (precision_ == Precision::Float32) {
-            uint32_t uVal = (static_cast<uint32_t>(buf[0]) << 24) |
-                            (static_cast<uint32_t>(buf[1]) << 16) |
-                            (static_cast<uint32_t>(buf[2]) << 8)  |
-                            static_cast<uint32_t>(buf[3]);
-            float f = 0.0f;
-            std::memcpy(&f, &uVal, 4);
-            floatStr = formatDouble(f, 7);
-            int32_t s = 0;
-            std::memcpy(&s, &uVal, 4);
-            signedStr = QString::number(s);
-            unsignedStr = QString::number(uVal);
-        } else {
-            uint64_t uVal = 0;
-            for (int i = 0; i < 8; ++i) {
-                uVal = (uVal << 8) | static_cast<uint64_t>(buf[i]);
-            }
-            double d = 0.0;
-            std::memcpy(&d, &uVal, 8);
-            floatStr = formatDouble(d, 15);
-            int64_t s = 0;
-            std::memcpy(&s, &uVal, 8);
-            signedStr = QString::number(s);
-            unsignedStr = QString::number(uVal);
-        }
-
-        // Column 3: Float
-        auto* item3 = new QTableWidgetItem(floatStr);
-        item3->setFont(fixedFont);
-        matrixTable_->setItem(r, 3, item3);
-
-        // Column 4: Signed
-        auto* item4 = new QTableWidgetItem(signedStr);
-        item4->setFont(fixedFont);
-        matrixTable_->setItem(r, 4, item4);
-
-        // Column 5: Unsigned
-        auto* item5 = new QTableWidgetItem(unsignedStr);
-        item5->setFont(fixedFont);
-        matrixTable_->setItem(r, 5, item5);
-
-        // Column 6: Action Buttons (natural width, never stretched)
-        auto* actionContainer = new QWidget(matrixTable_);
-        auto* actionLayout = new QHBoxLayout(actionContainer);
-        actionLayout->setContentsMargins(4, 2, 4, 2);
-        actionLayout->setSpacing(4);
-
-        auto* copyHexBtn = new QPushButton(tr("Copy Hex"), actionContainer);
-        copyHexBtn->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
-        copyHexBtn->setMinimumHeight(24);
-        copyHexBtn->setStyleSheet(btnStyle);
-        copyHexBtn->setToolTip(tr("Copy Hex formatted bytes"));
-        connect(copyHexBtn, &QPushButton::clicked, this, [this, r]() { onCopyHexClicked(r); });
-        actionLayout->addWidget(copyHexBtn);
-
-        auto* copyWordsBtn = new QPushButton(tr("Copy Words"), actionContainer);
-        copyWordsBtn->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
-        copyWordsBtn->setMinimumHeight(24);
-        copyWordsBtn->setStyleSheet(btnStyle);
-        copyWordsBtn->setToolTip(tr("Copy Modbus Register Words"));
-        connect(copyWordsBtn, &QPushButton::clicked, this, [this, r]() { onCopyWordsClicked(r); });
-        actionLayout->addWidget(copyWordsBtn);
-
-        matrixTable_->setCellWidget(r, 6, actionContainer);
+    const QStringList cols{data.rawHex, data.registerWords, data.floatValue, data.signedValue, data.unsignedValue};
+    for (int c = 0; c < cols.size(); ++c) {
+        auto* item = new QTableWidgetItem(cols.at(c));
+        item->setFont(fixedFont);
+        matrixTable_->setItem(row, c + 1, item);
     }
 
-    updateMatrixColumnWidths();
-    updateMatrixTableHeight();
+    auto* actionContainer = new QWidget(matrixTable_);
+    auto* actionLayout = new QHBoxLayout(actionContainer);
+    actionLayout->setContentsMargins(4, 2, 4, 2);
+    actionLayout->setSpacing(4);
+    const QString btnStyle = common::theme_ui::neutralActionStyleSheet(palette());
+
+    auto* copyHexBtn = new QPushButton(tr("Copy Hex"), actionContainer);
+    copyHexBtn->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+    copyHexBtn->setMinimumHeight(24);
+    copyHexBtn->setStyleSheet(btnStyle);
+    copyHexBtn->setToolTip(tr("Copy Hex formatted bytes"));
+    connect(copyHexBtn, &QPushButton::clicked, this, [this, row]() { onCopyHexClicked(row); });
+    actionLayout->addWidget(copyHexBtn);
+
+    auto* copyWordsBtn = new QPushButton(tr("Copy Words"), actionContainer);
+    copyWordsBtn->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+    copyWordsBtn->setMinimumHeight(24);
+    copyWordsBtn->setStyleSheet(btnStyle);
+    copyWordsBtn->setToolTip(tr("Copy Modbus Register Words"));
+    connect(copyWordsBtn, &QPushButton::clicked, this, [this, row]() { onCopyWordsClicked(row); });
+    actionLayout->addWidget(copyWordsBtn);
+
+    matrixTable_->setCellWidget(row, 6, actionContainer);
 }
 
-void Ieee754ConverterWidget::updateMatrixColumnWidths()
-{
+void Ieee754ConverterWidget::renderBitfield(const model::BitfieldProjection& bitfield) {
+    if (!binaryFullLabel_ || !signBitLabel_ || !expBitsLabel_ || !fracBitsLabel_ || !formulaLabel_) return;
+
+    const QPalette& pal = palette();
+    const QString signHex = common::theme_ui::infoTextColor(pal).name(QColor::HexRgb);
+    const QString expHex = common::theme_ui::successTextColor(pal).name(QColor::HexRgb);
+    const QString fracHex = common::theme_ui::warningTextColor(pal).name(QColor::HexRgb);
+    binaryFullLabel_->setText(QStringLiteral("<span style='color: %1;'>%2</span> "
+                                             "<span style='color: %3;'>%4</span> "
+                                             "<span style='color: %5;'>%6</span>")
+                                  .arg(signHex, bitfield.signBits, expHex, bitfield.expBits, fracHex, bitfield.fracBits));
+    signBitLabel_->setText(bitfield.signText);
+    expBitsLabel_->setText(bitfield.expText);
+    fracBitsLabel_->setText(bitfield.fracText);
+    formulaLabel_->setText(bitfield.formulaText);
+}
+
+void Ieee754ConverterWidget::updateMatrixColumnWidths() {
     if (!matrixTable_) return;
     QHeaderView* header = matrixTable_->horizontalHeader();
     header->setSectionResizeMode(3, QHeaderView::ResizeToContents);
@@ -853,14 +502,12 @@ void Ieee754ConverterWidget::updateMatrixColumnWidths()
     for (int c = 0; c < matrixTable_->columnCount(); ++c) {
         totalNaturalWidth += matrixTable_->columnWidth(c);
     }
-    const int viewportWidth = matrixTable_->viewport()->width();
-    if (viewportWidth > totalNaturalWidth) {
+    if (matrixTable_->viewport()->width() > totalNaturalWidth) {
         header->setSectionResizeMode(3, QHeaderView::Stretch);
     }
 }
 
-void Ieee754ConverterWidget::updateMatrixTableHeight()
-{
+void Ieee754ConverterWidget::updateMatrixTableHeight() {
     if (!matrixTable_) return;
     matrixTable_->resizeRowsToContents();
     const int headerH = matrixTable_->horizontalHeader()->isVisible()
@@ -875,8 +522,7 @@ void Ieee754ConverterWidget::updateMatrixTableHeight()
     matrixTable_->setFixedHeight(std::max(120, totalH));
 }
 
-void Ieee754ConverterWidget::clearInputValidationErrors()
-{
+void Ieee754ConverterWidget::clearInputValidationErrors() {
     errorField_ = nullptr;
     errorReason_.clear();
     const QPalette& pal = palette();
@@ -892,8 +538,7 @@ void Ieee754ConverterWidget::clearInputValidationErrors()
     }
 }
 
-void Ieee754ConverterWidget::setFieldValidationError(QLineEdit* edit, const QString& reason)
-{
+void Ieee754ConverterWidget::setFieldValidationError(QLineEdit* edit, const QString& reason) {
     clearInputValidationErrors();
     errorField_ = edit;
     errorReason_ = reason;
@@ -908,174 +553,28 @@ void Ieee754ConverterWidget::setFieldValidationError(QLineEdit* edit, const QStr
     }
 }
 
-void Ieee754ConverterWidget::updateBitfieldBreakdown()
-{
-    if (!binaryFullLabel_ || !signBitLabel_ || !expBitsLabel_ || !fracBitsLabel_ || !formulaLabel_) {
-        return;
-    }
-    if (precision_ == Precision::Float32) {
-        updateFloat32Bitfield();
-    } else {
-        updateFloat64Bitfield();
-    }
-}
-
-void Ieee754ConverterWidget::updateFloat32Bitfield()
-{
-    const uint32_t u32 = static_cast<uint32_t>(rawData_);
-    const uint32_t sign = (u32 >> 31) & 0x01;
-    const uint32_t exp = (u32 >> 23) & 0xFF;
-    const uint32_t frac = u32 & 0x7FFFFF;
-
-    const QString binSign = QString::number(sign, 2);
-    const QString binExp = QString::number(exp, 2).rightJustified(8, QLatin1Char('0'));
-    const QString binFrac = QString::number(frac, 2).rightJustified(23, QLatin1Char('0'));
-    const QPalette& pal = palette();
-    const QString signHex = common::theme_ui::infoTextColor(pal).name(QColor::HexRgb);
-    const QString expHex = common::theme_ui::successTextColor(pal).name(QColor::HexRgb);
-    const QString fracColorHex = common::theme_ui::warningTextColor(pal).name(QColor::HexRgb);
-    binaryFullLabel_->setText(QStringLiteral("<span style='color: %1;'>%2</span> "
-                                             "<span style='color: %3;'>%4</span> "
-                                             "<span style='color: %5;'>%6</span>")
-                                  .arg(signHex, binSign, expHex, binExp, fracColorHex, binFrac));
-    signBitLabel_->setText(tr("Sign [Bit 31]: %1 (%2)").arg(sign).arg(sign == 0 ? tr("Positive +") : tr("Negative -")));
-
-    if (exp == 0xFF) {
-        expBitsLabel_->setText(tr("Exp [Bits 30-23]: 0xFF (Special: %1)").arg(frac == 0 ? tr("Infinity") : tr("NaN")));
-    } else if (exp == 0) {
-        expBitsLabel_->setText(tr("Exp [Bits 30-23]: 0 (Subnormal, 2^-126)"));
-    } else {
-        expBitsLabel_->setText(tr("Exp [Bits 30-23]: %1 (Actual: %1 - 127 = %2, 2^%2)")
-                                   .arg(exp).arg(static_cast<int>(exp) - 127));
-    }
-
-    double fracVal = 0.0;
-    for (int i = 0; i < 23; ++i) {
-        if ((frac >> (22 - i)) & 1) fracVal += std::pow(2.0, -(i + 1));
-    }
-    const double significand = (exp == 0) ? fracVal : (1.0 + fracVal);
-    const QString fracHex = QString::number(frac, 16).toUpper();
-    fracBitsLabel_->setText(tr("Mantissa [Bits 22-0]: %1 (Significand: %2)")
-                                .arg(fracHex.rightJustified(6, QLatin1Char('0'))).arg(significand, 0, 'g', 8));
-
-    float fVal = 0.0f;
-    std::memcpy(&fVal, &rawData_, 4);
-    if (exp == 0xFF) {
-        formulaLabel_->setText(frac == 0
-            ? tr("Formula: (-1)^%1 × ∞ = %2").arg(sign).arg(formatDouble(fVal, 7))
-            : tr("Formula: NaN (Exp = 0xFF, Frac = 0x%1 ≠ 0)").arg(fracHex));
-    } else if (exp == 0) {
-        formulaLabel_->setText(frac == 0
-            ? tr("Formula: (-1)^%1 × 0 = %2").arg(sign).arg(sign == 0 ? QStringLiteral("0") : QStringLiteral("-0"))
-            : tr("Formula: (-1)^%1 × 2^(-126) × (0 + 0x%2/2^23) = %3").arg(sign).arg(fracHex).arg(formatDouble(fVal, 7)));
-    } else {
-        formulaLabel_->setText(tr("Formula: (-1)^%1 × 2^(%2 - 127) × (1 + 0x%3/2^23) = %4")
-                                   .arg(sign).arg(exp).arg(fracHex).arg(formatDouble(fVal, 7)));
-    }
-}
-
-void Ieee754ConverterWidget::updateFloat64Bitfield()
-{
-    const uint64_t u64 = rawData_;
-    const uint64_t sign = (u64 >> 63) & 0x01;
-    const uint64_t exp = (u64 >> 52) & 0x7FF;
-    const uint64_t frac = u64 & 0x000FFFFFFFFFFFFFULL;
-
-    const QString binSign = QString::number(sign, 2);
-    const QString binExp = QString::number(exp, 2).rightJustified(11, QLatin1Char('0'));
-    const QString binFrac = QString::number(frac, 2).rightJustified(52, QLatin1Char('0'));
-    const QPalette& pal = palette();
-    const QString signHex = common::theme_ui::infoTextColor(pal).name(QColor::HexRgb);
-    const QString expHex = common::theme_ui::successTextColor(pal).name(QColor::HexRgb);
-    const QString fracColorHex = common::theme_ui::warningTextColor(pal).name(QColor::HexRgb);
-    binaryFullLabel_->setText(QStringLiteral("<span style='color: %1;'>%2</span> "
-                                             "<span style='color: %3;'>%4</span> "
-                                             "<span style='color: %5;'>%6</span>")
-                                  .arg(signHex, binSign, expHex, binExp, fracColorHex, binFrac));
-    signBitLabel_->setText(tr("Sign [Bit 63]: %1 (%2)").arg(sign).arg(sign == 0 ? tr("Positive +") : tr("Negative -")));
-
-    if (exp == 0x7FF) {
-        expBitsLabel_->setText(tr("Exp [Bits 62-52]: 0x7FF (Special: %1)").arg(frac == 0 ? tr("Infinity") : tr("NaN")));
-    } else if (exp == 0) {
-        expBitsLabel_->setText(tr("Exp [Bits 62-52]: 0 (Subnormal, 2^-1022)"));
-    } else {
-        expBitsLabel_->setText(tr("Exp [Bits 62-52]: %1 (Actual: %1 - 1023 = %2, 2^%2)")
-                                   .arg(exp).arg(static_cast<int>(exp) - 1023));
-    }
-
-    double fracVal = 0.0;
-    for (int i = 0; i < 52; ++i) {
-        if ((frac >> (51 - i)) & 1) fracVal += std::pow(2.0, -(i + 1));
-    }
-    const double significand = (exp == 0) ? fracVal : (1.0 + fracVal);
-    const QString fracHex = QString::number(frac, 16).toUpper();
-    fracBitsLabel_->setText(tr("Mantissa [Bits 51-0]: %1 (Significand: %2)")
-                                .arg(fracHex.rightJustified(13, QLatin1Char('0'))).arg(significand, 0, 'g', 15));
-
-    double dVal = 0.0;
-    std::memcpy(&dVal, &rawData_, 8);
-    if (exp == 0x7FF) {
-        formulaLabel_->setText(frac == 0
-            ? tr("Formula: (-1)^%1 × ∞ = %2").arg(sign).arg(formatDouble(dVal, 15))
-            : tr("Formula: NaN (Exp = 0x7FF, Frac = 0x%1 ≠ 0)").arg(fracHex));
-    } else if (exp == 0) {
-        formulaLabel_->setText(frac == 0
-            ? tr("Formula: (-1)^%1 × 0 = %2").arg(sign).arg(sign == 0 ? QStringLiteral("0") : QStringLiteral("-0"))
-            : tr("Formula: (-1)^%1 × 2^(-1022) × (0 + 0x%2/2^52) = %3").arg(sign).arg(fracHex).arg(formatDouble(dVal, 15)));
-    } else {
-        formulaLabel_->setText(tr("Formula: (-1)^%1 × 2^(%2 - 1023) × (1 + Frac) = %3")
-                                   .arg(sign).arg(exp).arg(formatDouble(dVal, 15)));
-    }
-}
-
-void Ieee754ConverterWidget::onCopyHexClicked(int row)
-{
+void Ieee754ConverterWidget::onCopyHexClicked(int row) {
     if (!matrixTable_ || row < 0 || row >= matrixTable_->rowCount()) return;
-    const auto* item = matrixTable_->item(row, 1);
-    if (item) {
+    if (const auto* item = matrixTable_->item(row, 1)) {
         copyToClipboard(item->text(), tr("Copied Hex: %1").arg(item->text()));
     }
 }
 
-void Ieee754ConverterWidget::onCopyWordsClicked(int row)
-{
+void Ieee754ConverterWidget::onCopyWordsClicked(int row) {
     if (!matrixTable_ || row < 0 || row >= matrixTable_->rowCount()) return;
-    const auto* item = matrixTable_->item(row, 2);
-    if (item) {
+    if (const auto* item = matrixTable_->item(row, 2)) {
         copyToClipboard(item->text(), tr("Copied Register Words: %1").arg(item->text()));
     }
 }
 
-void Ieee754ConverterWidget::copyToClipboard(const QString& text, const QString& successMsg)
-{
-    auto* clipboard = QGuiApplication::clipboard();
-    if (clipboard) {
+void Ieee754ConverterWidget::copyToClipboard(const QString& text, const QString& successMsg) {
+    if (auto* clipboard = QGuiApplication::clipboard()) {
         clipboard->setText(text);
     }
     emit copiedToClipboard(text);
     if (isVisible()) {
         QToolTip::showText(QCursor::pos(), successMsg, this, {}, 2000);
     }
-}
-
-QString Ieee754ConverterWidget::formatBinaryWithSpaces(uint64_t val, int bitCount) const
-{
-    QString s = QString::number(val, 2).rightJustified(bitCount, QLatin1Char('0'));
-    QString result;
-    for (int i = 0; i < s.length(); ++i) {
-        if (i > 0 && i % 4 == 0) result.append(QLatin1Char(' '));
-        result.append(s[i]);
-    }
-    return result;
-}
-
-QString Ieee754ConverterWidget::rawHexFormatted(const uint8_t* bytes, int count) const
-{
-    QStringList parts;
-    for (int i = 0; i < count; ++i) {
-        parts << QString::number(bytes[i], 16).toUpper().rightJustified(2, QLatin1Char('0'));
-    }
-    return parts.join(QLatin1Char(' '));
 }
 
 } // namespace ui::views::converter
