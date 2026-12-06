@@ -49,7 +49,7 @@ public:
     void appendEntries(const QList<LogEntry>& newEntries);
     void clearAll();
     void replaceEntries(const QList<LogEntry>& newEntries);
-    void setFilter(bool showTx, bool showRx, bool showSys, const QString& keyword);
+    void setFilter(bool showTx, bool showRx, bool showSys, const QString& keyword, bool warnErrorOnly = false);
     void reformatAll(const std::function<void(LogEntry&)>& formatter);
     [[nodiscard]] QString lineAt(int row) const;
     [[nodiscard]] LogEntry entryAt(int row) const;
@@ -71,6 +71,7 @@ private:
     bool showTx_ = true;
     bool showRx_ = true;
     bool showSys_ = true;
+    bool warnErrorOnly_ = false;
     QString filterKeyword_;
 };
 

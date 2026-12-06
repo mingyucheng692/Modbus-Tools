@@ -171,6 +171,51 @@ QString ui::common::theme_ui::statusBannerStyleSheet(const QPalette& palette, bo
                          "QFrame#modbusStatusBannerWidget QLabel, QFrame#modbusStatusBannerWidget QToolButton { color: #5d4037; background: transparent; border: none; }");
 }
 
+QString ui::common::theme_ui::checkableToggleStyleSheet(const QPalette& palette, ToggleTone tone) {
+    QColor accent;
+    switch (tone) {
+    case ToggleTone::Info:
+        accent = infoTextColor(palette);
+        break;
+    case ToggleTone::Success:
+        accent = successTextColor(palette);
+        break;
+    case ToggleTone::Warning:
+        accent = warningTextColor(palette);
+        break;
+    case ToggleTone::Danger:
+        accent = errorTextColor(palette);
+        break;
+    }
+    const bool dark = isDarkPalette(palette);
+    const int bgAlpha = dark ? 48 : 30;
+    const int hoverAlpha = dark ? 68 : 46;
+    const QString accentHex = accent.name(QColor::HexRgb);
+    const QString bgRgba = QStringLiteral("rgba(%1, %2, %3, %4)")
+        .arg(accent.red()).arg(accent.green()).arg(accent.blue()).arg(bgAlpha);
+    const QString hoverRgba = QStringLiteral("rgba(%1, %2, %3, %4)")
+        .arg(accent.red()).arg(accent.green()).arg(accent.blue()).arg(hoverAlpha);
+    return QStringLiteral(
+        "QPushButton:checked { background-color: %1; border: 1px solid %2; color: %2; "
+        "font-weight: 600; border-radius: 3px; padding: 3px 8px; } "
+        "QPushButton:checked:hover { background-color: %3; }")
+        .arg(bgRgba, accentHex, hoverRgba);
+}
+
+QString ui::common::theme_ui::primaryActionStyleSheet(const QPalette& palette) {
+    const QColor accent = infoTextColor(palette);
+    const QColor muted = mutedTextColor(palette);
+    const QString accentHex = accent.name(QColor::HexRgb);
+    const QString mutedHex = muted.name(QColor::HexRgb);
+    const QString hoverHex = accent.lighter(isDarkPalette(palette) ? 112 : 108).name(QColor::HexRgb);
+    return QStringLiteral(
+        "QPushButton { background-color: %1; border: 1px solid %1; color: #ffffff; "
+        "font-weight: 600; border-radius: 3px; padding: 3px 10px; } "
+        "QPushButton:hover { background-color: %2; border-color: %2; } "
+        "QPushButton:disabled { background-color: transparent; border: 1px solid %3; color: %3; font-weight: normal; }")
+        .arg(accentHex, hoverHex, mutedHex);
+}
+
 void ui::common::theme_ui::applyNavigationTheme(const QPalette& palette,
                                                  QWidget* navigationPane,
                                                  QToolButton* navigationToggleButton,

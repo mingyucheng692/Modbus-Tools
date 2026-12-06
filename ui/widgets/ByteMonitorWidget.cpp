@@ -7,7 +7,6 @@
 #include "infra/config/ISettingsService.h"
 #include <QApplication>
 #include <QButtonGroup>
-#include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
 #include <QDateTime>
@@ -25,6 +24,7 @@
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QScrollBar>
+#include <QShortcut>
 #include <QSignalBlocker>
 #include <QSizePolicy>
 #include <QTextEdit>
@@ -58,6 +58,23 @@ QString extractUdpPeerTag(const QString& clientLabel) {
     }
     const QString inner = clientLabel.mid(1, clientLabel.size() - 2);
     return inner.contains(QLatin1Char(':')) ? inner : QString();
+}
+
+int loadFilterPresetValue(infra::config::ISettingsService* settings, const QString& group) {
+    if (settings->contains(group + "/filterPreset")) {
+        return settings->value(group + "/filterPreset").toInt();
+    }
+    const bool showTx = settings->contains(group + "/showTx")
+        ? settings->value(group + "/showTx").toBool() : true;
+    const bool showRx = settings->contains(group + "/showRx")
+        ? settings->value(group + "/showRx").toBool() : true;
+    const bool showSys = settings->contains(group + "/showSys")
+        ? settings->value(group + "/showSys").toBool() : true;
+    if (showTx && !showRx && !showSys) return 1;
+    if (!showTx && showRx && !showSys) return 2;
+    if (showTx && showRx && !showSys) return 3;
+    if (!showTx && !showRx && showSys) return 4;
+    return 0;
 }
 
 } // anonymous namespace
@@ -119,7 +136,7 @@ void ByteMonitorWidget::setupUi() {
     updateRxEncodingVisibility();
     retranslateUi();
     updateStatsDisplay();
-    updateStatsStyles();
+    applyThemeStyles();
 }
 
 void ByteMonitorWidget::setupToolbar(QVBoxLayout* mainLayout) {
@@ -165,31 +182,27 @@ void ByteMonitorWidget::setupToolbar(QVBoxLayout* mainLayout) {
     rxEncodingCombo_->setMinimumWidth(68);
     leftLayout->addWidget(rxEncodingCombo_);
 
-    showTxCheck_ = new QCheckBox(toolbarLeft_);
-    showTxCheck_->setChecked(true);
-    showRxCheck_ = new QCheckBox(toolbarLeft_);
-    showRxCheck_->setChecked(true);
-    showSysCheck_ = new QCheckBox(toolbarLeft_);
-    showSysCheck_->setChecked(true);
-    leftLayout->addWidget(showTxCheck_);
-    leftLayout->addWidget(showRxCheck_);
-    leftLayout->addWidget(showSysCheck_);
+    filterCombo_ = new QComboBox(toolbarLeft_);
+    filterCombo_->setObjectName(QStringLiteral("byteMonitorFilterCombo"));
+    filterCombo_->setMinimumWidth(82);
+    leftLayout->addWidget(filterCombo_);
 
     filterEdit_ = new QLineEdit(toolbarLeft_);
     filterEdit_->setObjectName(QStringLiteral("byteMonitorFilterEdit"));
     filterEdit_->setClearButtonEnabled(true);
-    filterEdit_->setMinimumWidth(64);
-    filterEdit_->setMaximumWidth(140);
-    leftLayout->addWidget(filterEdit_);
-    leftLayout->addStretch(1);
+    filterEdit_->setMinimumWidth(96);
+    filterEdit_->setMaximumWidth(180);
+    leftLayout->addWidget(filterEdit_, 1);
 
     toolbarRight_ = new QWidget(this);
     auto* rightLayout = new QHBoxLayout(toolbarRight_);
     rightLayout->setContentsMargins(0, 0, 0, 0);
     rightLayout->setSpacing(4);
 
-    autoScrollCheck_ = new QCheckBox(toolbarRight_);
-    autoScrollCheck_->setChecked(true);
+    autoScrollBtn_ = new QPushButton(toolbarRight_);
+    autoScrollBtn_->setObjectName(QStringLiteral("byteMonitorAutoScrollBtn"));
+    autoScrollBtn_->setCheckable(true);
+    autoScrollBtn_->setChecked(true);
     pauseBtn_ = new QPushButton(toolbarRight_);
     pauseBtn_->setObjectName(QStringLiteral("byteMonitorPauseBtn"));
     pauseBtn_->setCheckable(true);
@@ -197,10 +210,13 @@ void ByteMonitorWidget::setupToolbar(QVBoxLayout* mainLayout) {
     clearBtn_->setObjectName(QStringLiteral("byteMonitorClearBtn"));
     saveBtn_ = new QPushButton(toolbarRight_);
     saveBtn_->setObjectName(QStringLiteral("byteMonitorSaveBtn"));
-    rightLayout->addWidget(autoScrollCheck_);
+    rightLayout->addWidget(autoScrollBtn_);
     rightLayout->addWidget(pauseBtn_);
     rightLayout->addWidget(clearBtn_);
     rightLayout->addWidget(saveBtn_);
+
+    findShortcut_ = new QShortcut(QKeySequence::Find, this);
+    findShortcut_->setContext(Qt::WidgetWithChildrenShortcut);
 
     applyToolbarLayout(false);
     mainLayout->addLayout(toolbarGrid_);
@@ -215,6 +231,9 @@ void ByteMonitorWidget::setupFooter(QVBoxLayout* mainLayout) {
 
     txStatsLabel_ = new QLabel(statsBar_);
     rxStatsLabel_ = new QLabel(statsBar_);
+    pausedBadgeLabel_ = new QLabel(statsBar_);
+    pausedBadgeLabel_->setObjectName(QStringLiteral("byteMonitorPausedBadge"));
+    pausedBadgeLabel_->setVisible(false);
     droppedStatsLabel_ = new QLabel(statsBar_);
     droppedStatsLabel_->setVisible(false);
     resetStatsBtn_ = new QPushButton(statsBar_);
@@ -223,6 +242,7 @@ void ByteMonitorWidget::setupFooter(QVBoxLayout* mainLayout) {
 
     statsLayout->addWidget(txStatsLabel_);
     statsLayout->addWidget(rxStatsLabel_);
+    statsLayout->addWidget(pausedBadgeLabel_);
     statsLayout->addWidget(droppedStatsLabel_);
     statsLayout->addStretch(1);
     statsLayout->addWidget(resetStatsBtn_);
@@ -235,31 +255,31 @@ void ByteMonitorWidget::setupConnections() {
             this, &ByteMonitorWidget::onTimestampFormatChanged);
     connect(rxEncodingCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &ByteMonitorWidget::onRxEncodingChanged);
+    connect(filterCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, &ByteMonitorWidget::onFilterPresetChanged);
 
-    connect(showTxCheck_, &QCheckBox::toggled, this, [this]() { applyLogFilter(); saveSettings(); });
-    connect(showRxCheck_, &QCheckBox::toggled, this, [this]() { applyLogFilter(); saveSettings(); });
-    connect(showSysCheck_, &QCheckBox::toggled, this, [this]() { applyLogFilter(); saveSettings(); });
     connect(filterEdit_, &QLineEdit::textChanged, this, [this]() {
         if (filterDebounceTimer_) {
             filterDebounceTimer_->start();
         }
     });
-
-    connect(autoScrollCheck_, &QCheckBox::toggled, this, [this](bool checked) {
-        if (checked && logView_ && !autoScrollSyncing_) {
-            logView_->scrollToBottom();
+    connect(findShortcut_, &QShortcut::activated, this, [this]() {
+        if (filterEdit_) {
+            filterEdit_->setFocus();
+            filterEdit_->selectAll();
         }
-        saveSettings();
     });
+
+    connect(autoScrollBtn_, &QPushButton::toggled, this, &ByteMonitorWidget::onAutoScrollToggled);
     if (logView_ && logView_->verticalScrollBar()) {
         connect(logView_->verticalScrollBar(), &QScrollBar::valueChanged, this, [this](int value) {
-            if (autoScrollSyncing_ || !autoScrollCheck_ || !autoScrollCheck_->isChecked()) {
+            if (autoScrollSyncing_ || !autoScrollBtn_ || !autoScrollBtn_->isChecked()) {
                 return;
             }
             const int maxVal = logView_->verticalScrollBar()->maximum();
             if (maxVal > 0 && (maxVal - value) > 2) {
                 autoScrollSyncing_ = true;
-                autoScrollCheck_->setChecked(false);
+                autoScrollBtn_->setChecked(false);
                 autoScrollSyncing_ = false;
             }
         });
@@ -311,11 +331,36 @@ void ByteMonitorWidget::applyLogFilter() {
     if (!logModel_) {
         return;
     }
-    const bool showTx = !showTxCheck_ || showTxCheck_->isChecked();
-    const bool showRx = !showRxCheck_ || showRxCheck_->isChecked();
-    const bool showSys = !showSysCheck_ || showSysCheck_->isChecked();
+    bool showTx = true;
+    bool showRx = true;
+    bool showSys = true;
+    bool warnErrorOnly = false;
+    switch (filterPreset_) {
+    case FilterPreset::All:
+        break;
+    case FilterPreset::Tx:
+        showRx = false;
+        showSys = false;
+        break;
+    case FilterPreset::Rx:
+        showTx = false;
+        showSys = false;
+        break;
+    case FilterPreset::TxRx:
+        showSys = false;
+        break;
+    case FilterPreset::Sys:
+        showTx = false;
+        showRx = false;
+        break;
+    case FilterPreset::WarnErr:
+        showTx = false;
+        showRx = false;
+        warnErrorOnly = true;
+        break;
+    }
     const QString keyword = filterEdit_ ? filterEdit_->text().trimmed() : QString();
-    logModel_->setFilter(showTx, showRx, showSys, keyword);
+    logModel_->setFilter(showTx, showRx, showSys, keyword, warnErrorOnly);
 }
 
 void ByteMonitorWidget::appendTx(const QByteArray& data) {
@@ -506,10 +551,29 @@ void ByteMonitorWidget::onTimestampFormatChanged(int index) {
     saveSettings();
 }
 
+void ByteMonitorWidget::onFilterPresetChanged(int index) {
+    if (!filterCombo_ || index < 0) {
+        return;
+    }
+    filterPreset_ = static_cast<FilterPreset>(qBound(0, filterCombo_->itemData(index).toInt(), 5));
+    applyLogFilter();
+    saveSettings();
+}
+
+void ByteMonitorWidget::onAutoScrollToggled(bool enabled) {
+    if (enabled && logView_ && !autoScrollSyncing_) {
+        logView_->scrollToBottom();
+    }
+    saveSettings();
+}
+
 void ByteMonitorWidget::onPauseToggled(bool checked) {
     paused_ = checked;
     if (pauseBtn_) {
         pauseBtn_->setText(paused_ ? tr("Resume") : tr("Pause"));
+    }
+    if (pausedBadgeLabel_) {
+        pausedBadgeLabel_->setVisible(paused_);
     }
     if (paused_) {
         if (flushTimer_) {
@@ -718,7 +782,7 @@ void ByteMonitorWidget::flushPending() {
             flushTimer_->start(kBacklogFlushIntervalMs);
         }
     }
-    if (autoScrollCheck_ && autoScrollCheck_->isChecked() && logView_) {
+    if (autoScrollBtn_ && autoScrollBtn_->isChecked() && logView_) {
         autoScrollSyncing_ = true;
         logView_->scrollToBottom();
         autoScrollSyncing_ = false;
@@ -737,6 +801,25 @@ QString ByteMonitorWidget::formatData(const QByteArray& data) const {
     return ui::common::byte_codec::formatHex(data);
 }
 
+void ByteMonitorWidget::applyThemeStyles() {
+    const QPalette& pal = palette();
+    const QString infoToggle = ui::common::theme_ui::checkableToggleStyleSheet(
+        pal, ui::common::theme_ui::ToggleTone::Info);
+    if (displayGroup_) {
+        for (auto* btn : displayGroup_->buttons()) {
+            btn->setStyleSheet(infoToggle);
+        }
+    }
+    if (autoScrollBtn_) {
+        autoScrollBtn_->setStyleSheet(infoToggle);
+    }
+    if (pauseBtn_) {
+        pauseBtn_->setStyleSheet(ui::common::theme_ui::checkableToggleStyleSheet(
+            pal, ui::common::theme_ui::ToggleTone::Warning));
+    }
+    updateStatsStyles();
+}
+
 void ByteMonitorWidget::updateStatsStyles() {
     const QPalette& pal = palette();
     if (txStatsLabel_) {
@@ -746,6 +829,10 @@ void ByteMonitorWidget::updateStatsStyles() {
     if (rxStatsLabel_) {
         rxStatsLabel_->setStyleSheet(ui::common::theme_ui::colorTextStyleSheet(
             ui::common::theme_ui::successTextColor(pal), true));
+    }
+    if (pausedBadgeLabel_) {
+        pausedBadgeLabel_->setStyleSheet(ui::common::theme_ui::colorTextStyleSheet(
+            ui::common::theme_ui::warningTextColor(pal), true));
     }
     if (droppedStatsLabel_) {
         droppedStatsLabel_->setStyleSheet(ui::common::theme_ui::colorTextStyleSheet(
@@ -778,7 +865,7 @@ void ByteMonitorWidget::rebuildDisplay() {
         return;
     }
     logModel_->reformatAll([this](LogEntry& entry) { reformatLogEntry(entry); });
-    if (autoScrollCheck_ && autoScrollCheck_->isChecked() && logView_ && !paused_) {
+    if (autoScrollBtn_ && autoScrollBtn_->isChecked() && logView_ && !paused_) {
         autoScrollSyncing_ = true;
         logView_->scrollToBottom();
         autoScrollSyncing_ = false;
@@ -804,22 +891,16 @@ void ByteMonitorWidget::loadSettings() {
     const int timestampFormat = settingsService_->value(settingsGroup_ + "/timestampFormat").toInt();
     const int rxEncoding = settingsService_->contains(settingsGroup_ + "/rxEncoding")
         ? settingsService_->value(settingsGroup_ + "/rxEncoding").toInt() : 0;
-    const bool showTx = settingsService_->contains(settingsGroup_ + "/showTx")
-        ? settingsService_->value(settingsGroup_ + "/showTx").toBool() : true;
-    const bool showRx = settingsService_->contains(settingsGroup_ + "/showRx")
-        ? settingsService_->value(settingsGroup_ + "/showRx").toBool() : true;
-    const bool showSys = settingsService_->contains(settingsGroup_ + "/showSys")
-        ? settingsService_->value(settingsGroup_ + "/showSys").toBool() : true;
     const bool autoScroll = settingsService_->contains(settingsGroup_ + "/autoScroll")
         ? settingsService_->value(settingsGroup_ + "/autoScroll").toBool() : true;
+
+    const int presetVal = loadFilterPresetValue(settingsService_, settingsGroup_);
 
     QSignalBlocker b1(displayGroup_);
     QSignalBlocker b2(timestampCombo_);
     QSignalBlocker b3(rxEncodingCombo_);
-    QSignalBlocker b4(showTxCheck_);
-    QSignalBlocker b5(showRxCheck_);
-    QSignalBlocker b6(showSysCheck_);
-    QSignalBlocker b7(autoScrollCheck_);
+    QSignalBlocker b4(filterCombo_);
+    QSignalBlocker b5(autoScrollBtn_);
 
     const int mode = qBound(0, displayMode, 2);
     displayMode_ = static_cast<DisplayMode>(mode);
@@ -831,10 +912,10 @@ void ByteMonitorWidget::loadSettings() {
     rxEncoding_ = ui::common::byte_codec::textEncodingFromInt(rxEncoding);
     const int encIdx = rxEncodingCombo_->findData(static_cast<int>(rxEncoding_));
     rxEncodingCombo_->setCurrentIndex(encIdx >= 0 ? encIdx : 0);
-    showTxCheck_->setChecked(showTx);
-    showRxCheck_->setChecked(showRx);
-    showSysCheck_->setChecked(showSys);
-    autoScrollCheck_->setChecked(autoScroll);
+    filterPreset_ = static_cast<FilterPreset>(qBound(0, presetVal, 5));
+    const int filterIdx = filterCombo_->findData(static_cast<int>(filterPreset_));
+    filterCombo_->setCurrentIndex(filterIdx >= 0 ? filterIdx : 0);
+    autoScrollBtn_->setChecked(autoScroll);
     updateRxEncodingVisibility();
 }
 
@@ -845,10 +926,8 @@ void ByteMonitorWidget::saveSettings() {
     settingsService_->setValue(settingsGroup_ + "/displayMode", static_cast<int>(displayMode_));
     settingsService_->setValue(settingsGroup_ + "/timestampFormat", static_cast<int>(timestampFormat_));
     settingsService_->setValue(settingsGroup_ + "/rxEncoding", static_cast<int>(rxEncoding_));
-    settingsService_->setValue(settingsGroup_ + "/showTx", showTxCheck_->isChecked());
-    settingsService_->setValue(settingsGroup_ + "/showRx", showRxCheck_->isChecked());
-    settingsService_->setValue(settingsGroup_ + "/showSys", showSysCheck_->isChecked());
-    settingsService_->setValue(settingsGroup_ + "/autoScroll", autoScrollCheck_->isChecked());
+    settingsService_->setValue(settingsGroup_ + "/filterPreset", static_cast<int>(filterPreset_));
+    settingsService_->setValue(settingsGroup_ + "/autoScroll", autoScrollBtn_->isChecked());
 }
 
 void ByteMonitorWidget::retranslateUi() {
@@ -868,12 +947,23 @@ void ByteMonitorWidget::retranslateUi() {
     if (rxEncodingCombo_) {
         rxEncodingCombo_->setToolTip(tr("Receive text decoding"));
     }
-    if (showTxCheck_) showTxCheck_->setText(tr("TX"));
-    if (showRxCheck_) showRxCheck_->setText(tr("RX"));
-    if (showSysCheck_) showSysCheck_->setText(tr("SYS"));
+    if (filterCombo_) {
+        QSignalBlocker b(filterCombo_);
+        filterCombo_->clear();
+        filterCombo_->addItem(tr("All"), static_cast<int>(FilterPreset::All));
+        filterCombo_->addItem(tr("TX"), static_cast<int>(FilterPreset::Tx));
+        filterCombo_->addItem(tr("RX"), static_cast<int>(FilterPreset::Rx));
+        filterCombo_->addItem(tr("TX + RX"), static_cast<int>(FilterPreset::TxRx));
+        filterCombo_->addItem(tr("SYS"), static_cast<int>(FilterPreset::Sys));
+        filterCombo_->addItem(tr("Warn & Err"), static_cast<int>(FilterPreset::WarnErr));
+        const int idx = filterCombo_->findData(static_cast<int>(filterPreset_));
+        filterCombo_->setCurrentIndex(idx >= 0 ? idx : 0);
+        filterCombo_->setToolTip(tr("Filter log entries by direction or severity"));
+    }
     if (filterEdit_) filterEdit_->setPlaceholderText(tr("Filter..."));
-    if (autoScrollCheck_) autoScrollCheck_->setText(tr("Auto Scroll"));
+    if (autoScrollBtn_) autoScrollBtn_->setText(tr("Auto Scroll"));
     if (pauseBtn_) pauseBtn_->setText(paused_ ? tr("Resume") : tr("Pause"));
+    if (pausedBadgeLabel_) pausedBadgeLabel_->setText(tr("[PAUSED]"));
     if (clearBtn_) clearBtn_->setText(tr("Clear"));
     if (saveBtn_) saveBtn_->setText(tr("Save"));
     if (resetStatsBtn_) resetStatsBtn_->setText(tr("Reset"));
@@ -906,7 +996,7 @@ void ByteMonitorWidget::changeEvent(QEvent* event) {
     if (event->type() == QEvent::LanguageChange) {
         retranslateUi();
     } else if (event->type() == QEvent::PaletteChange) {
-        updateStatsStyles();
+        applyThemeStyles();
         rebuildDisplay();
     }
     QWidget::changeEvent(event);

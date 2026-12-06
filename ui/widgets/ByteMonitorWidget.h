@@ -15,7 +15,6 @@
 #include "common/TrafficStats.h"
 
 class QButtonGroup;
-class QCheckBox;
 class QComboBox;
 class QEvent;
 class QGridLayout;
@@ -25,6 +24,7 @@ class QListView;
 class QPoint;
 class QPushButton;
 class QResizeEvent;
+class QShortcut;
 class QTimer;
 class QVBoxLayout;
 
@@ -89,6 +89,8 @@ private slots:
     void onDisplayModeChanged(int id);
     void onRxEncodingChanged(int index);
     void onTimestampFormatChanged(int index);
+    void onFilterPresetChanged(int index);
+    void onAutoScrollToggled(bool enabled);
     void onPauseToggled(bool checked);
     void onClearClicked();
     void onSaveClicked();
@@ -108,10 +110,20 @@ private:
         None = 2
     };
 
+    enum class FilterPreset {
+        All = 0,
+        Tx = 1,
+        Rx = 2,
+        TxRx = 3,
+        Sys = 4,
+        WarnErr = 5
+    };
+
     void setupUi();
     void setupToolbar(QVBoxLayout* mainLayout);
     void setupFooter(QVBoxLayout* mainLayout);
     void setupConnections();
+    void applyThemeStyles();
     void applyToolbarLayout(bool twoRow);
     void updateToolbarLayout(int availableWidth);
     void updateRxEncodingVisibility();
@@ -148,17 +160,17 @@ private:
     QButtonGroup* displayGroup_ = nullptr;
     QComboBox* timestampCombo_ = nullptr;
     QComboBox* rxEncodingCombo_ = nullptr;
-    QCheckBox* showTxCheck_ = nullptr;
-    QCheckBox* showRxCheck_ = nullptr;
-    QCheckBox* showSysCheck_ = nullptr;
+    QComboBox* filterCombo_ = nullptr;
     QLineEdit* filterEdit_ = nullptr;
     QTimer* filterDebounceTimer_ = nullptr;
-    QCheckBox* autoScrollCheck_ = nullptr;
+    QShortcut* findShortcut_ = nullptr;
+    QPushButton* autoScrollBtn_ = nullptr;
     QPushButton* pauseBtn_ = nullptr;
     QPushButton* clearBtn_ = nullptr;
     QPushButton* saveBtn_ = nullptr;
     QLabel* txStatsLabel_ = nullptr;
     QLabel* rxStatsLabel_ = nullptr;
+    QLabel* pausedBadgeLabel_ = nullptr;
     QLabel* droppedStatsLabel_ = nullptr;
     QPushButton* resetStatsBtn_ = nullptr;
     QWidget* statsBar_ = nullptr;
@@ -169,6 +181,7 @@ private:
 
     DisplayMode displayMode_ = DisplayMode::Hex;
     TimestampFormat timestampFormat_ = TimestampFormat::Absolute;
+    FilterPreset filterPreset_ = FilterPreset::All;
     ui::common::byte_codec::TextEncoding rxEncoding_ = ui::common::byte_codec::TextEncoding::Utf8;
     bool paused_ = false;
     QString settingsGroup_;

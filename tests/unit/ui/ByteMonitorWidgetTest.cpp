@@ -12,6 +12,7 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
@@ -141,16 +142,12 @@ TEST(ByteMonitorWidgetTest, StatsUpdateEvenWhenTxOrRxHidden) {
     auto* model = qobject_cast<ui::widgets::LogListModel*>(listView->model());
     ASSERT_NE(model, nullptr);
 
-    // Find showTx checkbox
-    QCheckBox* txCheck = nullptr;
-    for (auto* cb : widget.findChildren<QCheckBox*>()) {
-        if (cb->text() == QStringLiteral("TX")) {
-            txCheck = cb;
-            break;
-        }
-    }
-    ASSERT_NE(txCheck, nullptr);
-    txCheck->setChecked(false);
+    // Select RX-only filter preset so TX is hidden in view
+    auto* filterCombo = widget.findChild<QComboBox*>(QStringLiteral("byteMonitorFilterCombo"));
+    ASSERT_NE(filterCombo, nullptr);
+    const int rxIdx = filterCombo->findText(QStringLiteral("RX"));
+    ASSERT_GE(rxIdx, 0);
+    filterCombo->setCurrentIndex(rxIdx);
 
     // Send TX data while TX is hidden in view
     widget.appendTx(QByteArray::fromHex("01020304"));
@@ -294,6 +291,44 @@ TEST(ByteMonitorWidgetTest, SpaceShortcutDoesNotHijackFilterEdit) {
     QKeyEvent listSpace(QEvent::KeyPress, Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "));
     QApplication::sendEvent(listView, &listSpace);
     EXPECT_TRUE(pauseBtn->isChecked());
+}
+
+TEST(ByteMonitorWidgetTest, FilterComboWarnErrAndAutoScrollButtonThemeToggle) {
+    tests::mocks::FakeSettingsService settings;
+    ui::widgets::ByteMonitorWidget widget(&settings);
+    auto* listView = widget.findChild<QListView*>(QStringLiteral("byteMonitorLogView"));
+    auto* filterCombo = widget.findChild<QComboBox*>(QStringLiteral("byteMonitorFilterCombo"));
+    auto* autoScrollBtn = widget.findChild<QPushButton*>(QStringLiteral("byteMonitorAutoScrollBtn"));
+    auto* pauseBtn = widget.findChild<QPushButton*>(QStringLiteral("byteMonitorPauseBtn"));
+    auto* pausedBadge = widget.findChild<QLabel*>(QStringLiteral("byteMonitorPausedBadge"));
+    ASSERT_NE(listView, nullptr);
+    ASSERT_NE(filterCombo, nullptr);
+    ASSERT_NE(autoScrollBtn, nullptr);
+    ASSERT_NE(pauseBtn, nullptr);
+    ASSERT_NE(pausedBadge, nullptr);
+
+    auto* model = qobject_cast<ui::widgets::LogListModel*>(listView->model());
+    ASSERT_NE(model, nullptr);
+    EXPECT_TRUE(autoScrollBtn->isCheckable());
+    EXPECT_TRUE(autoScrollBtn->isChecked());
+    EXPECT_FALSE(pausedBadge->isVisible());
+
+    widget.appendInfo(QStringLiteral("info-msg"));
+    widget.appendWarn(QStringLiteral("warn-msg"));
+    widget.appendError(QStringLiteral("err-msg"));
+    pumpUntil([&]() { return model->rowCount() == 3; });
+
+    const int warnErrIdx = filterCombo->findText(QStringLiteral("Warn & Err"));
+    ASSERT_GE(warnErrIdx, 0);
+    filterCombo->setCurrentIndex(warnErrIdx);
+    EXPECT_EQ(model->rowCount(), 2);
+    EXPECT_TRUE(model->lineAt(0).contains(QStringLiteral("warn-msg")));
+    EXPECT_TRUE(model->lineAt(1).contains(QStringLiteral("err-msg")));
+
+    pauseBtn->click();
+    EXPECT_FALSE(pausedBadge->isHidden());
+    const QString expectedWarnHex = ui::common::theme_ui::warningTextColor(widget.palette()).name(QColor::HexRgb);
+    EXPECT_TRUE(pauseBtn->styleSheet().contains(expectedWarnHex));
 }
 
 } // namespace

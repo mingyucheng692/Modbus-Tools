@@ -13,22 +13,28 @@ LogListModel::LogListModel(QObject* parent)
     : LogListModel(config::Ui::kTrafficMonitorMaxBlockCount, parent) {}
 
 bool LogListModel::isFilterActive() const noexcept {
-    return !showTx_ || !showRx_ || !showSys_ || !filterKeyword_.isEmpty();
+    return !showTx_ || !showRx_ || !showSys_ || warnErrorOnly_ || !filterKeyword_.isEmpty();
 }
 
 bool LogListModel::matchesFilter(const LogEntry& entry) const {
-    switch (entry.kind) {
-    case LogEntry::Kind::Tx:
-        if (!showTx_) return false;
-        break;
-    case LogEntry::Kind::Rx:
-        if (!showRx_) return false;
-        break;
-    case LogEntry::Kind::Info:
-    case LogEntry::Kind::Warn:
-    case LogEntry::Kind::Error:
-        if (!showSys_) return false;
-        break;
+    if (warnErrorOnly_) {
+        if (entry.kind != LogEntry::Kind::Warn && entry.kind != LogEntry::Kind::Error) {
+            return false;
+        }
+    } else {
+        switch (entry.kind) {
+        case LogEntry::Kind::Tx:
+            if (!showTx_) return false;
+            break;
+        case LogEntry::Kind::Rx:
+            if (!showRx_) return false;
+            break;
+        case LogEntry::Kind::Info:
+        case LogEntry::Kind::Warn:
+        case LogEntry::Kind::Error:
+            if (!showSys_) return false;
+            break;
+        }
     }
     if (!filterKeyword_.isEmpty() && !entry.text.contains(filterKeyword_, Qt::CaseInsensitive)) {
         return false;
@@ -185,15 +191,16 @@ void LogListModel::replaceEntries(const QList<LogEntry>& newEntries) {
     endResetModel();
 }
 
-void LogListModel::setFilter(bool showTx, bool showRx, bool showSys, const QString& keyword) {
+void LogListModel::setFilter(bool showTx, bool showRx, bool showSys, const QString& keyword, bool warnErrorOnly) {
     if (showTx_ == showTx && showRx_ == showRx && showSys_ == showSys &&
-        filterKeyword_ == keyword) {
+        warnErrorOnly_ == warnErrorOnly && filterKeyword_ == keyword) {
         return;
     }
     beginResetModel();
     showTx_ = showTx;
     showRx_ = showRx;
     showSys_ = showSys;
+    warnErrorOnly_ = warnErrorOnly;
     filterKeyword_ = keyword;
     rebuildFilterIndex();
     endResetModel();

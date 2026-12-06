@@ -15,6 +15,13 @@ class QWidget;
 
 namespace ui::common::theme_ui {
 
+enum class ToggleTone {
+    Info,
+    Success,
+    Warning,
+    Danger
+};
+
 [[nodiscard]] bool isDarkPalette(const QPalette& palette) noexcept;
 [[nodiscard]] QColor mutedTextColor(const QPalette& palette) noexcept;
 [[nodiscard]] QColor errorTextColor(const QPalette& palette) noexcept;
@@ -24,6 +31,8 @@ namespace ui::common::theme_ui {
 [[nodiscard]] QString colorTextStyleSheet(const QColor& color, bool bold = false);
 [[nodiscard]] QString inputErrorBorderStyleSheet(const QPalette& palette, const QString& selector = {});
 [[nodiscard]] QString statusBannerStyleSheet(const QPalette& palette, bool isError);
+[[nodiscard]] QString checkableToggleStyleSheet(const QPalette& palette, ToggleTone tone);
+[[nodiscard]] QString primaryActionStyleSheet(const QPalette& palette);
 
 void applyNavigationTheme(const QPalette& palette,
                           QWidget* navigationPane,
