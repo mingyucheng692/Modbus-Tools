@@ -153,7 +153,36 @@ void FrameDecodedTableView::restoreRowSelection(const QVector<int>& rows)
     selectionModel()->select(selection, QItemSelectionModel::ClearAndSelect);
 }
 
-void FrameDecodedTableView::renderProjectedRow(int rowIndex, const DecodedRegisterRow& row, const QColor& mutedColor)
+void FrameDecodedTableView::applyRowThemeColors(int rowIndex)
+{
+    auto* typeItem = item(rowIndex, 4);
+    auto* scaleItem = item(rowIndex, 5);
+    if (!typeItem || !scaleItem) return;
+
+    const QColor mutedColor = ui::common::theme_ui::mutedTextColor(palette());
+    const QColor highlightColor = ui::common::theme_ui::infoTextColor(palette());
+    if (!(typeItem->flags() & Qt::ItemIsEditable)) {
+        for (int c = 4; c <= 7; ++c) {
+            if (auto* cell = item(rowIndex, c)) {
+                cell->setForeground(mutedColor);
+            }
+        }
+        return;
+    }
+
+    const QColor softBg(highlightColor.red(), highlightColor.green(), highlightColor.blue(), 24);
+    auto styleCell = [&highlightColor, &softBg](QTableWidgetItem* cell, bool emphasized) {
+        QFont f = cell->font();
+        f.setBold(emphasized);
+        cell->setFont(f);
+        cell->setData(Qt::ForegroundRole, emphasized ? QVariant(highlightColor) : QVariant());
+        cell->setData(Qt::BackgroundRole, emphasized ? QVariant(softBg) : QVariant());
+    };
+    styleCell(typeItem, typeItem->data(Qt::UserRole + 2).toBool());
+    styleCell(scaleItem, scaleItem->data(Qt::UserRole + 2).toBool());
+}
+
+void FrameDecodedTableView::renderProjectedRow(int rowIndex, const DecodedRegisterRow& row)
 {
     auto makeReadOnly = [](const QString& text) {
         auto* cell = new QTableWidgetItem(text);
@@ -163,38 +192,34 @@ void FrameDecodedTableView::renderProjectedRow(int rowIndex, const DecodedRegist
 
     auto* addrItem = makeReadOnly(row.displayAddress);
     addrItem->setData(Qt::UserRole, row.address);
-    setItem(rowIndex, 0, addrItem);
-    setItem(rowIndex, 1, makeReadOnly(row.hexText));
-    setItem(rowIndex, 2, makeReadOnly(row.decimalText));
-    setItem(rowIndex, 3, makeReadOnly(row.binaryText));
-
+    auto* hexItem = makeReadOnly(row.hexText);
+    auto* decItem = makeReadOnly(row.decimalText);
+    auto* valItem = makeReadOnly(row.valueText);
     auto* typeItem = new QTableWidgetItem(row.typeText);
     auto* scaleItem = new QTableWidgetItem(row.scaleText);
-    auto* valItem = makeReadOnly(row.valueText);
     auto* descItem = new QTableWidgetItem(row.descriptionText);
 
     if (row.isSubordinate) {
         typeItem->setFlags(addrItem->flags());
         scaleItem->setFlags(addrItem->flags());
-        descItem->setFlags(descItem->flags() | Qt::ItemIsEditable);
-        for (auto* subCell : {typeItem, scaleItem, valItem, descItem}) {
-            subCell->setForeground(mutedColor);
-        }
     } else {
         typeItem->setData(Qt::UserRole + 1, row.defaultTypeText);
         typeItem->setData(Qt::UserRole, row.typeUserRole);
-        typeItem->setFlags(typeItem->flags() | Qt::ItemIsEditable);
-        scaleItem->setFlags(scaleItem->flags() | Qt::ItemIsEditable);
-        descItem->setFlags(descItem->flags() | Qt::ItemIsEditable);
+        typeItem->setData(Qt::UserRole + 2, row.hasCustomType);
+        scaleItem->setData(Qt::UserRole + 2, row.hasCustomScale);
         if (!row.tooltipText.isEmpty()) {
-            descItem->setToolTip(row.tooltipText);
+            for (auto* tipCell : {hexItem, decItem, valItem, descItem}) {
+                tipCell->setToolTip(row.tooltipText);
+            }
         }
     }
 
-    setItem(rowIndex, 4, typeItem);
-    setItem(rowIndex, 5, scaleItem);
-    setItem(rowIndex, 6, valItem);
-    setItem(rowIndex, 7, descItem);
+    const QList<QTableWidgetItem*> cells{addrItem, hexItem, decItem, makeReadOnly(row.binaryText),
+                                         typeItem, scaleItem, valItem, descItem};
+    for (int col = 0; col < cells.size(); ++col) {
+        setItem(rowIndex, col, cells[col]);
+    }
+    applyRowThemeColors(rowIndex);
 }
 
 void FrameDecodedTableView::renderData(const ParseResult& result,
@@ -218,10 +243,9 @@ void FrameDecodedTableView::renderData(const ParseResult& result,
         return;
     }
 
-    const QColor mutedColor = ui::common::theme_ui::mutedTextColor(palette());
     setRowCount(rows.size());
     for (int i = 0; i < rows.size(); ++i) {
-        renderProjectedRow(i, rows[i], mutedColor);
+        renderProjectedRow(i, rows[i]);
     }
 
     isUpdatingTable_ = false;
@@ -396,17 +420,12 @@ void FrameDecodedTableView::keyPressEvent(QKeyEvent* event)
 void FrameDecodedTableView::changeEvent(QEvent* event)
 {
     if (event && event->type() == QEvent::PaletteChange && currentResult_.isValid) {
-        const QColor mutedColor = ui::common::theme_ui::mutedTextColor(palette());
+        const bool prevUpdating = isUpdatingTable_;
+        isUpdatingTable_ = true;
         for (int r = 0; r < rowCount(); ++r) {
-            const auto* typeItem = item(r, 4);
-            if (typeItem && !(typeItem->flags() & Qt::ItemIsEditable)) {
-                for (int c = 4; c <= 7; ++c) {
-                    if (auto* cell = item(r, c)) {
-                        cell->setForeground(mutedColor);
-                    }
-                }
-            }
+            applyRowThemeColors(r);
         }
+        isUpdatingTable_ = prevUpdating;
     }
     QTableWidget::changeEvent(event);
 }

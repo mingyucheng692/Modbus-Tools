@@ -4,6 +4,7 @@
 #include "AnalyzerExporter.h"
 #include "ValueFormatter.h"
 #include "modbus/base/ModbusProtocolChecks.h"
+#include "modbus/base/RegisterValueDecoder.h"
 #include <QCoreApplication>
 #include <cmath>
 
@@ -248,6 +249,53 @@ void populateSubordinateRow(DecodedRegisterRow& row,
         : meta.description;
 }
 
+QString registerOrderLabel(modbus::base::RegisterOrder order) {
+    switch (order) {
+    case modbus::base::RegisterOrder::ABCD: return QStringLiteral("ABCD");
+    case modbus::base::RegisterOrder::BADC: return QStringLiteral("BADC");
+    case modbus::base::RegisterOrder::CDAB: return QStringLiteral("CDAB");
+    case modbus::base::RegisterOrder::DCBA: return QStringLiteral("DCBA");
+    }
+    return QStringLiteral("ABCD");
+}
+
+QString buildMultiDecodeLines(const QVector<modbus::parser::DataItem>& items,
+                              int startIndex,
+                              modbus::base::RegisterOrder order) {
+    const QByteArray w1 = combineRowBytes(items, startIndex, 1);
+    if (w1.size() < 2) {
+        return {};
+    }
+    const QString orderTag = registerOrderLabel(order);
+    QStringList lines;
+    lines << trProj("Interpretations:");
+    auto appendDecoded = [&lines, order](const QString& label, const QByteArray& bytes, RegisterDataType type) {
+        const auto decoded = modbus::codec::decodeRegister(bytes, type, order);
+        if (decoded.isValid) {
+            lines << QStringLiteral("  %1: %2").arg(label, decoded.displayText);
+        }
+    };
+    appendDecoded(QStringLiteral("UInt16"), w1, RegisterDataType::UInt16);
+    appendDecoded(QStringLiteral("Int16"), w1, RegisterDataType::Int16);
+    const QByteArray w2 = combineRowBytes(items, startIndex, 2);
+    if (w2.size() == 4) {
+        appendDecoded(QStringLiteral("Float32 (%1)").arg(orderTag), w2, RegisterDataType::Float32);
+        appendDecoded(QStringLiteral("Int32 (%1)").arg(orderTag), w2, RegisterDataType::Int32);
+        appendDecoded(QStringLiteral("UInt32 (%1)").arg(orderTag), w2, RegisterDataType::UInt32);
+    }
+    const QByteArray w4 = combineRowBytes(items, startIndex, 4);
+    if (w4.size() == 8) {
+        appendDecoded(QStringLiteral("Float64 (%1)").arg(orderTag), w4, RegisterDataType::Float64);
+    }
+    return lines.join(QLatin1Char('\n'));
+}
+
+QString combineTooltipSections(const QString& primary, const QString& multiLines) {
+    if (primary.isEmpty()) return multiLines;
+    if (multiLines.isEmpty()) return primary;
+    return primary + QStringLiteral("\n\n") + multiLines;
+}
+
 } // namespace
 
 StructureNode buildFrameStructureTree(const ParseResult& result, bool isLiveMode) {
@@ -281,6 +329,31 @@ StructureNode buildFrameStructureTree(const ParseResult& result, bool isLiveMode
     return root;
 }
 
+QString buildPayloadSummary(const ParseResult& result) {
+    if (result.isException) {
+        return trProj("Exception 0x%1")
+            .arg(static_cast<int>(result.exceptionCode), 2, 16, QChar('0')).toUpper();
+    }
+    if (!result.dataItems.isEmpty()) {
+        const bool isBoolPayload = result.dataItems.first().value.typeId() == QMetaType::Bool;
+        return isBoolPayload
+            ? trProj("%1 Bits").arg(result.dataItems.size())
+            : trProj("%1 Regs").arg(result.dataItems.size());
+    }
+    return trProj("%1 Bytes").arg(result.rawFrame.size());
+}
+
+QString buildSummaryStatusLine(const ParseResult& result, const QString& protocolText, bool isLiveMode) {
+    if (isLiveMode) {
+        return trProj("Live Data Received at %1")
+            .arg(result.timestamp.toLocalTime().toString(QStringLiteral("HH:mm:ss.zzz")));
+    }
+    QString status = trProj("Success (%1)").arg(protocolText);
+    if (result.isForced) status += QStringLiteral(" [") + trProj("Forced Parsing") + QStringLiteral("]");
+    if (!result.warnings.isEmpty()) status += QStringLiteral(" (") + trProj("Warnings") + QStringLiteral(")");
+    return status;
+}
+
 FrameSummaryData buildFrameSummary(const ParseResult& result, bool isLiveMode) {
     FrameSummaryData summary;
     summary.valid = result.isValid;
@@ -298,30 +371,16 @@ FrameSummaryData buildFrameSummary(const ParseResult& result, bool isLiveMode) {
         return summary;
     }
 
-    const bool hasPduAddress = result.type == FrameType::Request
+    summary.addressFromPdu = result.type == FrameType::Request
         || result.functionCode == modbus::base::FunctionCode::WriteSingleCoil
         || result.functionCode == modbus::base::FunctionCode::WriteSingleRegister
         || result.functionCode == modbus::base::FunctionCode::WriteMultipleCoils
         || result.functionCode == modbus::base::FunctionCode::WriteMultipleRegisters;
-    summary.addressFromPdu = hasPduAddress;
-
+    summary.payloadSummaryText = buildPayloadSummary(result);
     if (result.protocol == ProtocolType::Rtu || result.protocol == ProtocolType::Ascii) {
         summary.checksumText = result.checksumValid ? trProj("Checksum OK") : trProj("Checksum Invalid");
     }
-
-    if (isLiveMode) {
-        summary.statusLineText = trProj("Live Data Received at %1")
-            .arg(result.timestamp.toLocalTime().toString(QStringLiteral("HH:mm:ss.zzz")));
-    } else {
-        QString status = trProj("Success (%1)").arg(summary.protocolText);
-        if (result.isForced) {
-            status += QStringLiteral(" [") + trProj("Forced Parsing") + QStringLiteral("]");
-        }
-        if (summary.hasWarnings) {
-            status += QStringLiteral(" (") + trProj("Warnings") + QStringLiteral(")");
-        }
-        summary.statusLineText = status;
-    }
+    summary.statusLineText = buildSummaryStatusLine(result, summary.protocolText, isLiveMode);
     return summary;
 }
 
@@ -369,14 +428,16 @@ QVector<DecodedRegisterRow> buildDecodedRegisterRows(
             row.tooltipText = meta.description;
         } else if (availableWords < wordsNeeded) {
             row.valueText = trProj("<Incomplete>");
-            row.tooltipText = trProj("Incomplete register bytes for %1").arg(registerDataTypeToString(effectiveType));
+            const QString incompleteTip = trProj("Incomplete register bytes for %1").arg(registerDataTypeToString(effectiveType));
+            row.tooltipText = combineTooltipSections(incompleteTip, buildMultiDecodeLines(result.dataItems, i, order));
         } else {
             subordinateRemaining = wordsNeeded - 1;
             subordinateParentType = effectiveType;
             subordinateWordIndex = 1;
             parentAddress = itemData.address;
             row.valueText = value_formatter::formatScaledValue(combinedBytes, meta, effectiveType, order);
-            row.tooltipText = value_formatter::buildDescriptionTooltip(combinedBytes, meta, effectiveType, order);
+            const QString baseTip = value_formatter::buildDescriptionTooltip(combinedBytes, meta, effectiveType, order);
+            row.tooltipText = combineTooltipSections(baseTip, buildMultiDecodeLines(result.dataItems, i, order));
         }
 
         row.hasCustomType = meta.customType.has_value();

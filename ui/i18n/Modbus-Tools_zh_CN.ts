@@ -2562,9 +2562,49 @@ Choose update method:</source>
         <source>Decode Type</source>
         <translation>解码类型</translation>
     </message>
+    <message>
+        <source>Hide History (Ctrl+H)</source>
+        <translation>隐藏历史记录 (Ctrl+H)</translation>
+    </message>
+    <message>
+        <source>Show History (Ctrl+H)</source>
+        <translation>显示历史记录 (Ctrl+H)</translation>
+    </message>
+    <message>
+        <source>ID %1</source>
+        <translation>从站 %1</translation>
+    </message>
+    <message>
+        <source>FC %1</source>
+        <translation>功能码 %1</translation>
+    </message>
+    <message>
+        <source>Protocol frame structure is unavailable in Live Mode</source>
+        <translation>实时联动模式下协议帧结构不可用</translation>
+    </message>
 </context>
 <context>
     <name>modbus::analyzer::FrameProjection</name>
+    <message>
+        <source>Interpretations:</source>
+        <translation>多类型解析:</translation>
+    </message>
+    <message>
+        <source>Exception 0x%1</source>
+        <translation>异常 0x%1</translation>
+    </message>
+    <message>
+        <source>%1 Bits</source>
+        <translation>%1 位</translation>
+    </message>
+    <message>
+        <source>%1 Regs</source>
+        <translation>%1 寄存器</translation>
+    </message>
+    <message>
+        <source>%1 Bytes</source>
+        <translation>%1 字节</translation>
+    </message>
     <message>
         <source>TCP</source>
         <translation>TCP</translation>

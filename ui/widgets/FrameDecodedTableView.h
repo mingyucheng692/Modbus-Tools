@@ -58,7 +58,8 @@ private slots:
 private:
     void setupTable();
     void notifyStateChanged();
-    void renderProjectedRow(int rowIndex, const ::modbus::analyzer::DecodedRegisterRow& row, const QColor& mutedColor);
+    void renderProjectedRow(int rowIndex, const ::modbus::analyzer::DecodedRegisterRow& row);
+    void applyRowThemeColors(int rowIndex);
     void restoreRowSelection(const QVector<int>& rows);
     [[nodiscard]] QVector<uint16_t> collectRowAddresses() const;
     [[nodiscard]] QVector<bool> collectEditableFlags() const;

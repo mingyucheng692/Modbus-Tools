@@ -3,6 +3,7 @@
 #include "views/analyzer/FrameAnalyzerView.h"
 #include "Config.h"
 #include "application/analyzer/FrameAnalyzerPresenter.h"
+#include "common/ThemeUi.h"
 #include "widgets/FrameDecodedTableView.h"
 #include "widgets/FrameStructureTreeWidget.h"
 #include <QAction>
@@ -10,7 +11,8 @@
 #include <QComboBox>
 #include <QEvent>
 #include <QFileDialog>
-#include <QGroupBox>
+#include <QFrame>
+#include <QGridLayout>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -18,20 +20,86 @@
 #include <QListWidget>
 #include <QMenu>
 #include <QMessageBox>
+#include <QMimeData>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QRegularExpressionValidator>
 #include <QResizeEvent>
 #include <QSignalBlocker>
 #include <QSplitter>
+#include <QStackedWidget>
 #include <QTabWidget>
+#include <QTimer>
 #include <QVBoxLayout>
+#include <functional>
 #include <memory>
 
 using namespace ::modbus::parser;
 using namespace ::modbus::analyzer;
 
 namespace ui::views::analyzer {
+
+namespace {
+
+constexpr int kInputWrapEnterWidth = 600;
+constexpr int kInputWrapExitWidth = 640;
+constexpr int kResultWrapEnterWidth = 600;
+constexpr int kResultWrapExitWidth = 640;
+constexpr int kAutoReparseDebounceMs = 150;
+constexpr int kPasteHexDigitThreshold = 6;
+constexpr int kMaxBannerSummaryLength = 96;
+
+class HexPastePlainTextEdit final : public QPlainTextEdit {
+public:
+    explicit HexPastePlainTextEdit(std::function<void()> onPaste, QWidget* parent = nullptr)
+        : QPlainTextEdit(parent), onPaste_(std::move(onPaste)) {}
+
+protected:
+    void insertFromMimeData(const QMimeData* source) override {
+        QPlainTextEdit::insertFromMimeData(source);
+        if (onPaste_) {
+            onPaste_();
+        }
+    }
+
+private:
+    std::function<void()> onPaste_;
+};
+
+QString buildBannerStyleSheet(const QPalette& palette, const QString& objectName,
+                              const QColor& accent, int bgAlpha, int borderAlpha) {
+    QColor tintBg = accent;
+    tintBg.setAlpha(ui::common::theme_ui::isDarkPalette(palette) ? bgAlpha + 12 : bgAlpha);
+    QColor border = accent;
+    border.setAlpha(borderAlpha);
+    return QStringLiteral(
+        "#%1 { background-color: rgba(%2, %3, %4, %5); border: 1px solid rgba(%6, %7, %8, %9); "
+        "border-radius: 4px; padding: 4px 8px; }")
+        .arg(objectName)
+        .arg(tintBg.red()).arg(tintBg.green()).arg(tintBg.blue()).arg(tintBg.alpha())
+        .arg(border.red()).arg(border.green()).arg(border.blue()).arg(border.alpha());
+}
+
+bool looksLikePasteableFrame(const QString& text) {
+    const QString trimmed = text.trimmed();
+    if (trimmed.contains(QLatin1Char(':'))) {
+        return trimmed.size() >= kPasteHexDigitThreshold;
+    }
+    int hexDigits = 0;
+    for (const QChar ch : trimmed) {
+        const char c = ch.toLatin1();
+        const bool isHex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+        if (isHex) {
+            ++hexDigits;
+            if (hexDigits >= kPasteHexDigitThreshold) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+} // namespace
 
 namespace modbus = ::modbus;
 using ui::application::analyzer::AnalyzerSettingsSnapshot;
@@ -49,7 +117,10 @@ FrameAnalyzerView::FrameAnalyzerView(infra::config::ISettingsService* settingsSe
             this, &FrameAnalyzerView::onParseFinished);
 
     setupUi();
+    setupTimersAndShortcuts();
     applySettingsFromPresenter();
+    applyThemeStyles();
+    updateAdaptiveLayout();
 }
 
 FrameAnalyzerView::~FrameAnalyzerView()
@@ -64,83 +135,33 @@ void FrameAnalyzerView::setupUi()
     mainLayout->setContentsMargins(8, 8, 8, 8);
     mainLayout->setSpacing(6);
 
-    createInputGroup();
-    createResultGroup();
+    topModeStack_ = new QStackedWidget(this);
+    manualInputPane_ = createManualInputPane();
+    liveBanner_ = createLiveBannerPane();
+    topModeStack_->addWidget(manualInputPane_);
+    topModeStack_->addWidget(liveBanner_);
+
+    createResultPane();
 
     mainSplitter_ = new QSplitter(Qt::Vertical, this);
     mainSplitter_->setChildrenCollapsible(false);
     mainSplitter_->setHandleWidth(6);
-    mainSplitter_->addWidget(inputGroup_);
-    mainSplitter_->addWidget(resultGroup_);
+    mainSplitter_->addWidget(topModeStack_);
+    mainSplitter_->addWidget(resultPane_);
     mainSplitter_->setStretchFactor(0, 0);
     mainSplitter_->setStretchFactor(1, 1);
-    mainSplitter_->setSizes({config::Ui::kFrameAnalyzerDefaultInputHeight,
-                             config::Ui::kFrameAnalyzerDefaultResultsHeight});
+    savedManualInputHeight_ = config::Ui::kFrameAnalyzerDefaultInputHeight;
+    mainSplitter_->setSizes({savedManualInputHeight_, config::Ui::kFrameAnalyzerDefaultResultsHeight});
     mainLayout->addWidget(mainSplitter_, 1);
     retranslateUi();
 }
 
-void FrameAnalyzerView::createInputGroup()
+void FrameAnalyzerView::setupTimersAndShortcuts()
 {
-    inputGroup_ = new QGroupBox(this);
-    auto* groupLayout = new QVBoxLayout(inputGroup_);
-    auto* controlsLayout = new QHBoxLayout();
-
-    protocolLabel_ = new QLabel(this);
-    protocolCombo_ = new QComboBox(this);
-    protocolCombo_->setObjectName(QStringLiteral("frameAnalyzerProtocolCombo"));
-    protocolCombo_->addItem(QString(), QVariant::fromValue(ProtocolType::Unknown));
-    protocolCombo_->addItem(QString(), QVariant::fromValue(ProtocolType::Tcp));
-    protocolCombo_->addItem(QString(), QVariant::fromValue(ProtocolType::Rtu));
-    protocolCombo_->addItem(QString(), QVariant::fromValue(ProtocolType::Ascii));
-    protocolCombo_->setMinimumContentsLength(8);
-    protocolCombo_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    controlsLayout->addWidget(protocolLabel_);
-    controlsLayout->addWidget(protocolCombo_);
-    controlsLayout->addSpacing(6);
-
-    startAddrLabel_ = new QLabel(this);
-    startAddrEdit_ = new QLineEdit(this);
-    startAddrEdit_->setFixedWidth(64);
-    startAddrEdit_->setValidator(new QRegularExpressionValidator(QRegularExpression(QStringLiteral("[0-9a-fA-FxXHh]*")), this));
-    connect(startAddrEdit_, &QLineEdit::textChanged, this, [this]() { persistCurrentSettings(); });
-    controlsLayout->addWidget(startAddrLabel_);
-    controlsLayout->addWidget(startAddrEdit_);
-    controlsLayout->addStretch();
-
-    auto* actionsContainer = new QWidget(this);
-    auto* actionsLayout = new QHBoxLayout(actionsContainer);
-    actionsLayout->setContentsMargins(0, 0, 0, 0);
-    actionsLayout->setSpacing(4);
-
-    clearBtn_ = new QPushButton(this);
-    clearBtn_->setObjectName(QStringLiteral("frameAnalyzerClearBtn"));
-    clearBtn_->setMinimumWidth(0);
-    connect(clearBtn_, &QPushButton::clicked, this, &FrameAnalyzerView::onClearClicked);
-    actionsLayout->addWidget(clearBtn_);
-
-    pasteAndParseBtn_ = new QPushButton(this);
-    pasteAndParseBtn_->setObjectName(QStringLiteral("frameAnalyzerPasteBtn"));
-    pasteAndParseBtn_->setMinimumWidth(0);
-    pasteAndParseBtn_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_V));
-    connect(pasteAndParseBtn_, &QPushButton::clicked, this, &FrameAnalyzerView::onPasteAndParseClicked);
-    actionsLayout->addWidget(pasteAndParseBtn_);
-
-    parseBtn_ = new QPushButton(this);
-    parseBtn_->setObjectName(QStringLiteral("frameAnalyzerParseBtn"));
-    parseBtn_->setMinimumWidth(0);
-    parseBtn_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Return));
-    parseBtn_->setDefault(true);
-    connect(parseBtn_, &QPushButton::clicked, this, &FrameAnalyzerView::onParseClicked);
-    actionsLayout->addWidget(parseBtn_);
-
-    controlsLayout->addWidget(actionsContainer, 0, Qt::AlignRight);
-    groupLayout->addLayout(controlsLayout);
-
-    inputEditor_ = new QPlainTextEdit(this);
-    inputEditor_->setLineWrapMode(QPlainTextEdit::WidgetWidth);
-    inputEditor_->setMinimumHeight(64);
-    inputEditor_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    autoReparseTimer_ = new QTimer(this);
+    autoReparseTimer_->setSingleShot(true);
+    autoReparseTimer_->setInterval(kAutoReparseDebounceMs);
+    connect(autoReparseTimer_, &QTimer::timeout, this, &FrameAnalyzerView::onAutoReparseTimeout);
 
     formatInputAction_ = new QAction(this);
     formatInputAction_->setObjectName(QStringLiteral("frameAnalyzerFormatAction"));
@@ -148,7 +169,84 @@ void FrameAnalyzerView::createInputGroup()
     formatInputAction_->setShortcutContext(Qt::WidgetWithChildrenShortcut);
     connect(formatInputAction_, &QAction::triggered, this, &FrameAnalyzerView::onFormatInputTriggered);
     addAction(formatInputAction_);
+}
 
+QWidget* FrameAnalyzerView::createInputLeftControls(QWidget* parent)
+{
+    auto* leftGroup = new QWidget(parent);
+    auto* leftLayout = new QHBoxLayout(leftGroup);
+    leftLayout->setContentsMargins(0, 0, 0, 0);
+    leftLayout->setSpacing(6);
+
+    protocolLabel_ = new QLabel(leftGroup);
+    protocolCombo_ = new QComboBox(leftGroup);
+    protocolCombo_->setObjectName(QStringLiteral("frameAnalyzerProtocolCombo"));
+    for (ProtocolType p : {ProtocolType::Unknown, ProtocolType::Tcp, ProtocolType::Rtu, ProtocolType::Ascii}) {
+        protocolCombo_->addItem(QString(), QVariant::fromValue(p));
+    }
+    protocolCombo_->setMinimumContentsLength(8);
+    protocolCombo_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    connect(protocolCombo_, qOverload<int>(&QComboBox::currentIndexChanged),
+            this, &FrameAnalyzerView::onProtocolOrStartAddrChanged);
+
+    startAddrLabel_ = new QLabel(leftGroup);
+    startAddrEdit_ = new QLineEdit(leftGroup);
+    startAddrEdit_->setFixedWidth(64);
+    startAddrEdit_->setValidator(new QRegularExpressionValidator(QRegularExpression(QStringLiteral("[0-9a-fA-FxXHh]*")), this));
+    connect(startAddrEdit_, &QLineEdit::textChanged, this, &FrameAnalyzerView::onProtocolOrStartAddrChanged);
+
+    leftLayout->addWidget(protocolLabel_);
+    leftLayout->addWidget(protocolCombo_);
+    leftLayout->addWidget(startAddrLabel_);
+    leftLayout->addWidget(startAddrEdit_);
+    return leftGroup;
+}
+
+QWidget* FrameAnalyzerView::createInputActionsContainer(QWidget* parent)
+{
+    auto* container = new QWidget(parent);
+    auto* actionsLayout = new QHBoxLayout(container);
+    actionsLayout->setContentsMargins(0, 0, 0, 0);
+    actionsLayout->setSpacing(4);
+    clearBtn_ = new QPushButton(container);
+    clearBtn_->setObjectName(QStringLiteral("frameAnalyzerClearBtn"));
+    pasteAndParseBtn_ = new QPushButton(container);
+    pasteAndParseBtn_->setObjectName(QStringLiteral("frameAnalyzerPasteBtn"));
+    pasteAndParseBtn_->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_V));
+    parseBtn_ = new QPushButton(container);
+    parseBtn_->setObjectName(QStringLiteral("frameAnalyzerParseBtn"));
+    parseBtn_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Return));
+    parseBtn_->setDefault(true);
+    for (auto* btn : {clearBtn_, pasteAndParseBtn_, parseBtn_}) {
+        btn->setMinimumWidth(0);
+        actionsLayout->addWidget(btn);
+    }
+    connect(clearBtn_, &QPushButton::clicked, this, &FrameAnalyzerView::onClearClicked);
+    connect(pasteAndParseBtn_, &QPushButton::clicked, this, &FrameAnalyzerView::onPasteAndParseClicked);
+    connect(parseBtn_, &QPushButton::clicked, this, &FrameAnalyzerView::onParseClicked);
+    return container;
+}
+
+QWidget* FrameAnalyzerView::createManualInputPane()
+{
+    auto* pane = new QWidget(this);
+    auto* paneLayout = new QVBoxLayout(pane);
+    paneLayout->setContentsMargins(0, 0, 0, 0);
+    paneLayout->setSpacing(6);
+
+    inputActionsContainer_ = createInputActionsContainer(pane);
+    inputControlsLayout_ = new QGridLayout();
+    inputControlsLayout_->setContentsMargins(0, 0, 0, 0);
+    inputControlsLayout_->setSpacing(6);
+    inputControlsLayout_->addWidget(createInputLeftControls(pane), 0, 0, Qt::AlignLeft | Qt::AlignVCenter);
+    inputControlsLayout_->setColumnStretch(1, 1);
+    inputControlsLayout_->addWidget(inputActionsContainer_, 0, 2, Qt::AlignRight | Qt::AlignVCenter);
+    paneLayout->addLayout(inputControlsLayout_);
+
+    inputEditor_ = new HexPastePlainTextEdit([this]() { onInputPasted(); }, pane);
+    inputEditor_->setLineWrapMode(QPlainTextEdit::WidgetWidth);
+    inputEditor_->setMinimumHeight(56);
+    inputEditor_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     inputEditor_->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(inputEditor_, &QPlainTextEdit::customContextMenuRequested, this, [this](const QPoint& pos) {
         std::unique_ptr<QMenu> menu(inputEditor_->createStandardContextMenu());
@@ -156,132 +254,102 @@ void FrameAnalyzerView::createInputGroup()
         menu->addAction(formatInputAction_);
         menu->exec(inputEditor_->mapToGlobal(pos));
     });
-
-    groupLayout->addWidget(inputEditor_);
-    inputGroup_->setMinimumHeight(0);
+    paneLayout->addWidget(inputEditor_, 1);
+    return pane;
 }
 
-void FrameAnalyzerView::createResultGroup()
+QFrame* FrameAnalyzerView::createLiveBannerPane()
 {
-    resultGroup_ = new QGroupBox(this);
-    auto* groupLayout = new QVBoxLayout(resultGroup_);
-    createResultToolbar(groupLayout);
+    auto* banner = new QFrame(this);
+    banner->setObjectName(QStringLiteral("frameAnalyzerLiveBanner"));
+    banner->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 
-    resultTabs_ = new QTabWidget(this);
-    structureTree_ = new FrameStructureTreeWidget(this);
-    resultTabs_->addTab(structureTree_, QString());
+    auto* layout = new QHBoxLayout(banner);
+    layout->setContentsMargins(10, 6, 10, 6);
+    layout->setSpacing(8);
 
-    dataTable_ = new FrameDecodedTableView(this);
+    liveProtocolBadge_ = new QLabel(banner);
+    liveTipLabel_ = new QLabel(banner);
+    liveTipLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+
+    linkagePauseBtn_ = new QPushButton(banner);
+    linkagePauseBtn_->setCheckable(true);
+    linkagePauseBtn_->setMinimumHeight(26);
+    connect(linkagePauseBtn_, &QPushButton::clicked, this, [this]() { emit linkagePauseToggled(!isLivePaused_); });
+
+    linkageStopBtn_ = new QPushButton(banner);
+    linkageStopBtn_->setMinimumHeight(26);
+    connect(linkageStopBtn_, &QPushButton::clicked, this, [this]() { emit linkageStopRequested(); });
+
+    layout->addWidget(liveProtocolBadge_);
+    layout->addWidget(liveTipLabel_, 1);
+    layout->addWidget(linkagePauseBtn_);
+    layout->addWidget(linkageStopBtn_);
+    return banner;
+}
+
+void FrameAnalyzerView::createResultPane()
+{
+    resultPane_ = new QWidget(this);
+    auto* paneLayout = new QVBoxLayout(resultPane_);
+    paneLayout->setContentsMargins(0, 0, 0, 0);
+    paneLayout->setSpacing(6);
+
+    summaryBannerLabel_ = new QLabel(resultPane_);
+    summaryBannerLabel_->setObjectName(QStringLiteral("frameAnalyzerSummaryBanner"));
+    summaryBannerLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    summaryBannerLabel_->setTextFormat(Qt::PlainText);
+    paneLayout->addWidget(summaryBannerLabel_);
+
+    createResultToolbar(paneLayout);
+
+    resultTabs_ = new QTabWidget(resultPane_);
+    structureTree_ = new FrameStructureTreeWidget(resultTabs_);
+    dataTable_ = new FrameDecodedTableView(resultTabs_);
     connect(dataTable_, &FrameDecodedTableView::selectionOrCustomTypeStateChanged,
             this, [this](int count, bool hasCustom) { updateResetButtonState(count, hasCustom); });
     connect(dataTable_, &FrameDecodedTableView::metadataChanged,
             this, [this]() { emit metadataSnapshotChanged(dataTable_->metadataMap()); });
+
+    resultTabs_->addTab(structureTree_, QString());
     resultTabs_->addTab(dataTable_, QString());
 
-    contentSplitter_ = new QSplitter(Qt::Horizontal, this);
+    contentSplitter_ = new QSplitter(Qt::Horizontal, resultPane_);
     contentSplitter_->addWidget(resultTabs_);
     createHistoryDrawer();
-    contentSplitter_->addWidget(historyGroup_);
+    contentSplitter_->addWidget(historyDrawer_);
     contentSplitter_->setStretchFactor(0, 1);
     contentSplitter_->setStretchFactor(1, 0);
     contentSplitter_->setSizes({800, config::Ui::kFrameAnalyzerDefaultHistoryWidth});
-    groupLayout->addWidget(contentSplitter_);
-
-    updateAdaptiveLayout();
+    paneLayout->addWidget(contentSplitter_, 1);
 }
 
-void FrameAnalyzerView::createResultToolbar(QVBoxLayout* groupLayout)
+QWidget* FrameAnalyzerView::createResultDecodeContainer()
 {
-    auto* resultToolbarLayout = new QHBoxLayout();
-    resultToolbarLayout->setContentsMargins(0, 0, 0, 0);
-    resultToolbarLayout->setSpacing(6);
+    auto* container = new QWidget(resultPane_);
+    auto* decodeLayout = new QHBoxLayout(container);
+    decodeLayout->setContentsMargins(0, 0, 0, 0);
+    decodeLayout->setSpacing(6);
 
-    addStatusAndLiveControls(resultToolbarLayout);
-    resultToolbarLayout->addStretch();
-    addDecodeAndOrderControls(resultToolbarLayout);
-    resultToolbarLayout->addSpacing(6);
-    addExportAndHistoryControls(resultToolbarLayout);
-
-    groupLayout->addLayout(resultToolbarLayout);
-}
-
-void FrameAnalyzerView::addStatusAndLiveControls(QHBoxLayout* toolbarLayout)
-{
-    auto* statusContainer = new QWidget(this);
-    auto* statusAreaLayout = new QVBoxLayout(statusContainer);
-    statusAreaLayout->setContentsMargins(0, 0, 0, 0);
-    statusAreaLayout->setSpacing(2);
-
-    auto* statusLineLayout = new QHBoxLayout();
-    statusLineLayout->setContentsMargins(0, 0, 0, 0);
-    statusLineLayout->setSpacing(4);
-    statusTitleLabel_ = new QLabel(this);
-    statusTitleLabel_->setStyleSheet(QStringLiteral("color: gray;"));
-    statusLabel_ = new QLabel(this);
-    statusLabel_->setStyleSheet(QStringLiteral("font-weight: bold; color: gray;"));
-    statusLineLayout->addWidget(statusTitleLabel_);
-    statusLineLayout->addWidget(statusLabel_);
-    statusLineLayout->addStretch();
-    statusAreaLayout->addLayout(statusLineLayout);
-
-    linkageTipLabel_ = new QLabel(this);
-    linkageTipLabel_->setStyleSheet(QStringLiteral("color: #10B981; font-size: 11px; font-weight: normal;"));
-    linkageTipLabel_->setVisible(false);
-    statusAreaLayout->addWidget(linkageTipLabel_);
-    toolbarLayout->addWidget(statusContainer);
-
-    auto* liveContainer = new QWidget(this);
-    auto* liveLayout = new QHBoxLayout(liveContainer);
-    liveLayout->setContentsMargins(0, 0, 0, 0);
-    liveLayout->setSpacing(4);
-
-    liveLabel_ = new QLabel(this);
-    liveLabel_->setStyleSheet(QStringLiteral("color: #10B981; font-weight: bold; padding: 2px 6px; border: 1px solid #10B981; border-radius: 4px;"));
-    liveLabel_->setVisible(false);
-    liveLayout->addWidget(liveLabel_);
-
-    linkagePauseBtn_ = new QPushButton(this);
-    linkagePauseBtn_->setMinimumHeight(28);
-    linkagePauseBtn_->setVisible(false);
-    connect(linkagePauseBtn_, &QPushButton::clicked, this, [this]() { emit linkagePauseToggled(!isLivePaused_); });
-    liveLayout->addWidget(linkagePauseBtn_);
-
-    linkageStopBtn_ = new QPushButton(this);
-    linkageStopBtn_->setStyleSheet(QStringLiteral("color: #EF4444; border: 1px solid #EF4444; background-color: transparent; font-weight: bold; padding: 0 10px; border-radius: 4px;"));
-    linkageStopBtn_->setMinimumHeight(28);
-    linkageStopBtn_->setVisible(false);
-    connect(linkageStopBtn_, &QPushButton::clicked, this, [this]() { emit linkageStopRequested(); });
-    liveLayout->addWidget(linkageStopBtn_);
-    toolbarLayout->addWidget(liveContainer);
-}
-
-void FrameAnalyzerView::addDecodeAndOrderControls(QHBoxLayout* toolbarLayout)
-{
-    decodeTypeLabel_ = new QLabel(this);
-    decodeTypeCombo_ = new QComboBox(this);
+    decodeTypeLabel_ = new QLabel(container);
+    decodeTypeCombo_ = new QComboBox(container);
     decodeTypeCombo_->setObjectName(QStringLiteral("frameAnalyzerDecodeTypeCombo"));
-    decodeTypeCombo_->addItem(QString(), static_cast<int>(RegisterDataType::UInt16));
-    decodeTypeCombo_->addItem(QString(), static_cast<int>(RegisterDataType::Int16));
-    decodeTypeCombo_->addItem(QString(), static_cast<int>(RegisterDataType::Float32));
-    decodeTypeCombo_->addItem(QString(), static_cast<int>(RegisterDataType::Int32));
-    decodeTypeCombo_->addItem(QString(), static_cast<int>(RegisterDataType::UInt32));
-    decodeTypeCombo_->addItem(QString(), static_cast<int>(RegisterDataType::Float64));
+    for (RegisterDataType t : {RegisterDataType::UInt16, RegisterDataType::Int16, RegisterDataType::Float32,
+                               RegisterDataType::Int32, RegisterDataType::UInt32, RegisterDataType::Float64}) {
+        decodeTypeCombo_->addItem(QString(), static_cast<int>(t));
+    }
     decodeTypeCombo_->setMinimumContentsLength(6);
     decodeTypeCombo_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     connect(decodeTypeCombo_, qOverload<int>(&QComboBox::currentIndexChanged),
             this, &FrameAnalyzerView::onDecodeTypeChanged);
-    toolbarLayout->addWidget(decodeTypeLabel_);
-    toolbarLayout->addWidget(decodeTypeCombo_);
 
-    resetTypesBtn_ = new QPushButton(this);
+    resetTypesBtn_ = new QPushButton(container);
     resetTypesBtn_->setMinimumHeight(28);
-    resetTypesBtn_->setEnabled(false);
+    resetTypesBtn_->setVisible(false);
     connect(resetTypesBtn_, &QPushButton::clicked, this, &FrameAnalyzerView::onResetTypesClicked);
-    toolbarLayout->addWidget(resetTypesBtn_);
-    toolbarLayout->addSpacing(6);
 
-    registerOrderLabel_ = new QLabel(this);
-    registerOrderCombo_ = new QComboBox(this);
+    registerOrderLabel_ = new QLabel(container);
+    registerOrderCombo_ = new QComboBox(container);
     registerOrderCombo_->setObjectName(QStringLiteral("frameAnalyzerOrderCombo"));
     registerOrderCombo_->addItem(QStringLiteral("ABCD"), static_cast<int>(modbus::base::RegisterOrder::ABCD));
     registerOrderCombo_->addItem(QStringLiteral("BADC"), static_cast<int>(modbus::base::RegisterOrder::BADC));
@@ -290,37 +358,60 @@ void FrameAnalyzerView::addDecodeAndOrderControls(QHBoxLayout* toolbarLayout)
     registerOrderCombo_->setMinimumWidth(60);
     connect(registerOrderCombo_, qOverload<int>(&QComboBox::currentIndexChanged),
             this, &FrameAnalyzerView::onRegisterOrderChanged);
-    toolbarLayout->addWidget(registerOrderLabel_);
-    toolbarLayout->addWidget(registerOrderCombo_);
+
+    for (QWidget* w : {static_cast<QWidget*>(decodeTypeLabel_), static_cast<QWidget*>(decodeTypeCombo_),
+                       static_cast<QWidget*>(resetTypesBtn_), static_cast<QWidget*>(registerOrderLabel_),
+                       static_cast<QWidget*>(registerOrderCombo_)}) {
+        decodeLayout->addWidget(w);
+    }
+    return container;
 }
 
-void FrameAnalyzerView::addExportAndHistoryControls(QHBoxLayout* toolbarLayout)
+QWidget* FrameAnalyzerView::createResultActionsContainer()
 {
+    resultActionsContainer_ = new QWidget(resultPane_);
+    auto* actionLayout = new QHBoxLayout(resultActionsContainer_);
+    actionLayout->setContentsMargins(0, 0, 0, 0);
+    actionLayout->setSpacing(6);
     createConfigMenu();
-    toolbarLayout->addWidget(configMenuBtn_);
 
-    exportCsvBtn_ = new QPushButton(this);
+    exportCsvBtn_ = new QPushButton(resultActionsContainer_);
     exportCsvBtn_->setObjectName(QStringLiteral("frameAnalyzerCsvBtn"));
-    exportCsvBtn_->setMinimumWidth(0);
     exportCsvBtn_->setMinimumHeight(28);
     connect(exportCsvBtn_, &QPushButton::clicked, this, &FrameAnalyzerView::onExportCsvClicked);
-    toolbarLayout->addWidget(exportCsvBtn_);
 
-    historyToggleBtn_ = new QPushButton(this);
+    historyToggleBtn_ = new QPushButton(resultActionsContainer_);
     historyToggleBtn_->setObjectName(QStringLiteral("frameAnalyzerHistoryToggleBtn"));
     historyToggleBtn_->setCheckable(true);
     historyToggleBtn_->setChecked(true);
-    historyToggleBtn_->setMinimumWidth(0);
     historyToggleBtn_->setMinimumHeight(28);
+    historyToggleBtn_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_H));
     connect(historyToggleBtn_, &QPushButton::toggled, this, &FrameAnalyzerView::onHistoryToggled);
-    toolbarLayout->addWidget(historyToggleBtn_);
+
+    actionLayout->addWidget(configMenuBtn_);
+    actionLayout->addWidget(exportCsvBtn_);
+    actionLayout->addWidget(historyToggleBtn_);
+    return resultActionsContainer_;
+}
+
+void FrameAnalyzerView::createResultToolbar(QVBoxLayout* paneLayout)
+{
+    resultDecodeContainer_ = createResultDecodeContainer();
+    resultActionsContainer_ = createResultActionsContainer();
+
+    resultToolbarLayout_ = new QGridLayout();
+    resultToolbarLayout_->setContentsMargins(0, 0, 0, 0);
+    resultToolbarLayout_->setSpacing(6);
+    resultToolbarLayout_->addWidget(resultDecodeContainer_, 0, 0, Qt::AlignLeft | Qt::AlignVCenter);
+    resultToolbarLayout_->setColumnStretch(1, 1);
+    resultToolbarLayout_->addWidget(resultActionsContainer_, 0, 2, Qt::AlignRight | Qt::AlignVCenter);
+    paneLayout->addLayout(resultToolbarLayout_);
 }
 
 void FrameAnalyzerView::createConfigMenu()
 {
-    configMenuBtn_ = new QPushButton(this);
+    configMenuBtn_ = new QPushButton(resultActionsContainer_);
     configMenuBtn_->setObjectName(QStringLiteral("frameAnalyzerConfigBtn"));
-    configMenuBtn_->setMinimumWidth(0);
     configMenuBtn_->setMinimumHeight(28);
 
     configMenu_ = new QMenu(configMenuBtn_);
@@ -336,24 +427,43 @@ void FrameAnalyzerView::createConfigMenu()
 
 void FrameAnalyzerView::createHistoryDrawer()
 {
-    historyGroup_ = new QGroupBox(this);
-    auto* historyLayout = new QVBoxLayout(historyGroup_);
-    historyList_ = new QListWidget(this);
-    historyLayout->addWidget(historyList_);
-    clearHistoryBtn_ = new QPushButton(this);
-    connect(clearHistoryBtn_, &QPushButton::clicked, this, &FrameAnalyzerView::onClearHistoryClicked);
-    historyLayout->addWidget(clearHistoryBtn_);
+    historyDrawer_ = new QWidget(resultPane_);
+    auto* drawerLayout = new QVBoxLayout(historyDrawer_);
+    drawerLayout->setContentsMargins(4, 0, 0, 0);
+    drawerLayout->setSpacing(4);
+
+    auto* headerLayout = new QHBoxLayout();
+    headerLayout->setContentsMargins(0, 0, 0, 0);
+    headerLayout->setSpacing(4);
+
+    historyTitleLabel_ = new QLabel(historyDrawer_);
+    QFont headerFont = historyTitleLabel_->font();
+    headerFont.setBold(true);
+    historyTitleLabel_->setFont(headerFont);
+
+    historyClearBtn_ = new QPushButton(historyDrawer_);
+    historyClearBtn_->setObjectName(QStringLiteral("frameAnalyzerHistoryClearBtn"));
+    historyClearBtn_->setFlat(true);
+    connect(historyClearBtn_, &QPushButton::clicked, this, &FrameAnalyzerView::onClearHistoryClicked);
+
+    headerLayout->addWidget(historyTitleLabel_);
+    headerLayout->addStretch();
+    headerLayout->addWidget(historyClearBtn_);
+    drawerLayout->addLayout(headerLayout);
+
+    historyList_ = new QListWidget(historyDrawer_);
+    drawerLayout->addWidget(historyList_, 1);
     connect(historyList_, &QListWidget::currentRowChanged, this, &FrameAnalyzerView::onHistorySelectionChanged);
 }
 
 void FrameAnalyzerView::onDecodeTypeChanged(int /*index*/)
 {
-    if (!decodeTypeCombo_) return;
+    if (!decodeTypeCombo_ || isUpdatingProgrammatically_) return;
     globalDataType_ = static_cast<RegisterDataType>(decodeTypeCombo_->currentData().toInt());
     persistCurrentSettings();
     const ParseResult& activeResult = (isLiveMode_ && lastLiveResult_.isValid) ? lastLiveResult_ : currentResult_;
     if (activeResult.isValid) {
-        renderResult(activeResult);
+        renderResult(activeResult, false);
     } else if (!isLiveMode_ && inputEditor_ && !inputEditor_->toPlainText().trimmed().isEmpty()) {
         onParseClicked();
     }
@@ -361,14 +471,49 @@ void FrameAnalyzerView::onDecodeTypeChanged(int /*index*/)
 
 void FrameAnalyzerView::onRegisterOrderChanged(int index)
 {
-    if (!registerOrderCombo_ || index < 0) return;
+    if (!registerOrderCombo_ || index < 0 || isUpdatingProgrammatically_) return;
     registerOrder_ = static_cast<modbus::base::RegisterOrder>(registerOrderCombo_->itemData(index).toInt());
     persistCurrentSettings();
     const ParseResult& activeResult = (isLiveMode_ && lastLiveResult_.isValid) ? lastLiveResult_ : currentResult_;
     if (activeResult.isValid) {
-        renderResult(activeResult);
+        renderResult(activeResult, false);
     } else if (!isLiveMode_ && inputEditor_ && !inputEditor_->toPlainText().trimmed().isEmpty()) {
         onParseClicked();
+    }
+}
+
+void FrameAnalyzerView::onProtocolOrStartAddrChanged()
+{
+    if (isUpdatingProgrammatically_ || !presenter_ || !startAddrEdit_) return;
+    uint16_t unused = 0;
+    QString error;
+    const bool addrValid = presenter_->parseStartAddress(startAddrEdit_->text(), &unused, &error);
+    startAddrEdit_->setStyleSheet(
+        addrValid ? QString() : ui::common::theme_ui::inputErrorBorderStyleSheet(palette()));
+    startAddrEdit_->setToolTip(
+        addrValid ? tr("Start Address (0-65535). Supports HEX (0x10 or 10H) and DEC (16).") : error);
+
+    if (!addrValid) {
+        if (autoReparseTimer_) autoReparseTimer_->stop();
+        return;
+    }
+    persistCurrentSettings();
+    if (!isLiveMode_ && inputEditor_ && !inputEditor_->toPlainText().trimmed().isEmpty() && autoReparseTimer_) {
+        autoReparseTimer_->start();
+    }
+}
+
+void FrameAnalyzerView::onAutoReparseTimeout()
+{
+    if (isLiveMode_ || !inputEditor_ || inputEditor_->toPlainText().trimmed().isEmpty()) return;
+    submitParse(false, false, false);
+}
+
+void FrameAnalyzerView::onInputPasted()
+{
+    if (isLiveMode_ || !inputEditor_) return;
+    if (looksLikePasteableFrame(inputEditor_->toPlainText())) {
+        submitParse(true, true, false);
     }
 }
 
@@ -379,42 +524,31 @@ void FrameAnalyzerView::onHistoryToggled(bool visible)
 
 void FrameAnalyzerView::applyHistoryVisibility(bool visible, bool persistPreference)
 {
-    if (!historyGroup_ || !contentSplitter_) return;
-
-    if (persistPreference) {
-        userHistoryVisible_ = visible;
-    }
+    if (!historyDrawer_ || !contentSplitter_) return;
+    if (persistPreference) userHistoryVisible_ = visible;
 
     const bool effectiveVisible = visible && (!autoHistoryHidden_ || persistPreference);
-    if (persistPreference && !visible) {
-        autoHistoryHidden_ = false;
-    }
+    if (persistPreference && !visible) autoHistoryHidden_ = false;
 
     if (historyToggleBtn_) {
         const QSignalBlocker blocker(historyToggleBtn_);
         historyToggleBtn_->setChecked(effectiveVisible);
-        historyToggleBtn_->setToolTip(effectiveVisible ? tr("Hide History") : tr("Show History"));
+        historyToggleBtn_->setToolTip(effectiveVisible ? tr("Hide History (Ctrl+H)") : tr("Show History (Ctrl+H)"));
     }
 
     if (!effectiveVisible) {
         const QList<int> sizes = contentSplitter_->sizes();
-        if (sizes.size() > 1 && sizes.at(1) > 0) {
-            lastHistoryPanelWidth_ = sizes.at(1);
-        }
-        historyGroup_->hide();
+        if (sizes.size() > 1 && sizes.at(1) > 0) lastHistoryPanelWidth_ = sizes.at(1);
+        historyDrawer_->hide();
     } else {
-        historyGroup_->show();
-        const QList<int> currentSizes = contentSplitter_->sizes();
-        int totalWidth = currentSizes.size() >= 2 ? (currentSizes.at(0) + currentSizes.at(1)) : 0;
-        if (totalWidth <= 0) totalWidth = width();
-        if (totalWidth <= 200) totalWidth = config::Ui::kFrameAnalyzerAdaptiveHistoryCollapseWidth;
+        historyDrawer_->show();
+        const QList<int> sizes = contentSplitter_->sizes();
+        int total = sizes.size() >= 2 ? (sizes.at(0) + sizes.at(1)) : 0;
+        if (total <= 200) total = qMax(width(), config::Ui::kFrameAnalyzerAdaptiveHistoryCollapseWidth);
         const int hWidth = qMax(config::Ui::kFrameAnalyzerMinHistoryWidth, lastHistoryPanelWidth_);
-        contentSplitter_->setSizes({qMax(0, totalWidth - hWidth), hWidth});
+        contentSplitter_->setSizes({qMax(0, total - hWidth), hWidth});
     }
-
-    if (persistPreference) {
-        persistCurrentSettings();
-    }
+    if (persistPreference) persistCurrentSettings();
 }
 
 void FrameAnalyzerView::refreshHistoryList()
@@ -428,9 +562,7 @@ void FrameAnalyzerView::refreshHistoryList()
 void FrameAnalyzerView::formatCurrentInput()
 {
     if (!inputEditor_ || !presenter_) return;
-    const ProtocolType protocol = protocolCombo_
-        ? protocolCombo_->currentData().value<ProtocolType>()
-        : ProtocolType::Unknown;
+    const ProtocolType protocol = protocolCombo_ ? protocolCombo_->currentData().value<ProtocolType>() : ProtocolType::Unknown;
     inputEditor_->setPlainText(presenter_->formatFrameInput(inputEditor_->toPlainText(), protocol));
 }
 
@@ -443,10 +575,11 @@ void FrameAnalyzerView::pasteAndParseFromText(const QString& text)
 {
     const QString trimmed = text.trimmed();
     if (trimmed.isEmpty()) {
-        setStatusText(tr("Clipboard is empty"), QStringLiteral("color: red;"));
+        setSummaryStrip(tr("Clipboard is empty"), SummaryTone::Error);
         return;
     }
     if (inputEditor_) {
+        const QSignalBlocker blocker(inputEditor_);
         inputEditor_->setPlainText(trimmed);
     }
     onParseClicked();
@@ -462,8 +595,13 @@ void FrameAnalyzerView::onPasteAndParseClicked()
 void FrameAnalyzerView::loadAndParseHex(const QString& hex)
 {
     exitLiveMode();
+    isUpdatingProgrammatically_ = true;
     if (protocolCombo_) protocolCombo_->setCurrentIndex(0);
-    if (startAddrEdit_) startAddrEdit_->setText(QStringLiteral("0"));
+    if (startAddrEdit_) {
+        startAddrEdit_->setText(QStringLiteral("0"));
+        startAddrEdit_->setStyleSheet(QString());
+    }
+    isUpdatingProgrammatically_ = false;
     if (inputEditor_) inputEditor_->setPlainText(hex);
     onParseClicked();
 }
@@ -471,9 +609,9 @@ void FrameAnalyzerView::loadAndParseHex(const QString& hex)
 void FrameAnalyzerView::onClearClicked()
 {
     const bool wasLive = isLiveMode_;
-    if (presenter_) {
-        (void)presenter_->nextRequestId();
-    }
+    if (autoReparseTimer_) autoReparseTimer_->stop();
+    pendingRequests_.clear();
+    if (presenter_) (void)presenter_->nextRequestId();
     parseInProgress_ = false;
     if (parseBtn_) parseBtn_->setEnabled(true);
     if (pasteAndParseBtn_) pasteAndParseBtn_->setEnabled(true);
@@ -481,32 +619,42 @@ void FrameAnalyzerView::onClearClicked()
     lastLiveResult_ = ParseResult{};
     if (inputEditor_) inputEditor_->clear();
     clearResult();
-    if (wasLive) {
-        emit linkageStopRequested();
-    }
+    if (wasLive) emit linkageStopRequested();
 }
 
 void FrameAnalyzerView::onParseClicked()
 {
+    submitParse(true, true, true);
+}
+
+void FrameAnalyzerView::submitParse(bool recordHistory, bool autoSelectTab, bool lockActionButtons)
+{
     if (!presenter_ || !inputEditor_ || !protocolCombo_ || !startAddrEdit_) return;
-    clearResult();
+    if (autoReparseTimer_) autoReparseTimer_->stop();
 
     QString validationError;
     const ProtocolType type = protocolCombo_->currentData().value<ProtocolType>();
     if (!presenter_->submitManualParse(inputEditor_->toPlainText(), type, startAddrEdit_->text(),
                                        registerOrder_, &validationError)) {
-        setStatusText(validationError, QStringLiteral("color: red;"));
+        if (structureTree_) structureTree_->clearTree();
+        if (dataTable_) dataTable_->clearTable();
+        updateResetButtonState(0, dataTable_ ? dataTable_->hasCustomTypes() : false);
+        setSummaryStrip(validationError, SummaryTone::Error);
         return;
     }
 
+    pendingRequests_.insert(presenter_->latestRequestId(), PendingRequestOptions{recordHistory, autoSelectTab});
     parseInProgress_ = true;
-    setStatusText(tr("Parsing..."), QStringLiteral("color: gray;"));
-    if (parseBtn_) parseBtn_->setEnabled(false);
-    if (pasteAndParseBtn_) pasteAndParseBtn_->setEnabled(false);
+    setSummaryStrip(tr("Parsing..."), SummaryTone::Neutral);
+    if (lockActionButtons) {
+        if (parseBtn_) parseBtn_->setEnabled(false);
+        if (pasteAndParseBtn_) pasteAndParseBtn_->setEnabled(false);
+    }
 }
 
 void FrameAnalyzerView::onParseFinished(const ParseResult& result, quint64 requestId)
 {
+    const PendingRequestOptions options = pendingRequests_.take(requestId);
     if (!presenter_ || requestId != presenter_->latestRequestId()) return;
 
     parseInProgress_ = false;
@@ -514,12 +662,10 @@ void FrameAnalyzerView::onParseFinished(const ParseResult& result, quint64 reque
     if (pasteAndParseBtn_) pasteAndParseBtn_->setEnabled(true);
 
     currentResult_ = result;
-    renderResult(result);
-    if (result.isValid) {
+    renderResult(result, options.autoSelectTab);
+    if (result.isValid && options.recordHistory) {
         presenter_->recordHistory(result);
         refreshHistoryList();
-    } else {
-        setStatusText(result.error.isEmpty() ? tr("Parse Failed") : result.error, QStringLiteral("color: red;"));
     }
 }
 
@@ -529,7 +675,7 @@ void FrameAnalyzerView::onHistorySelectionChanged(int row)
     const auto entry = presenter_->historyEntryAt(row);
     if (!entry.has_value()) return;
     currentResult_ = *entry;
-    renderResult(currentResult_);
+    renderResult(currentResult_, true);
 }
 
 void FrameAnalyzerView::onClearHistoryClicked()
@@ -563,12 +709,18 @@ void FrameAnalyzerView::onImportConfigTriggered()
         return;
     }
 
+    isUpdatingProgrammatically_ = true;
     if (startAddrEdit_) startAddrEdit_->setText(result.startAddress);
     if (decodeTypeCombo_) {
         const RegisterDataType importedType = result.defaultDecodeType.value_or(RegisterDataType::UInt16);
         const int idx = decodeTypeCombo_->findData(static_cast<int>(importedType));
-        if (idx >= 0) decodeTypeCombo_->setCurrentIndex(idx);
+        if (idx >= 0) {
+            decodeTypeCombo_->setCurrentIndex(idx);
+            globalDataType_ = importedType;
+        }
     }
+    isUpdatingProgrammatically_ = false;
+    persistCurrentSettings();
 
     if (dataTable_) {
         dataTable_->setMetadataMap(result.metadata);
@@ -590,14 +742,15 @@ void FrameAnalyzerView::onExportCsvClicked()
 void FrameAnalyzerView::updateResetButtonState(int selectedCount, bool hasCustom)
 {
     if (!resetTypesBtn_) return;
+    const bool showReset = (selectedCount > 0 || hasCustom);
+    resetTypesBtn_->setVisible(showReset);
+    resetTypesBtn_->setEnabled(showReset);
     if (selectedCount > 0) {
         resetTypesBtn_->setText(tr("Reset (%1)").arg(selectedCount));
         resetTypesBtn_->setToolTip(tr("Reset selected %1 register type(s) to Default (Delete)").arg(selectedCount));
-        resetTypesBtn_->setEnabled(true);
     } else {
         resetTypesBtn_->setText(tr("Reset"));
         resetTypesBtn_->setToolTip(tr("Reset all custom register types to Default"));
-        resetTypesBtn_->setEnabled(hasCustom);
     }
 }
 
@@ -620,26 +773,41 @@ void FrameAnalyzerView::onResetTypesClicked()
     }
 }
 
-void FrameAnalyzerView::setStatusText(const QString& text, const QString& styleSheet)
+QString FrameAnalyzerView::formatSummaryStripText(const FrameSummaryData& summary) const
 {
-    if (!statusLabel_) return;
-    statusLabel_->setToolTip(text);
+    if (!summary.valid) {
+        return summary.statusLineText;
+    }
+    QStringList parts;
+    parts << summary.statusLineText
+          << tr("ID %1").arg(summary.unitText)
+          << tr("FC %1").arg(summary.functionText)
+          << summary.typeText
+          << summary.payloadSummaryText;
+    if (!summary.checksumText.isEmpty()) {
+        parts << summary.checksumText;
+    }
+    return parts.join(QStringLiteral(" | "));
+}
+
+void FrameAnalyzerView::setSummaryStrip(const QString& text, SummaryTone tone, const QString& toolTip)
+{
+    if (!summaryBannerLabel_) return;
+    summaryTone_ = tone;
+    summaryBannerLabel_->setToolTip(toolTip.isEmpty() ? text : toolTip);
 
     QString displayText = text;
-    constexpr int kMaxStatusLength = 40;
-    if (displayText.length() > kMaxStatusLength) {
+    if (displayText.length() > kMaxBannerSummaryLength) {
         const int newlineIdx = displayText.indexOf(QLatin1Char('\n'));
-        if (newlineIdx > 0 && newlineIdx < kMaxStatusLength) {
+        if (newlineIdx > 0 && newlineIdx < kMaxBannerSummaryLength) {
             displayText = displayText.left(newlineIdx).trimmed();
         }
-        if (displayText.length() > kMaxStatusLength) {
-            displayText = displayText.left(kMaxStatusLength - 3) + QStringLiteral("...");
+        if (displayText.length() > kMaxBannerSummaryLength) {
+            displayText = displayText.left(kMaxBannerSummaryLength - 3) + QStringLiteral("...");
         }
     }
-    statusLabel_->setText(displayText);
-    if (!styleSheet.isEmpty()) {
-        statusLabel_->setStyleSheet(styleSheet);
-    }
+    summaryBannerLabel_->setText(displayText);
+    applySummaryBannerStyle();
 }
 
 void FrameAnalyzerView::renderStructureTree(const ParseResult& result, bool liveMode)
@@ -648,18 +816,40 @@ void FrameAnalyzerView::renderStructureTree(const ParseResult& result, bool live
     structureTree_->renderTree(presenter_->buildStructureTree(result, liveMode));
 }
 
-void FrameAnalyzerView::renderResult(const ParseResult& result)
+void FrameAnalyzerView::applySmartTabRouting(const ParseResult& result, bool autoSelectTab)
+{
+    if (!resultTabs_) return;
+    resultTabs_->setTabEnabled(0, !isLiveMode_);
+    resultTabs_->setTabText(0, tr("Structure"));
+    resultTabs_->setTabToolTip(
+        0, isLiveMode_ ? tr("Protocol frame structure is unavailable in Live Mode") : QString());
+
+    if (isLiveMode_) {
+        resultTabs_->setCurrentIndex(1);
+        return;
+    }
+    if (!autoSelectTab) {
+        return;
+    }
+    const bool showTable = result.isValid && !result.isException && !result.dataItems.isEmpty();
+    resultTabs_->setCurrentIndex(showTable ? 1 : 0);
+}
+
+void FrameAnalyzerView::renderResult(const ParseResult& result, bool autoSelectTab)
 {
     if (structureTree_) structureTree_->clearTree();
     if (dataTable_) dataTable_->clearTable();
     if (!presenter_) return;
 
-    const auto summary = presenter_->buildSummary(result, isLiveMode_);
+    currentSummary_ = presenter_->buildSummary(result, isLiveMode_);
+    applySmartTabRouting(result, autoSelectTab);
+
     if (!result.isValid) {
         updateResetButtonState();
-        if (!isLiveMode_) {
-            setStatusText(summary.statusLineText, QStringLiteral("color: red; font-weight: bold;"));
-        }
+        const QString errText = currentSummary_.statusLineText.isEmpty()
+            ? tr("Parse Failed")
+            : currentSummary_.statusLineText;
+        setSummaryStrip(errText, SummaryTone::Error, result.error);
         return;
     }
 
@@ -669,38 +859,55 @@ void FrameAnalyzerView::renderResult(const ParseResult& result)
     }
 
     updateResetButtonState();
-    if (!isLiveMode_) {
-        setStatusText(summary.statusLineText,
-                      summary.hasWarnings ? QStringLiteral("color: #F59E0B; font-weight: bold;")
-                                          : QStringLiteral("color: #10B981; font-weight: bold;"));
+    const QString stripText = formatSummaryStripText(currentSummary_);
+    const SummaryTone tone = isLiveMode_
+        ? SummaryTone::Success
+        : ((currentSummary_.isException || currentSummary_.hasWarnings) ? SummaryTone::Warning : SummaryTone::Success);
+    setSummaryStrip(stripText, tone, currentSummary_.statusLineText);
+}
+
+void FrameAnalyzerView::setTopMode(bool liveMode)
+{
+    if (!topModeStack_ || !manualInputPane_ || !liveBanner_) return;
+    if (liveMode) {
+        if (topModeStack_->currentWidget() == manualInputPane_ && mainSplitter_ && !mainSplitter_->sizes().isEmpty()) {
+            const int cur = mainSplitter_->sizes().first();
+            if (cur > 0) savedManualInputHeight_ = cur;
+        }
+        topModeStack_->setCurrentWidget(liveBanner_);
+        const int bannerHeight = liveBanner_->sizeHint().height();
+        topModeStack_->setMaximumHeight(bannerHeight);
+        if (mainSplitter_) {
+            mainSplitter_->setSizes({bannerHeight, qMax(200, mainSplitter_->height() - bannerHeight)});
+        }
+    } else {
+        topModeStack_->setMaximumHeight(QWIDGETSIZE_MAX);
+        topModeStack_->setCurrentWidget(manualInputPane_);
+        if (mainSplitter_) {
+            const int manualH = qMax(config::Ui::kFrameAnalyzerDefaultInputHeight, savedManualInputHeight_);
+            mainSplitter_->setSizes({manualH, qMax(200, mainSplitter_->height() - manualH)});
+        }
     }
 }
 
 void FrameAnalyzerView::clearResult()
 {
-    setStatusText(tr("Ready"), QStringLiteral("color: gray;"));
     const bool wasLive = isLiveMode_;
     isLiveMode_ = false;
     isLivePaused_ = false;
-
-    if (liveLabel_) liveLabel_->setVisible(false);
-    if (linkageStopBtn_) linkageStopBtn_->setVisible(false);
-    if (linkageTipLabel_) linkageTipLabel_->setVisible(false);
-    if (linkagePauseBtn_) {
-        linkagePauseBtn_->setVisible(false);
-        linkagePauseBtn_->setText(tr("Pause Refresh"));
-        linkagePauseBtn_->setStyleSheet(QString());
-    }
-    if (registerOrderCombo_) registerOrderCombo_->setEnabled(true);
+    setTopMode(false);
+    setLivePaused(false);
+    currentSummary_ = FrameSummaryData{};
+    setSummaryStrip(tr("Ready"), SummaryTone::Neutral);
 
     if (wasLive && lastLiveResult_.isValid) {
         currentResult_ = lastLiveResult_;
-        renderResult(lastLiveResult_);
+        renderResult(lastLiveResult_, false);
     } else {
         if (dataTable_) dataTable_->clearTable();
         if (structureTree_) structureTree_->clearTree();
+        applySmartTabRouting(ParseResult{}, false);
     }
-    if (resultTabs_) resultTabs_->setTabText(0, tr("Structure"));
     updateResetButtonState();
 }
 
@@ -712,31 +919,27 @@ QMap<uint16_t, DataMetadata> FrameAnalyzerView::metadataSnapshot() const
 void FrameAnalyzerView::processLivePdu(const modbus::base::Pdu& pdu, ProtocolType protocol, uint16_t addr)
 {
     isLiveMode_ = true;
-    if (resultTabs_) resultTabs_->setTabText(0, tr("Structure (Unavailable in Live Mode)"));
+    setTopMode(true);
     if (parseInProgress_ || !presenter_) return;
 
     const ParseResult result = presenter_->parseLivePdu(pdu, protocol, addr);
-    const auto summary = presenter_->buildSummary(result, true);
-
-    if (liveLabel_) {
-        liveLabel_->setText(tr("LIVE: %1").arg(summary.protocolText));
-        liveLabel_->setVisible(true);
+    const FrameSummaryData summary = presenter_->buildSummary(result, true);
+    if (liveProtocolBadge_) {
+        liveProtocolBadge_->setText(tr("LIVE: %1").arg(summary.protocolText));
     }
-    setStatusText(summary.statusLineText, QStringLiteral("color: #10B981; font-weight: bold;"));
-    if (linkageTipLabel_) linkageTipLabel_->setVisible(true);
-    if (linkagePauseBtn_) linkagePauseBtn_->setVisible(true);
-    if (linkageStopBtn_) linkageStopBtn_->setVisible(true);
-    if (registerOrderCombo_) registerOrderCombo_->setEnabled(false);
 
     lastLiveResult_ = result;
     if (!isLivePaused_) {
         const auto capability = presenter_->evaluateCapability(result);
-        const bool hasDecodablePayload = !result.dataItems.isEmpty()
+        const bool hasPayload = !result.dataItems.isEmpty()
             && (!result.dataItems[0].rawBytes.isEmpty() || result.dataItems[0].value.isValid());
-        if (hasDecodablePayload || capability.registerCount > 0) {
-            renderResult(result);
+        if (hasPayload || capability.registerCount > 0) {
+            renderResult(result, true);
         } else {
+            currentSummary_ = summary;
+            applySmartTabRouting(result, true);
             renderStructureTree(result, true);
+            setSummaryStrip(formatSummaryStripText(summary), SummaryTone::Success, summary.statusLineText);
         }
     }
 }
@@ -752,7 +955,7 @@ void FrameAnalyzerView::updateAddressBase(::modbus::address::AddressBase base)
     addressBase_ = base;
     const ParseResult& activeResult = (isLiveMode_ && lastLiveResult_.isValid) ? lastLiveResult_ : currentResult_;
     if (activeResult.isValid) {
-        renderResult(activeResult);
+        renderResult(activeResult, false);
     }
 }
 
@@ -760,10 +963,11 @@ void FrameAnalyzerView::setLivePaused(bool paused)
 {
     isLivePaused_ = paused;
     if (linkagePauseBtn_) {
+        const QSignalBlocker blocker(linkagePauseBtn_);
+        linkagePauseBtn_->setChecked(paused);
         linkagePauseBtn_->setText(paused ? tr("Resume Refresh") : tr("Pause Refresh"));
-        linkagePauseBtn_->setStyleSheet(
-            paused ? QStringLiteral("background-color: #F59E0B; color: white; border: 1px solid #D97706; font-weight: bold; border-radius: 4px;")
-                   : QString());
+        linkagePauseBtn_->setStyleSheet(ui::common::theme_ui::checkableToggleStyleSheet(
+            palette(), ui::common::theme_ui::ToggleTone::Warning));
     }
 }
 
@@ -773,22 +977,19 @@ void FrameAnalyzerView::applySettingsFromPresenter()
     const AnalyzerSettingsSnapshot snapshot = presenter_->loadSettings();
     addressBase_ = snapshot.addressBase;
 
-    if (startAddrEdit_) {
-        const QSignalBlocker blocker(startAddrEdit_);
-        startAddrEdit_->setText(snapshot.startAddress);
-    }
+    isUpdatingProgrammatically_ = true;
+    if (startAddrEdit_) startAddrEdit_->setText(snapshot.startAddress);
     if (decodeTypeCombo_) {
-        const QSignalBlocker blocker(decodeTypeCombo_);
         const int idx = decodeTypeCombo_->findData(static_cast<int>(snapshot.decodeType));
         if (idx >= 0) decodeTypeCombo_->setCurrentIndex(idx);
         globalDataType_ = snapshot.decodeType;
     }
     if (registerOrderCombo_) {
-        const QSignalBlocker blocker(registerOrderCombo_);
         const int idx = registerOrderCombo_->findData(static_cast<int>(snapshot.registerOrder));
         if (idx >= 0) registerOrderCombo_->setCurrentIndex(idx);
         registerOrder_ = snapshot.registerOrder;
     }
+    isUpdatingProgrammatically_ = false;
 
     userHistoryVisible_ = snapshot.userHistoryVisible;
     applyHistoryVisibility(userHistoryVisible_, false);
@@ -806,14 +1007,86 @@ void FrameAnalyzerView::persistCurrentSettings()
     presenter_->saveSettings(snapshot);
 }
 
+void FrameAnalyzerView::applyResponsiveToolbarLayout(bool compactInput, bool compactResult)
+{
+    if (inputControlsLayout_ && inputActionsContainer_ && compactInput != compactInputToolbar_) {
+        compactInputToolbar_ = compactInput;
+        inputControlsLayout_->removeWidget(inputActionsContainer_);
+        if (compactInput) {
+            inputControlsLayout_->addWidget(inputActionsContainer_, 1, 0, 1, 3, Qt::AlignRight | Qt::AlignVCenter);
+        } else {
+            inputControlsLayout_->addWidget(inputActionsContainer_, 0, 2, 1, 1, Qt::AlignRight | Qt::AlignVCenter);
+        }
+    }
+    if (resultToolbarLayout_ && resultActionsContainer_ && resultDecodeContainer_ && compactResult != compactResultToolbar_) {
+        compactResultToolbar_ = compactResult;
+        resultToolbarLayout_->removeWidget(resultDecodeContainer_);
+        resultToolbarLayout_->removeWidget(resultActionsContainer_);
+        if (compactResult) {
+            resultToolbarLayout_->addWidget(resultDecodeContainer_, 0, 0, 1, 3, Qt::AlignLeft | Qt::AlignVCenter);
+            resultToolbarLayout_->addWidget(resultActionsContainer_, 1, 0, 1, 3, Qt::AlignRight | Qt::AlignVCenter);
+        } else {
+            resultToolbarLayout_->addWidget(resultDecodeContainer_, 0, 0, 1, 1, Qt::AlignLeft | Qt::AlignVCenter);
+            resultToolbarLayout_->addWidget(resultActionsContainer_, 0, 2, 1, 1, Qt::AlignRight | Qt::AlignVCenter);
+        }
+    }
+}
+
 void FrameAnalyzerView::updateAdaptiveLayout()
 {
+    const int w = width();
+    if (w > 0) {
+        const bool nextInputCompact = compactInputToolbar_ ? (w < kInputWrapExitWidth) : (w < kInputWrapEnterWidth);
+        const bool nextResultCompact = compactResultToolbar_ ? (w < kResultWrapExitWidth) : (w < kResultWrapEnterWidth);
+        applyResponsiveToolbarLayout(nextInputCompact, nextResultCompact);
+    }
+
     if (!contentSplitter_ || !historyToggleBtn_) return;
-    const bool shouldAutoHide = width() < config::Ui::kFrameAnalyzerAdaptiveHistoryCollapseWidth;
+    const bool shouldAutoHide = w < config::Ui::kFrameAnalyzerAdaptiveHistoryCollapseWidth;
     if (shouldAutoHide == autoHistoryHidden_) return;
 
     autoHistoryHidden_ = shouldAutoHide;
     applyHistoryVisibility(!autoHistoryHidden_ && userHistoryVisible_, false);
+}
+
+void FrameAnalyzerView::applySummaryBannerStyle()
+{
+    if (!summaryBannerLabel_) return;
+    const QPalette pal = palette();
+    QColor accent;
+    switch (summaryTone_) {
+    case SummaryTone::Info: accent = ui::common::theme_ui::infoTextColor(pal); break;
+    case SummaryTone::Success: accent = ui::common::theme_ui::successTextColor(pal); break;
+    case SummaryTone::Warning: accent = ui::common::theme_ui::warningTextColor(pal); break;
+    case SummaryTone::Error: accent = ui::common::theme_ui::errorTextColor(pal); break;
+    case SummaryTone::Neutral: accent = ui::common::theme_ui::mutedTextColor(pal); break;
+    }
+    const QString boxCss = buildBannerStyleSheet(pal, summaryBannerLabel_->objectName(), accent, 20, 75);
+    const QString textCss = ui::common::theme_ui::colorTextStyleSheet(
+        summaryTone_ == SummaryTone::Neutral ? ui::common::theme_ui::mutedTextColor(pal) : accent,
+        summaryTone_ != SummaryTone::Neutral);
+    summaryBannerLabel_->setStyleSheet(QStringLiteral("%1 QLabel#%2 { %3 }").arg(boxCss, summaryBannerLabel_->objectName(), textCss));
+}
+
+void FrameAnalyzerView::applyThemeStyles()
+{
+    const QPalette pal = palette();
+    applySummaryBannerStyle();
+    if (liveBanner_) {
+        liveBanner_->setStyleSheet(buildBannerStyleSheet(
+            pal, liveBanner_->objectName(), ui::common::theme_ui::successTextColor(pal), 24, 110));
+    }
+    if (liveProtocolBadge_) {
+        const QColor liveAccent = ui::common::theme_ui::successTextColor(pal);
+        liveProtocolBadge_->setStyleSheet(ui::common::theme_ui::colorTextStyleSheet(liveAccent, true));
+    }
+    if (liveTipLabel_) {
+        liveTipLabel_->setStyleSheet(ui::common::theme_ui::colorTextStyleSheet(ui::common::theme_ui::mutedTextColor(pal)));
+    }
+    if (parseBtn_) parseBtn_->setStyleSheet(ui::common::theme_ui::primaryActionStyleSheet(pal));
+    if (linkageStopBtn_) linkageStopBtn_->setStyleSheet(ui::common::theme_ui::checkableToggleStyleSheet(pal, ui::common::theme_ui::ToggleTone::Danger));
+    if (historyToggleBtn_) historyToggleBtn_->setStyleSheet(ui::common::theme_ui::checkableToggleStyleSheet(pal, ui::common::theme_ui::ToggleTone::Info));
+    setLivePaused(isLivePaused_);
 }
 
 void FrameAnalyzerView::resizeEvent(QResizeEvent* event)
@@ -826,13 +1099,14 @@ void FrameAnalyzerView::changeEvent(QEvent* event)
 {
     if (event->type() == QEvent::LanguageChange) {
         retranslateUi();
+    } else if (event->type() == QEvent::PaletteChange) {
+        applyThemeStyles();
     }
     QWidget::changeEvent(event);
 }
 
 void FrameAnalyzerView::retranslateInputControls()
 {
-    if (inputGroup_) inputGroup_->setTitle(tr("Frame Input"));
     if (protocolLabel_) protocolLabel_->setText(tr("Protocol:"));
     if (protocolCombo_) {
         protocolCombo_->setItemText(0, tr("Auto Detect"));
@@ -871,18 +1145,15 @@ void FrameAnalyzerView::retranslateInputControls()
 
 void FrameAnalyzerView::retranslateResultControls()
 {
-    if (resultGroup_) resultGroup_->setTitle(tr("Analysis Result"));
     if (decodeTypeLabel_) {
         decodeTypeLabel_->setText(tr("Decode:"));
         decodeTypeLabel_->setToolTip(tr("Decode Type"));
     }
     if (decodeTypeCombo_) {
-        decodeTypeCombo_->setItemText(0, tr("UInt16"));
-        decodeTypeCombo_->setItemText(1, tr("Int16"));
-        decodeTypeCombo_->setItemText(2, tr("Float32"));
-        decodeTypeCombo_->setItemText(3, tr("Int32"));
-        decodeTypeCombo_->setItemText(4, tr("UInt32"));
-        decodeTypeCombo_->setItemText(5, tr("Float64"));
+        const QStringList typeNames{tr("UInt16"), tr("Int16"), tr("Float32"), tr("Int32"), tr("UInt32"), tr("Float64")};
+        for (int i = 0; i < typeNames.size() && i < decodeTypeCombo_->count(); ++i) {
+            decodeTypeCombo_->setItemText(i, typeNames.at(i));
+        }
     }
     if (registerOrderLabel_) {
         registerOrderLabel_->setText(tr("Order:"));
@@ -897,16 +1168,16 @@ void FrameAnalyzerView::retranslateResultControls()
     }
     if (historyToggleBtn_) {
         historyToggleBtn_->setText(tr("History"));
-        historyToggleBtn_->setToolTip(historyToggleBtn_->isChecked() ? tr("Hide History") : tr("Show History"));
+        historyToggleBtn_->setToolTip(historyToggleBtn_->isChecked() ? tr("Hide History (Ctrl+H)") : tr("Show History (Ctrl+H)"));
     }
-    if (historyGroup_) historyGroup_->setTitle(tr("History"));
-    if (clearHistoryBtn_) clearHistoryBtn_->setText(tr("Clear History"));
-    if (linkageTipLabel_) linkageTipLabel_->setText(tr("Tip: \"Pause\" to edit description"));
+    if (historyTitleLabel_) historyTitleLabel_->setText(tr("History"));
+    if (historyClearBtn_) historyClearBtn_->setText(tr("Clear"));
+    if (liveTipLabel_) liveTipLabel_->setText(tr("Tip: \"Pause\" to edit description"));
     if (linkageStopBtn_) linkageStopBtn_->setText(tr("Stop Link"));
     if (linkagePauseBtn_) linkagePauseBtn_->setText(isLivePaused_ ? tr("Resume Refresh") : tr("Pause Refresh"));
-    if (statusTitleLabel_) statusTitleLabel_->setText(tr("Status:"));
     if (resultTabs_) {
-        resultTabs_->setTabText(0, isLiveMode_ ? tr("Structure (Unavailable in Live Mode)") : tr("Structure"));
+        resultTabs_->setTabText(0, tr("Structure"));
+        resultTabs_->setTabToolTip(0, isLiveMode_ ? tr("Protocol frame structure is unavailable in Live Mode") : QString());
         resultTabs_->setTabText(1, tr("Decoded Data"));
     }
     if (structureTree_) structureTree_->retranslateUi();
@@ -918,16 +1189,15 @@ void FrameAnalyzerView::retranslateDynamicStatus()
     if (!presenter_) return;
     if (isLiveMode_) {
         const auto summary = presenter_->buildSummary(lastLiveResult_, true);
-        if (liveLabel_) liveLabel_->setText(tr("LIVE: %1").arg(summary.protocolText));
-        if (statusLabel_ && lastLiveResult_.isValid) setStatusText(summary.statusLineText);
-    } else {
-        if (liveLabel_) liveLabel_->setText(QString());
-        if (statusLabel_ && !parseInProgress_ && !currentResult_.isValid) {
-            setStatusText(
-                currentResult_.error.isEmpty() ? tr("Ready") : currentResult_.error,
-                currentResult_.error.isEmpty() ? QStringLiteral("color: gray;") : QStringLiteral("color: red;"));
+        if (liveProtocolBadge_) liveProtocolBadge_->setText(tr("LIVE: %1").arg(summary.protocolText));
+        if (lastLiveResult_.isValid) renderResult(lastLiveResult_, false);
+    } else if (!parseInProgress_) {
+        if (currentResult_.isValid) {
+            renderResult(currentResult_, false);
+        } else {
+            const QString fallback = currentResult_.error.isEmpty() ? tr("Ready") : currentResult_.error;
+            setSummaryStrip(fallback, currentResult_.error.isEmpty() ? SummaryTone::Neutral : SummaryTone::Error);
         }
-        if (!parseInProgress_ && currentResult_.isValid) renderResult(currentResult_);
     }
     updateResetButtonState();
     refreshHistoryList();

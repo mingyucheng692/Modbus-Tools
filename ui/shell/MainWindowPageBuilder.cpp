@@ -58,7 +58,7 @@ MainWindowPages buildMainWindowPages(infra::config::ISettingsService* settingsSe
 
     pages.frameAnalyzer = new views::analyzer::FrameAnalyzerView(settingsService, owner);
     pages.pageIndexByNavigationRow[static_cast<std::size_t>(MainPage::FrameAnalyzer)] =
-        stackedWidget->addWidget(createScrollablePage(pages.frameAnalyzer, stackedWidget));
+        stackedWidget->addWidget(pages.frameAnalyzer);
 
     pages.utilities = new views::tools::UtilitiesView(settingsService, owner);
     pages.pageIndexByNavigationRow[static_cast<std::size_t>(MainPage::Utilities)] =

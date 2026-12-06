@@ -2,10 +2,12 @@
 
 #pragma once
 
+#include <QHash>
 #include <QMap>
 #include <QWidget>
 #include <cstdint>
 #include "analyzer/AnalyzerCommon.h"
+#include "analyzer/FrameProjection.h"
 #include "modbus/base/ModbusAddressMapping.h"
 #include "modbus/base/ModbusFrame.h"
 #include "modbus/base/ModbusTypes.h"
@@ -13,7 +15,8 @@
 
 class QAction;
 class QComboBox;
-class QGroupBox;
+class QFrame;
+class QGridLayout;
 class QLabel;
 class QLineEdit;
 class QListWidget;
@@ -21,7 +24,10 @@ class QMenu;
 class QPlainTextEdit;
 class QPushButton;
 class QSplitter;
+class QStackedWidget;
 class QTabWidget;
+class QTimer;
+class QVBoxLayout;
 
 namespace infra::config {
 class ISettingsService;
@@ -79,6 +85,8 @@ private slots:
     void onResetTypesClicked();
     void onDecodeTypeChanged(int index);
     void onRegisterOrderChanged(int index);
+    void onProtocolOrStartAddrChanged();
+    void onAutoReparseTimeout();
     void onParseFinished(const ::modbus::parser::ParseResult& result, quint64 requestId);
 
 protected:
@@ -86,35 +94,57 @@ protected:
     void resizeEvent(QResizeEvent* event) override;
 
 private:
+    enum class SummaryTone { Neutral, Info, Success, Warning, Error };
+
+    struct PendingRequestOptions {
+        bool recordHistory = true;
+        bool autoSelectTab = true;
+    };
+
     void setupUi();
-    void createInputGroup();
-    void createResultGroup();
-    void createResultToolbar(class QVBoxLayout* groupLayout);
-    void addStatusAndLiveControls(class QHBoxLayout* toolbarLayout);
-    void addDecodeAndOrderControls(class QHBoxLayout* toolbarLayout);
-    void addExportAndHistoryControls(class QHBoxLayout* toolbarLayout);
+    void setupTimersAndShortcuts();
+    QWidget* createManualInputPane();
+    QWidget* createInputLeftControls(QWidget* parent);
+    QWidget* createInputActionsContainer(QWidget* parent);
+    QFrame* createLiveBannerPane();
+    void createResultPane();
+    void createResultToolbar(QVBoxLayout* paneLayout);
+    QWidget* createResultDecodeContainer();
+    QWidget* createResultActionsContainer();
     void createConfigMenu();
     void createHistoryDrawer();
+    void submitParse(bool recordHistory, bool autoSelectTab, bool lockActionButtons);
+    void onInputPasted();
     void retranslateUi();
     void retranslateInputControls();
     void retranslateResultControls();
     void retranslateDynamicStatus();
-    void renderResult(const ::modbus::parser::ParseResult& result);
+    void renderResult(const ::modbus::parser::ParseResult& result, bool autoSelectTab);
     void renderStructureTree(const ::modbus::parser::ParseResult& result, bool liveMode);
+    void applySmartTabRouting(const ::modbus::parser::ParseResult& result, bool autoSelectTab);
     void clearResult();
     void refreshHistoryList();
     void applyHistoryVisibility(bool visible, bool persistPreference);
     void updateAdaptiveLayout();
+    void applyResponsiveToolbarLayout(bool compactInput, bool compactResult);
+    void applyThemeStyles();
+    void applySummaryBannerStyle();
+    void setTopMode(bool liveMode);
     void applySettingsFromPresenter();
     void persistCurrentSettings();
     void updateResetButtonState(int selectedCount, bool hasCustom);
     void updateResetButtonState();
-    void setStatusText(const QString& text, const QString& styleSheet = QString());
+    void setSummaryStrip(const QString& text, SummaryTone tone, const QString& toolTip = QString());
+    [[nodiscard]] QString formatSummaryStripText(const ::modbus::analyzer::FrameSummaryData& summary) const;
 
     ui::application::analyzer::FrameAnalyzerPresenter* presenter_ = nullptr;
 
-    QGroupBox* inputGroup_ = nullptr;
+    QStackedWidget* topModeStack_ = nullptr;
+    QWidget* manualInputPane_ = nullptr;
+    QFrame* liveBanner_ = nullptr;
     QSplitter* mainSplitter_ = nullptr;
+    QGridLayout* inputControlsLayout_ = nullptr;
+    QWidget* inputActionsContainer_ = nullptr;
     QLabel* protocolLabel_ = nullptr;
     QLabel* startAddrLabel_ = nullptr;
     QLabel* decodeTypeLabel_ = nullptr;
@@ -129,16 +159,19 @@ private:
     QPushButton* parseBtn_ = nullptr;
     QPushButton* pasteAndParseBtn_ = nullptr;
 
-    QGroupBox* resultGroup_ = nullptr;
-    QLabel* statusTitleLabel_ = nullptr;
-    QLabel* statusLabel_ = nullptr;
+    QWidget* resultPane_ = nullptr;
+    QGridLayout* resultToolbarLayout_ = nullptr;
+    QWidget* resultDecodeContainer_ = nullptr;
+    QWidget* resultActionsContainer_ = nullptr;
+    QLabel* summaryBannerLabel_ = nullptr;
     ui::widgets::FrameStructureTreeWidget* structureTree_ = nullptr;
     ui::widgets::FrameDecodedTableView* dataTable_ = nullptr;
     QTabWidget* resultTabs_ = nullptr;
     QSplitter* contentSplitter_ = nullptr;
-    QGroupBox* historyGroup_ = nullptr;
+    QWidget* historyDrawer_ = nullptr;
+    QLabel* historyTitleLabel_ = nullptr;
     QListWidget* historyList_ = nullptr;
-    QPushButton* clearHistoryBtn_ = nullptr;
+    QPushButton* historyClearBtn_ = nullptr;
 
     QPushButton* resetTypesBtn_ = nullptr;
     QPushButton* configMenuBtn_ = nullptr;
@@ -148,22 +181,30 @@ private:
     QPushButton* exportCsvBtn_ = nullptr;
     QPushButton* historyToggleBtn_ = nullptr;
 
-    QLabel* liveLabel_ = nullptr;
-    QLabel* linkageTipLabel_ = nullptr;
+    QLabel* liveProtocolBadge_ = nullptr;
+    QLabel* liveTipLabel_ = nullptr;
     QPushButton* linkagePauseBtn_ = nullptr;
     QPushButton* linkageStopBtn_ = nullptr;
 
+    QTimer* autoReparseTimer_ = nullptr;
     bool userHistoryVisible_ = true;
     bool autoHistoryHidden_ = false;
+    bool compactInputToolbar_ = false;
+    bool compactResultToolbar_ = false;
     int lastHistoryPanelWidth_ = 0;
+    int savedManualInputHeight_ = 0;
+    SummaryTone summaryTone_ = SummaryTone::Neutral;
+    ::modbus::analyzer::FrameSummaryData currentSummary_;
     ::modbus::analyzer::RegisterDataType globalDataType_ = ::modbus::analyzer::RegisterDataType::UInt16;
     ::modbus::base::RegisterOrder registerOrder_ = ::modbus::base::RegisterOrder::ABCD;
     ::modbus::address::AddressBase addressBase_ = ::modbus::address::AddressBase::Offset0Based;
     ::modbus::parser::ParseResult currentResult_;
     ::modbus::parser::ParseResult lastLiveResult_;
+    QHash<quint64, PendingRequestOptions> pendingRequests_;
     bool parseInProgress_ = false;
     bool isLiveMode_ = false;
     bool isLivePaused_ = false;
+    bool isUpdatingProgrammatically_ = false;
 };
 
 } // namespace ui::views::analyzer
