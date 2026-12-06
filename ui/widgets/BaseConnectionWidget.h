@@ -53,6 +53,7 @@ public:
     void setSettingsGroup(const QString& group);
     [[nodiscard]] bool isSectionExpanded() const;
     void setSectionExpanded(bool expanded);
+    void addSectionHeaderWidget(QWidget* widget);
     [[nodiscard]] virtual DisplayState connectedState() const { return DisplayState::Connected; }
     void applyChannelState(io::ChannelState state);
 

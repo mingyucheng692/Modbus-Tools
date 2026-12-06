@@ -39,8 +39,8 @@ constexpr int kUiFlushIntervalMs = 120;
 constexpr int kBacklogFlushIntervalMs = 16;
 constexpr int kFilterDebounceMs = 120;
 constexpr int kMaxBatchSize = 200;
-constexpr int kToolbarCollapseWidth = 540;
-constexpr int kToolbarExpandWidth = 570;
+constexpr int kToolbarCollapseWidth = 580;
+constexpr int kToolbarExpandWidth = 610;
 
 bool isTextInputFocused() {
     QWidget* focus = QApplication::focusWidget();
@@ -151,12 +151,12 @@ void ByteMonitorWidget::setupToolbar(QVBoxLayout* mainLayout) {
 
     displayModeCombo_ = new QComboBox(toolbarLeft_);
     displayModeCombo_->setObjectName(QStringLiteral("byteMonitorDisplayModeCombo"));
-    displayModeCombo_->setMinimumWidth(88);
+    displayModeCombo_->setMinimumWidth(84);
     leftLayout->addWidget(displayModeCombo_);
 
     timestampCombo_ = new QComboBox(toolbarLeft_);
     timestampCombo_->setObjectName(QStringLiteral("byteMonitorTimestampCombo"));
-    timestampCombo_->setMinimumWidth(76);
+    timestampCombo_->setMinimumWidth(84);
     leftLayout->addWidget(timestampCombo_);
 
     rxEncodingCombo_ = new QComboBox(toolbarLeft_);
@@ -169,13 +169,13 @@ void ByteMonitorWidget::setupToolbar(QVBoxLayout* mainLayout) {
 
     filterCombo_ = new QComboBox(toolbarLeft_);
     filterCombo_->setObjectName(QStringLiteral("byteMonitorFilterCombo"));
-    filterCombo_->setMinimumWidth(82);
+    filterCombo_->setMinimumWidth(76);
     leftLayout->addWidget(filterCombo_);
 
     filterEdit_ = new QLineEdit(toolbarLeft_);
     filterEdit_->setObjectName(QStringLiteral("byteMonitorFilterEdit"));
     filterEdit_->setClearButtonEnabled(true);
-    filterEdit_->setMinimumWidth(96);
+    filterEdit_->setMinimumWidth(72);
     filterEdit_->setMaximumWidth(180);
     leftLayout->addWidget(filterEdit_, 1);
 
@@ -949,8 +949,20 @@ void ByteMonitorWidget::retranslateUi() {
         filterCombo_->setToolTip(tr("Filter log entries by direction or severity"));
     }
     if (filterEdit_) filterEdit_->setPlaceholderText(tr("Filter..."));
-    if (autoScrollBtn_) autoScrollBtn_->setText(tr("Auto Scroll"));
-    if (pauseBtn_) pauseBtn_->setText(paused_ ? tr("Resume") : tr("Pause"));
+    if (autoScrollBtn_) {
+        autoScrollBtn_->setText(tr("Auto Scroll"));
+        QFont boldFont = autoScrollBtn_->font();
+        boldFont.setWeight(QFont::DemiBold);
+        autoScrollBtn_->setMinimumWidth(QFontMetrics(boldFont).horizontalAdvance(autoScrollBtn_->text()) + 22);
+    }
+    if (pauseBtn_) {
+        pauseBtn_->setText(paused_ ? tr("Resume") : tr("Pause"));
+        QFont boldFont = pauseBtn_->font();
+        boldFont.setWeight(QFont::DemiBold);
+        const int maxPauseW = qMax(QFontMetrics(boldFont).horizontalAdvance(tr("Pause")),
+                                   QFontMetrics(boldFont).horizontalAdvance(tr("Resume")));
+        pauseBtn_->setMinimumWidth(maxPauseW + 22);
+    }
     if (pausedBadgeLabel_) pausedBadgeLabel_->setText(tr("[PAUSED]"));
     if (clearBtn_) clearBtn_->setText(tr("Clear"));
     if (saveBtn_) saveBtn_->setText(tr("Save"));

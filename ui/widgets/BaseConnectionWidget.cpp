@@ -27,6 +27,12 @@ void BaseConnectionWidget::setSettingsGroup(const QString& group) {
     loadSettings();
 }
 
+void BaseConnectionWidget::addSectionHeaderWidget(QWidget* widget) {
+    if (section_) {
+        section_->addHeaderWidget(widget);
+    }
+}
+
 void BaseConnectionWidget::setDisplayState(DisplayState state) {
     displayState_ = state;
     applyDisplayState();

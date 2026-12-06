@@ -4,11 +4,12 @@
 
 #include <QWidget>
 
-class QLabel;
-class QToolButton;
-class QGroupBox;
 class QEvent;
+class QGroupBox;
+class QHBoxLayout;
+class QLabel;
 class QString;
+class QToolButton;
 
 namespace infra::config {
 class ISettingsService;
@@ -29,6 +30,7 @@ public:
     void setCollapsible(bool collapsible);
     [[nodiscard]] bool isCollapsible() const;
     [[nodiscard]] QLabel* titleLabel() const noexcept { return titleLabel_; }
+    void addHeaderWidget(QWidget* widget);
 
 signals:
     void expandedChanged(bool expanded);
@@ -41,6 +43,7 @@ private:
     void changeEvent(QEvent* event) override;
 
     QWidget* headerWidget_ = nullptr;
+    QHBoxLayout* headerLayout_ = nullptr;
     QLabel* titleLabel_ = nullptr;
     QToolButton* toggleButton_ = nullptr;
     QGroupBox* bodyGroup_ = nullptr;

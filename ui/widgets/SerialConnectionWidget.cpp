@@ -122,6 +122,14 @@ public:
 
     void showPopup() override
     {
+        if (view()) {
+            const QFontMetrics fm = view()->fontMetrics();
+            int maxWidth = width();
+            for (int i = 0; i < count(); ++i) {
+                maxWidth = qMax(maxWidth, fm.horizontalAdvance(itemText(i)) + 36);
+            }
+            view()->setMinimumWidth(qBound(width(), maxWidth, 460));
+        }
         QComboBox::showPopup();
         if (onBeforePopup_) {
             onBeforePopup_();
@@ -309,10 +317,12 @@ void SerialConnectionWidget::applyAvailablePorts(const QList<QPair<QString, QStr
         portCombo_->setCurrentIndex(index);
     } else if (!savedPortName.isEmpty()) {
         ensureOfflinePortEntry(savedPortName);
+        portCombo_->setToolTip(portCombo_->currentText());
         return;
     } else if (portCombo_->count() > 0) {
         portCombo_->setCurrentIndex(0);
     }
+    portCombo_->setToolTip(portCombo_->currentText());
     if (!incremental || portCombo_->currentData().toString() != currentPortName) {
         saveSettings();
     }
@@ -383,8 +393,8 @@ void SerialConnectionWidget::applyLayoutMode(bool twoRow) {
 
 void SerialConnectionWidget::updateResponsiveLayout(int availableWidth) {
     if (availableWidth <= 0) return;
-    static constexpr int kCollapseThreshold = 680;
-    static constexpr int kExpandThreshold = 695;
+    static constexpr int kCollapseThreshold = 705;
+    static constexpr int kExpandThreshold = 730;
 
     if (isTwoRow_ && availableWidth >= kExpandThreshold) {
         applyLayoutMode(false);
@@ -417,7 +427,8 @@ void SerialConnectionWidget::setupUi() {
     portCombo_ = new PortComboBox([this]() { startAsyncPortScan(); }, this);
     portCombo_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     portCombo_->setMinimumContentsLength(5);
-    portCombo_->setMinimumWidth(64);
+    portCombo_->setMinimumWidth(84);
+    connect(portCombo_, &QComboBox::currentTextChanged, portCombo_, &QWidget::setToolTip);
 
     refreshBtn_ = new QPushButton(QStringLiteral("R"), this);
     refreshBtn_->setObjectName(QStringLiteral("serialRefreshPortsBtn"));

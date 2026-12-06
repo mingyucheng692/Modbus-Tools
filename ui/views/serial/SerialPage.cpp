@@ -77,35 +77,29 @@ void SerialPage::setupUi() {
     mainLayout->setContentsMargins(4, 4, 4, 4);
     mainLayout->setSpacing(4);
 
-    // 1. Top Bar: Connection Settings + Compact Frameless DTR/RTS Strip
-    auto* topLayout = new QHBoxLayout();
-    topLayout->setContentsMargins(0, 0, 0, 0);
-    topLayout->setSpacing(4);
-    topLayout->setAlignment(Qt::AlignTop);
-
+    // 1. Top Bar: Connection Settings with Compact DTR/RTS Embedded in Section Header
     connectionWidget_ = new widgets::SerialConnectionWidget(settingsService_, this);
     connectionWidget_->setSettingsGroup(QStringLiteral("serial"));
-    topLayout->addWidget(connectionWidget_, 1);
 
-    controlStrip_ = new QWidget(this);
+    controlStrip_ = new QWidget(connectionWidget_);
     controlStrip_->setObjectName(QStringLiteral("serialControlStrip"));
-    controlStrip_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
-    auto* controlLayout = new QVBoxLayout(controlStrip_);
-    controlLayout->setContentsMargins(2, 2, 2, 2);
-    controlLayout->setSpacing(2);
+    controlStrip_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    auto* controlLayout = new QHBoxLayout(controlStrip_);
+    controlLayout->setContentsMargins(0, 0, 0, 0);
+    controlLayout->setSpacing(4);
 
     dtrBtn_ = new QPushButton(controlStrip_);
     dtrBtn_->setObjectName(QStringLiteral("serialDtrBtn"));
     dtrBtn_->setCheckable(true);
-    dtrBtn_->setFixedWidth(48);
+    dtrBtn_->setFixedSize(44, 22);
     rtsBtn_ = new QPushButton(controlStrip_);
     rtsBtn_->setObjectName(QStringLiteral("serialRtsBtn"));
     rtsBtn_->setCheckable(true);
-    rtsBtn_->setFixedWidth(48);
+    rtsBtn_->setFixedSize(44, 22);
     controlLayout->addWidget(dtrBtn_);
     controlLayout->addWidget(rtsBtn_);
-    topLayout->addWidget(controlStrip_, 0, Qt::AlignTop);
-    mainLayout->addLayout(topLayout);
+    connectionWidget_->addSectionHeaderWidget(controlStrip_);
+    mainLayout->addWidget(connectionWidget_);
 
     // 2. Central & Bottom Body: Monitor + GenericInputWidget in Persistent QSplitter
     monitor_ = new widgets::ByteMonitorWidget(settingsService_, this);

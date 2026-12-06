@@ -320,22 +320,22 @@ TEST(ConnectionWidgets, SerialConnectionWidget_ResponsiveLayoutNarrowAndWide) {
     ui::widgets::SerialConnectionWidget widget(&settings);
     widget.show();
 
-    // Narrow / medium width (< 790px): should stay in 2-row layout with low minimum width
+    // Narrow / medium width (< 730px): should stay in 2-row layout with low minimum width
     widget.resize(500, 80);
     QCoreApplication::processEvents();
     EXPECT_TRUE(widget.isTwoRowLayout());
     EXPECT_LE(widget.minimumSizeHint().width(), 380);
 
-    widget.resize(660, 80);
+    widget.resize(690, 80);
     QCoreApplication::processEvents();
     EXPECT_TRUE(widget.isTwoRowLayout());
 
-    // Wide width (>= 695px): should switch to 1-row layout
+    // Wide width (>= 730px): should switch to 1-row layout
     widget.resize(750, 60);
     QCoreApplication::processEvents();
     EXPECT_FALSE(widget.isTwoRowLayout());
 
-    // Narrow width again: should fold back to 2-row layout
+    // Narrow width again (< 705px): should fold back to 2-row layout
     widget.resize(520, 80);
     QCoreApplication::processEvents();
     EXPECT_TRUE(widget.isTwoRowLayout());
@@ -629,7 +629,8 @@ TEST(ConnectionWidgets, SerialPageAndResponsiveToolbars_ZeroHorizontalClippingAt
         auto* conn = page.findChild<ui::widgets::SerialConnectionWidget*>();
         ASSERT_NE(controlStrip, nullptr);
         ASSERT_NE(conn, nullptr);
-        EXPECT_LE(controlStrip->width(), 72);
+        EXPECT_LE(controlStrip->width(), 100);
+        EXPECT_LE(controlStrip->height(), 28);
         EXPECT_GE(conn->width(), 560);
         EXPECT_TRUE(conn->isTwoRowLayout());
 

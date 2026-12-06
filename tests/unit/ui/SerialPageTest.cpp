@@ -68,7 +68,8 @@ TEST(SerialPageTest, Layout_720x480_NoOuterScrollArea) {
 
     auto* controlStrip = view.findChild<QWidget*>(QStringLiteral("serialControlStrip"));
     ASSERT_NE(controlStrip, nullptr);
-    EXPECT_LE(controlStrip->width(), 72);
+    EXPECT_LE(controlStrip->width(), 100);
+    EXPECT_LE(controlStrip->height(), 28);
 
     auto* monitor = view.findChild<ui::widgets::ByteMonitorWidget*>();
     ASSERT_NE(monitor, nullptr);

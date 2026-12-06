@@ -19,19 +19,20 @@ CollapsibleSection::CollapsibleSection(infra::config::ISettingsService* settings
     mainLayout->setSpacing(4);
 
     headerWidget_ = new QWidget(this);
-    auto headerLayout = new QHBoxLayout(headerWidget_);
-    headerLayout->setContentsMargins(0, 0, 0, 0);
+    headerLayout_ = new QHBoxLayout(headerWidget_);
+    headerLayout_->setContentsMargins(0, 0, 0, 0);
+    headerLayout_->setSpacing(4);
 
     titleLabel_ = new QLabel(headerWidget_);
-    headerLayout->addWidget(titleLabel_);
-    headerLayout->addStretch();
+    headerLayout_->addWidget(titleLabel_);
+    headerLayout_->addStretch();
 
     toggleButton_ = new QToolButton(headerWidget_);
     toggleButton_->setAutoRaise(true);
     toggleButton_->setToolButtonStyle(Qt::ToolButtonTextOnly);
     toggleButton_->setCursor(Qt::PointingHandCursor);
     toggleButton_->setFixedWidth(28);
-    headerLayout->addWidget(toggleButton_);
+    headerLayout_->addWidget(toggleButton_);
 
     bodyGroup_ = new QGroupBox(this);
     bodyGroup_->setTitle(QString());
@@ -56,6 +57,21 @@ CollapsibleSection::CollapsibleSection(infra::config::ISettingsService* settings
 
 QWidget* CollapsibleSection::contentWidget() const {
     return contentContainer_;
+}
+
+void CollapsibleSection::addHeaderWidget(QWidget* widget) {
+    if (!headerLayout_ || !widget) {
+        return;
+    }
+    const int idx = toggleButton_ ? headerLayout_->indexOf(toggleButton_) : -1;
+    if (idx >= 0) {
+        headerLayout_->insertWidget(idx, widget);
+    } else {
+        headerLayout_->addWidget(widget);
+    }
+    if (headerWidget_) {
+        headerWidget_->setMinimumHeight(qMax(headerWidget_->minimumHeight(), widget->sizeHint().height()));
+    }
 }
 
 void CollapsibleSection::setTitle(const QString& title) {
