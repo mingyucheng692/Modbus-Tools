@@ -6,7 +6,6 @@
 #include "common/ThemeUi.h"
 #include "infra/config/ISettingsService.h"
 #include <QApplication>
-#include <QButtonGroup>
 #include <QClipboard>
 #include <QComboBox>
 #include <QDateTime>
@@ -150,24 +149,10 @@ void ByteMonitorWidget::setupToolbar(QVBoxLayout* mainLayout) {
     leftLayout->setContentsMargins(0, 0, 0, 0);
     leftLayout->setSpacing(4);
 
-    auto* hexBtn = new QPushButton(toolbarLeft_);
-    hexBtn->setObjectName(QStringLiteral("byteMonitorHexBtn"));
-    hexBtn->setCheckable(true);
-    hexBtn->setChecked(true);
-    auto* asciiBtn = new QPushButton(toolbarLeft_);
-    asciiBtn->setObjectName(QStringLiteral("byteMonitorAsciiBtn"));
-    asciiBtn->setCheckable(true);
-    auto* hexAsciiBtn = new QPushButton(toolbarLeft_);
-    hexAsciiBtn->setObjectName(QStringLiteral("byteMonitorHexAsciiBtn"));
-    hexAsciiBtn->setCheckable(true);
-
-    displayGroup_ = new QButtonGroup(this);
-    displayGroup_->addButton(hexBtn, static_cast<int>(DisplayMode::Hex));
-    displayGroup_->addButton(asciiBtn, static_cast<int>(DisplayMode::Ascii));
-    displayGroup_->addButton(hexAsciiBtn, static_cast<int>(DisplayMode::HexAscii));
-    leftLayout->addWidget(hexBtn);
-    leftLayout->addWidget(asciiBtn);
-    leftLayout->addWidget(hexAsciiBtn);
+    displayModeCombo_ = new QComboBox(toolbarLeft_);
+    displayModeCombo_->setObjectName(QStringLiteral("byteMonitorDisplayModeCombo"));
+    displayModeCombo_->setMinimumWidth(88);
+    leftLayout->addWidget(displayModeCombo_);
 
     timestampCombo_ = new QComboBox(toolbarLeft_);
     timestampCombo_->setObjectName(QStringLiteral("byteMonitorTimestampCombo"));
@@ -250,7 +235,8 @@ void ByteMonitorWidget::setupFooter(QVBoxLayout* mainLayout) {
 }
 
 void ByteMonitorWidget::setupConnections() {
-    connect(displayGroup_, &QButtonGroup::idClicked, this, &ByteMonitorWidget::onDisplayModeChanged);
+    connect(displayModeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
+            this, &ByteMonitorWidget::onDisplayModeChanged);
     connect(timestampCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &ByteMonitorWidget::onTimestampFormatChanged);
     connect(rxEncodingCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
@@ -528,8 +514,11 @@ void ByteMonitorWidget::onFlushPending() {
     updateStatsDisplay();
 }
 
-void ByteMonitorWidget::onDisplayModeChanged(int id) {
-    displayMode_ = static_cast<DisplayMode>(qBound(0, id, 2));
+void ByteMonitorWidget::onDisplayModeChanged(int index) {
+    if (!displayModeCombo_ || index < 0) {
+        return;
+    }
+    displayMode_ = static_cast<DisplayMode>(qBound(0, displayModeCombo_->itemData(index).toInt(), 2));
     updateRxEncodingVisibility();
     rebuildDisplay();
     saveSettings();
@@ -805,11 +794,6 @@ void ByteMonitorWidget::applyThemeStyles() {
     const QPalette& pal = palette();
     const QString infoToggle = ui::common::theme_ui::checkableToggleStyleSheet(
         pal, ui::common::theme_ui::ToggleTone::Info);
-    if (displayGroup_) {
-        for (auto* btn : displayGroup_->buttons()) {
-            btn->setStyleSheet(infoToggle);
-        }
-    }
     if (autoScrollBtn_) {
         autoScrollBtn_->setStyleSheet(infoToggle);
     }
@@ -896,7 +880,7 @@ void ByteMonitorWidget::loadSettings() {
 
     const int presetVal = loadFilterPresetValue(settingsService_, settingsGroup_);
 
-    QSignalBlocker b1(displayGroup_);
+    QSignalBlocker b1(displayModeCombo_);
     QSignalBlocker b2(timestampCombo_);
     QSignalBlocker b3(rxEncodingCombo_);
     QSignalBlocker b4(filterCombo_);
@@ -904,9 +888,8 @@ void ByteMonitorWidget::loadSettings() {
 
     const int mode = qBound(0, displayMode, 2);
     displayMode_ = static_cast<DisplayMode>(mode);
-    if (auto* btn = displayGroup_->button(mode)) {
-        btn->setChecked(true);
-    }
+    const int modeIdx = displayModeCombo_->findData(mode);
+    displayModeCombo_->setCurrentIndex(modeIdx >= 0 ? modeIdx : 0);
     timestampFormat_ = static_cast<TimestampFormat>(qBound(0, timestampFormat, 2));
     timestampCombo_->setCurrentIndex(static_cast<int>(timestampFormat_));
     rxEncoding_ = ui::common::byte_codec::textEncodingFromInt(rxEncoding);
@@ -931,10 +914,15 @@ void ByteMonitorWidget::saveSettings() {
 }
 
 void ByteMonitorWidget::retranslateUi() {
-    if (displayGroup_) {
-        if (auto* btn = displayGroup_->button(static_cast<int>(DisplayMode::Hex))) btn->setText(tr("HEX"));
-        if (auto* btn = displayGroup_->button(static_cast<int>(DisplayMode::Ascii))) btn->setText(tr("ASCII"));
-        if (auto* btn = displayGroup_->button(static_cast<int>(DisplayMode::HexAscii))) btn->setText(tr("HEX+ASCII"));
+    if (displayModeCombo_) {
+        QSignalBlocker b(displayModeCombo_);
+        displayModeCombo_->clear();
+        displayModeCombo_->addItem(tr("HEX"), static_cast<int>(DisplayMode::Hex));
+        displayModeCombo_->addItem(tr("ASCII"), static_cast<int>(DisplayMode::Ascii));
+        displayModeCombo_->addItem(tr("HEX+ASCII"), static_cast<int>(DisplayMode::HexAscii));
+        const int idx = displayModeCombo_->findData(static_cast<int>(displayMode_));
+        displayModeCombo_->setCurrentIndex(idx >= 0 ? idx : 0);
+        displayModeCombo_->setToolTip(tr("Display format"));
     }
     if (timestampCombo_) {
         QSignalBlocker b(timestampCombo_);

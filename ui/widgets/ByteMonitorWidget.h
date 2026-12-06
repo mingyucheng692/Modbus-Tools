@@ -14,7 +14,6 @@
 #include "common/ByteCodec.h"
 #include "common/TrafficStats.h"
 
-class QButtonGroup;
 class QComboBox;
 class QEvent;
 class QGridLayout;
@@ -86,7 +85,7 @@ private slots:
     void onErrorMessage(QString message);
     void onWarnMessage(QString message);
     void onFlushPending();
-    void onDisplayModeChanged(int id);
+    void onDisplayModeChanged(int index);
     void onRxEncodingChanged(int index);
     void onTimestampFormatChanged(int index);
     void onFilterPresetChanged(int index);
@@ -157,7 +156,7 @@ private:
     QWidget* toolbarLeft_ = nullptr;
     QWidget* toolbarRight_ = nullptr;
     bool toolbarTwoRow_ = false;
-    QButtonGroup* displayGroup_ = nullptr;
+    QComboBox* displayModeCombo_ = nullptr;
     QComboBox* timestampCombo_ = nullptr;
     QComboBox* rxEncodingCombo_ = nullptr;
     QComboBox* filterCombo_ = nullptr;

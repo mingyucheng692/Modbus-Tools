@@ -17,7 +17,6 @@
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QTextEdit>
-#include <QToolButton>
 #include <QVBoxLayout>
 #include <QVariant>
 #include <QVariantMap>
@@ -134,13 +133,13 @@ void GenericInputWidget::setupUi() {
     intervalSpin_->setEnabled(false);
     controlLayout->addWidget(intervalSpin_);
 
-    historyBtn_ = new QToolButton(this);
+    historyBtn_ = new QPushButton(this);
     historyBtn_->setObjectName(QStringLiteral("genericInputHistoryBtn"));
-    historyBtn_->setPopupMode(QToolButton::InstantPopup);
     historyMenu_ = new QMenu(historyBtn_);
     historyBtn_->setMenu(historyMenu_);
     historyBtn_->setEnabled(false);
     controlLayout->addWidget(historyBtn_);
+    controlLayout->addSpacing(4);
 
     statusHintLabel_ = new QLabel(this);
     statusHintLabel_->setObjectName(QStringLiteral("genericInputStatusHintLabel"));

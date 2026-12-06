@@ -320,13 +320,17 @@ TEST(ConnectionWidgets, SerialConnectionWidget_ResponsiveLayoutNarrowAndWide) {
     ui::widgets::SerialConnectionWidget widget(&settings);
     widget.show();
 
-    // Narrow width (< 630px): should be in 2-row layout with low minimum width
+    // Narrow / medium width (< 790px): should stay in 2-row layout with low minimum width
     widget.resize(500, 80);
     QCoreApplication::processEvents();
     EXPECT_TRUE(widget.isTwoRowLayout());
     EXPECT_LE(widget.minimumSizeHint().width(), 380);
 
-    // Wide width (>= 650px): should switch to 1-row layout
+    widget.resize(660, 80);
+    QCoreApplication::processEvents();
+    EXPECT_TRUE(widget.isTwoRowLayout());
+
+    // Wide width (>= 695px): should switch to 1-row layout
     widget.resize(750, 60);
     QCoreApplication::processEvents();
     EXPECT_FALSE(widget.isTwoRowLayout());
@@ -659,16 +663,16 @@ TEST(ConnectionWidgets, SerialPageAndResponsiveToolbars_ZeroHorizontalClippingAt
     monitor.resize(480, 240);
     QCoreApplication::processEvents();
     auto* pauseBtn = monitor.findChild<QPushButton*>(QStringLiteral("byteMonitorPauseBtn"));
-    auto* hexBtn = monitor.findChild<QPushButton*>(QStringLiteral("byteMonitorHexBtn"));
+    auto* modeCombo = monitor.findChild<QComboBox*>(QStringLiteral("byteMonitorDisplayModeCombo"));
     ASSERT_NE(pauseBtn, nullptr);
-    ASSERT_NE(hexBtn, nullptr);
+    ASSERT_NE(modeCombo, nullptr);
     EXPECT_GT(pauseBtn->mapTo(&monitor, QPoint(0, 0)).y(),
-              hexBtn->mapTo(&monitor, QPoint(0, 0)).y());
+              modeCombo->mapTo(&monitor, QPoint(0, 0)).y());
 
     monitor.resize(660, 240);
     QCoreApplication::processEvents();
     EXPECT_LE(std::abs(pauseBtn->mapTo(&monitor, QPoint(0, 0)).y()
-                       - hexBtn->mapTo(&monitor, QPoint(0, 0)).y()), 4);
+                       - modeCombo->mapTo(&monitor, QPoint(0, 0)).y()), 4);
 }
 
 } // namespace

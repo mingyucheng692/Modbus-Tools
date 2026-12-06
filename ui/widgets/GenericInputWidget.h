@@ -15,7 +15,6 @@ class QPushButton;
 class QShortcut;
 class QSpinBox;
 class QTextEdit;
-class QToolButton;
 
 namespace infra::config {
 class ISettingsService;
@@ -86,7 +85,7 @@ private:
     QComboBox* encodingCombo_ = nullptr;
     QPushButton* autoSendBtn_ = nullptr;
     QSpinBox* intervalSpin_ = nullptr;
-    QToolButton* historyBtn_ = nullptr;
+    QPushButton* historyBtn_ = nullptr;
     QMenu* historyMenu_ = nullptr;
     QLabel* statusHintLabel_ = nullptr;
     QPushButton* clearBtn_ = nullptr;

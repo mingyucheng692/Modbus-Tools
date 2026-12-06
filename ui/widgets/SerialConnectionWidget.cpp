@@ -383,8 +383,8 @@ void SerialConnectionWidget::applyLayoutMode(bool twoRow) {
 
 void SerialConnectionWidget::updateResponsiveLayout(int availableWidth) {
     if (availableWidth <= 0) return;
-    static constexpr int kCollapseThreshold = 630;
-    static constexpr int kExpandThreshold = 650;
+    static constexpr int kCollapseThreshold = 680;
+    static constexpr int kExpandThreshold = 695;
 
     if (isTwoRow_ && availableWidth >= kExpandThreshold) {
         applyLayoutMode(false);
@@ -417,7 +417,7 @@ void SerialConnectionWidget::setupUi() {
     portCombo_ = new PortComboBox([this]() { startAsyncPortScan(); }, this);
     portCombo_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     portCombo_->setMinimumContentsLength(5);
-    portCombo_->setMinimumWidth(50);
+    portCombo_->setMinimumWidth(64);
 
     refreshBtn_ = new QPushButton(QStringLiteral("R"), this);
     refreshBtn_->setObjectName(QStringLiteral("serialRefreshPortsBtn"));
@@ -444,14 +444,14 @@ void SerialConnectionWidget::setupUi() {
     dataBitsCombo_->setMinimumContentsLength(2);
     dataBitsCombo_->addItems({QString::fromLatin1(config::Serial::kDefaultDataBitsText), QStringLiteral("7")});
     dataBitsCombo_->setCurrentText(QString::fromLatin1(config::Serial::kDefaultDataBitsText));
-    dataBitsCombo_->setMinimumWidth(36);
+    dataBitsCombo_->setMinimumWidth(40);
 
     // Parity
     parityLabel_ = new QLabel(this);
     parityCombo_ = new QComboBox(this);
     parityCombo_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     parityCombo_->setMinimumContentsLength(4);
-    parityCombo_->setMinimumWidth(48);
+    parityCombo_->setMinimumWidth(54);
 
     // Stop Bits
     stopBitsLabel_ = new QLabel(this);
@@ -461,14 +461,14 @@ void SerialConnectionWidget::setupUi() {
     stopBitsCombo_->addItems({QString::fromLatin1(config::Serial::kDefaultStopBitsText),
                               QStringLiteral("1.5"),
                               QStringLiteral("2")});
-    stopBitsCombo_->setMinimumWidth(36);
+    stopBitsCombo_->setMinimumWidth(40);
 
     // Flow Control
     flowControlLabel_ = new QLabel(this);
     flowControlCombo_ = new QComboBox(this);
     flowControlCombo_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     flowControlCombo_->setMinimumContentsLength(4);
-    flowControlCombo_->setMinimumWidth(56);
+    flowControlCombo_->setMinimumWidth(62);
 
     // Create common widgets (connectBtn_, statusLabel_)
     createCommonWidgets(section_->contentWidget());

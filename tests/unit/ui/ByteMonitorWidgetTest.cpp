@@ -85,15 +85,17 @@ TEST(ByteMonitorWidgetTest, ClientTagExcludedFromHexFormattingAndByteStats) {
     }
     EXPECT_TRUE(foundExactTxStats);
 
-    auto* asciiBtn = findButtonByText(widget, QStringLiteral("ASCII"));
-    auto* hexBtn = findButtonByText(widget, QStringLiteral("HEX"));
-    ASSERT_NE(asciiBtn, nullptr);
-    ASSERT_NE(hexBtn, nullptr);
+    auto* modeCombo = widget.findChild<QComboBox*>(QStringLiteral("byteMonitorDisplayModeCombo"));
+    ASSERT_NE(modeCombo, nullptr);
+    const int asciiIdx = modeCombo->findText(QStringLiteral("ASCII"));
+    const int hexIdx = modeCombo->findText(QStringLiteral("HEX"));
+    ASSERT_GE(asciiIdx, 0);
+    ASSERT_GE(hexIdx, 0);
 
-    asciiBtn->click();
+    modeCombo->setCurrentIndex(asciiIdx);
     EXPECT_TRUE(model->lineAt(0).contains(QStringLiteral("[Client 7] AB")));
 
-    hexBtn->click();
+    modeCombo->setCurrentIndex(hexIdx);
     EXPECT_TRUE(model->lineAt(0).contains(QStringLiteral("[Client 7] 41 42")));
 }
 

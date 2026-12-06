@@ -33,7 +33,7 @@ TEST(GenericInputWidgetTest, UnsetIntervalFallsBackToDefaultConfigAndGroupSwitch
     ASSERT_NE(intervalSpin, nullptr);
     EXPECT_EQ(intervalSpin->value(), ::config::GenericIo::kDefaultInputIntervalMs);
 
-    auto* historyBtn = widget.findChild<QToolButton*>(QStringLiteral("genericInputHistoryBtn"));
+    auto* historyBtn = widget.findChild<QPushButton*>(QStringLiteral("genericInputHistoryBtn"));
     ASSERT_NE(historyBtn, nullptr);
     ASSERT_NE(historyBtn->menu(), nullptr);
     EXPECT_TRUE(historyBtn->isEnabled());
