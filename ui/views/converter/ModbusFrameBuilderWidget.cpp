@@ -503,8 +503,8 @@ void ModbusFrameBuilderWidget::onProtocolChanged(int /*index*/) {
 
 void ModbusFrameBuilderWidget::onFunctionCodeChanged(int /*index*/) {
     updateFormVisibility();
-    if (!isSyncing_ && writeDataEdit_ && writeDataEdit_->isVisible()) {
-        const auto fc = static_cast<modbus::base::FunctionCode>(functionCombo_->currentData().toInt());
+    const auto fc = static_cast<modbus::base::FunctionCode>(functionCombo_->currentData().toInt());
+    if (!isSyncing_ && writeDataEdit_ && fb::evaluateFormRules(fc).showWriteData) {
         const QString cur = writeDataEdit_->text().trimmed();
         const bool isDefaultSample = cur.isEmpty() || cur == QLatin1String("0001 0002") ||
                                      cur == QLatin1String("ON") || cur == QLatin1String("0001") ||

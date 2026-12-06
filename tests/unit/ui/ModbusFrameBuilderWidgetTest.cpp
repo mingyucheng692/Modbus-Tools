@@ -1,6 +1,7 @@
 // Copyright (c) 2025 - present mingyucheng692. Licensed under the MIT License.
 
 #include <gtest/gtest.h>
+#include "common/FlowLayout.h"
 #include "views/converter/ModbusFrameBuilderWidget.h"
 #include "views/tools/UtilitiesView.h"
 #include "views/analyzer/FrameAnalyzerView.h"
@@ -9,6 +10,7 @@
 #include "mocks/UiTestDoubles.h"
 #include "modbus/base/ModbusAduBuilder.h"
 
+#include <QAbstractItemDelegate>
 #include <QListWidget>
 #include <QApplication>
 #include <QComboBox>
@@ -689,6 +691,45 @@ TEST(UtilitiesViewLayoutTest, FrameBuilderTabMountsDirectlyWithoutOuterScrollAre
     EXPECT_NE(qobject_cast<QScrollArea*>(tabs->widget(0)), nullptr);
     EXPECT_EQ(qobject_cast<QScrollArea*>(tabs->widget(1)), nullptr);
     EXPECT_NE(qobject_cast<Builder*>(tabs->widget(1)), nullptr);
+}
+
+TEST_F(FrameBuilderTest, AddressBasePopupDelegateSizesToExpandedHintText) {
+    auto* baseCombo = combo(*widget, "builderAddressBase");
+    ASSERT_NE(baseCombo, nullptr);
+    ASSERT_NE(baseCombo->itemDelegate(), nullptr);
+
+    QStyleOptionViewItem opt;
+    opt.font = baseCombo->font();
+    opt.fontMetrics = baseCombo->fontMetrics();
+    const QSize popupItemHint = baseCombo->itemDelegate()->sizeHint(opt, baseCombo->model()->index(0, 0));
+    const int shortTextWidth = baseCombo->fontMetrics().horizontalAdvance(QStringLiteral("0-Based"));
+    EXPECT_GT(popupItemHint.width(), shortTextWidth + 20);
+}
+
+TEST_F(FrameBuilderTest, SwitchToWriteFunction_SeedsValidSampleWithoutError) {
+    combo(*widget, "builderFunction")->setCurrentIndex(4); // Write Single Coil (0x05)
+    settle(*widget);
+    EXPECT_FALSE(edit(*widget, "builderOutput")->text().isEmpty());
+    EXPECT_TRUE(widget->findChild<QLabel*>(QStringLiteral("builderError"))->isHidden());
+}
+
+TEST(FlowLayoutBoundaryTest, ExactSizeHintWidthDoesNotWrapLastItem) {
+    QWidget container;
+    auto* flow = new ui::common::FlowLayout(&container, 0, 6, 6);
+    auto* b1 = new QPushButton(QStringLiteral("Copy Hex (spaced)"), &container);
+    auto* b2 = new QPushButton(QStringLiteral("Copy Hex (compact)"), &container);
+    auto* b3 = new QPushButton(QStringLiteral("Copy C array"), &container);
+    flow->addWidget(b1);
+    flow->addWidget(b2);
+    flow->addWidget(b3);
+
+    const QSize exactHint = flow->sizeHint();
+    container.resize(exactHint.width(), exactHint.height() + 40);
+    flow->activate();
+
+    EXPECT_EQ(b1->y(), 0);
+    EXPECT_EQ(b2->y(), 0);
+    EXPECT_EQ(b3->y(), 0);
 }
 
 } // namespace

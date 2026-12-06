@@ -7,6 +7,7 @@
 
 #include <QApplication>
 #include <QEvent>
+#include <QFrame>
 #include <QLabel>
 #include <QLayout>
 #include <QLineEdit>
@@ -382,6 +383,75 @@ TEST_F(Ieee754ConverterTest, ExtremelyNarrowWidthSwitchesMatrixToCardViewAndRest
     if (widget_->layout()) widget_->layout()->activate();
     EXPECT_EQ(stack->currentIndex(), 0);
     widget_->close();
+}
+
+TEST_F(Ieee754ConverterTest, Float64CopyWordsFeedsFrameBuilderAndToggles64BitStrip) {
+    widget_->show();
+    auto radios = widget_->findChildren<QRadioButton*>();
+    ASSERT_GE(radios.size(), 2);
+    auto* bit63 = widget_->findChild<QToolButton*>(QStringLiteral("ieeeBitBtn63"));
+    ASSERT_NE(bit63, nullptr);
+    EXPECT_FALSE(bit63->isVisible());
+
+    radios[1]->click(); // Float64
+    EXPECT_TRUE(bit63->isVisible());
+
+    QSignalSpy copiedSpy(widget_.get(), &Ieee754ConverterWidget::copiedToClipboard);
+    QPushButton* abcdWordsBtn = nullptr;
+    for (auto* btn : widget_->findChildren<QPushButton*>()) {
+        if (btn->text() == QStringLiteral("Copy Words")) {
+            abcdWordsBtn = btn;
+            break;
+        }
+    }
+    ASSERT_NE(abcdWordsBtn, nullptr);
+    abcdWordsBtn->click();
+    ASSERT_EQ(copiedSpy.count(), 1);
+    const QString copiedWords64 = copiedSpy.takeFirst().at(0).toString();
+
+    ::modbus::analyzer::frame_builder::FrameBuildRequest req;
+    req.protocol = ::modbus::analyzer::frame_builder::FrameProtocol::Rtu;
+    req.slaveIdText = QStringLiteral("1");
+    req.functionCode = ::modbus::base::FunctionCode::WriteMultipleRegisters;
+    req.startAddressText = QStringLiteral("0");
+    req.quantity = 4;
+    req.dataFormatIndex = 0;
+    req.writeDataText = copiedWords64;
+    EXPECT_TRUE(::modbus::analyzer::frame_builder::buildFrame(req).isValid);
+
+    bit63->click();
+    auto edits = widget_->findChildren<QLineEdit*>();
+    ASSERT_GE(edits.size(), 1);
+    EXPECT_TRUE(edits.first()->text().startsWith(QLatin1Char('-')));
+
+    radios[0]->click(); // Back to Float32
+    EXPECT_FALSE(bit63->isVisible());
+    widget_->close();
+}
+
+TEST_F(Ieee754ConverterTest, ThemePaletteChangeUpdatesCardStyles) {
+    auto* inputCard = widget_->findChild<QFrame*>(QStringLiteral("ieeeInputCard"));
+    ASSERT_NE(inputCard, nullptr);
+
+    QPalette lightPal;
+    lightPal.setColor(QPalette::Window, QColor(245, 245, 245));
+    lightPal.setColor(QPalette::Base, QColor(255, 255, 255));
+    widget_->setPalette(lightPal);
+    QEvent lightEvt(QEvent::PaletteChange);
+    QApplication::sendEvent(widget_.get(), &lightEvt);
+    const QString lightCss = inputCard->styleSheet();
+
+    QPalette darkPal;
+    darkPal.setColor(QPalette::Window, QColor(28, 30, 34));
+    darkPal.setColor(QPalette::Base, QColor(36, 39, 44));
+    widget_->setPalette(darkPal);
+    QEvent darkEvt(QEvent::PaletteChange);
+    QApplication::sendEvent(widget_.get(), &darkEvt);
+    const QString darkCss = inputCard->styleSheet();
+
+    EXPECT_FALSE(lightCss.isEmpty());
+    EXPECT_FALSE(darkCss.isEmpty());
+    EXPECT_NE(lightCss, darkCss);
 }
 
 } // namespace ui::views::converter
