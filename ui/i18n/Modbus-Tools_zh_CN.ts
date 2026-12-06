@@ -1049,7 +1049,7 @@
     <message>
         <location filename="../widgets/ModbusSettingsDialog.cpp" line="61"/>
         <source>Debug</source>
-        <translation>Debug</translation>
+        <translation>调试</translation>
     </message>
     <message>
         <location filename="../widgets/ModbusSettingsDialog.cpp" line="62"/>
@@ -1059,7 +1059,7 @@
     <message>
         <location filename="../widgets/ModbusSettingsDialog.cpp" line="63"/>
         <source>Warning</source>
-        <translation>Warning</translation>
+        <translation>警告</translation>
     </message>
     <message>
         <location filename="../widgets/ModbusSettingsDialog.cpp" line="64"/>
@@ -1069,7 +1069,7 @@
     <message>
         <location filename="../widgets/ModbusSettingsDialog.cpp" line="68"/>
         <source>Log Level:</source>
-        <translation>Log Level:</translation>
+        <translation>日志级别:</translation>
     </message>
     <message>
         <location filename="../widgets/ModbusSettingsDialog.cpp" line="71"/>
@@ -1539,28 +1539,28 @@ Choose update method:</source>
     <message>
         <location filename="../application/modbus/ModbusSessionPresenter.cpp" line="154"/>
         <source>Disconnecting...</source>
-        <translation>Disconnecting...</translation>
+        <translation>正在断开...</translation>
     </message>
     <message>
         <location filename="../application/modbus/ModbusSessionPresenter.cpp" line="177"/>
         <source>Shutdown timed out; restart recommended</source>
-        <translation>Shutdown timed out; restart recommended</translation>
+        <translation>关闭超时；建议重启应用</translation>
     </message>
     <message>
         <location filename="../application/modbus/ModbusSessionPresenter.cpp" line="183"/>
         <source>Release timed out; restart recommended</source>
-        <translation>Release timed out; restart recommended</translation>
+        <translation>释放资源超时；建议重启应用</translation>
     </message>
     <message>
         <location filename="../application/modbus/ModbusSessionPresenter.cpp" line="206"/>
         <source>Releasing Modbus stack...</source>
-        <translation>Releasing Modbus stack...</translation>
+        <translation>正在释放 Modbus 协议栈...</translation>
     </message>
     <message>
         <location filename="../application/modbus/ModbusSessionPresenter.cpp" line="226"/>
         <location filename="../application/modbus/ModbusSessionPresenter.cpp" line="361"/>
         <source>Release completed</source>
-        <translation>Release completed</translation>
+        <translation>释放完成</translation>
     </message>
     <message>
         <location filename="../application/modbus/ModbusSessionPresenter.cpp" line="532"/>
@@ -1570,7 +1570,7 @@ Choose update method:</source>
     <message>
         <location filename="../application/modbus/ModbusSessionPresenter.cpp" line="533"/>
         <source>Disconnected: %1</source>
-        <translation>Disconnected: %1</translation>
+        <translation>已断开: %1</translation>
     </message>
     <message>
         <location filename="../application/modbus/ModbusSessionPresenter.cpp" line="553"/>
@@ -1580,7 +1580,7 @@ Choose update method:</source>
     <message>
         <location filename="../application/modbus/ModbusSessionPresenter.cpp" line="568"/>
         <source>Transport connected, waiting for device response...</source>
-        <translation>Transport connected, waiting for device response...</translation>
+        <translation>传输层已连接，等待设备响应...</translation>
     </message>
     <message>
         <location filename="../application/modbus/ModbusSessionPresenter.cpp" line="569"/>
@@ -1612,32 +1612,32 @@ Choose update method:</source>
     <message>
         <location filename="../application/modbus/PollingController.cpp" line="165"/>
         <source>Poll recovered after %1 consecutive failures</source>
-        <translation>Poll recovered after %1 consecutive failures</translation>
+        <translation>连续失败 %1 次后轮询已恢复</translation>
     </message>
     <message>
         <location filename="../application/modbus/PollingController.cpp" line="208"/>
         <source>Poll Error: Connection unavailable during polling (%1)</source>
-        <translation>Poll Error: Connection unavailable during polling (%1)</translation>
+        <translation>轮询错误：轮询期间连接不可用 (%1)</translation>
     </message>
     <message>
         <location filename="../application/modbus/PollingController.cpp" line="211"/>
         <source>Poll Error escalated after %1 consecutive failures: %2</source>
-        <translation>Poll Error escalated after %1 consecutive failures: %2</translation>
+        <translation>连续失败 %1 次后轮询错误升级: %2</translation>
     </message>
     <message>
         <location filename="../application/modbus/PollingController.cpp" line="215"/>
         <source>Poll Error persists (%1 consecutive failures): %2</source>
-        <translation>Poll Error persists (%1 consecutive failures): %2</translation>
+        <translation>轮询错误持续（已连续失败 %1 次）: %2</translation>
     </message>
     <message>
         <location filename="../application/modbus/PollingController.cpp" line="232"/>
         <source>Poll Warning: %1 consecutive failure(s): %2</source>
-        <translation>Poll Warning: %1 consecutive failure(s): %2</translation>
+        <translation>轮询警告（连续失败 %1 次）: %2</translation>
     </message>
     <message>
         <location filename="../application/modbus/PollingController.cpp" line="266"/>
         <source>Connection unavailable for %1 s; self-healing window expired</source>
-        <translation>Connection unavailable for %1 s; self-healing window expired</translation>
+        <translation>连接不可用已达 %1 秒；自愈窗口已过期</translation>
     </message>
 </context>
 <context>
@@ -2332,7 +2332,7 @@ Choose update method:</source>
     <message>
         <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="499"/>
         <source>Local time %1</source>
-        <translation>Local time %1</translation>
+        <translation>本地时间 %1</translation>
     </message>
     <message>
         <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="362"/>
@@ -2354,7 +2354,7 @@ Choose update method:</source>
     <message>
         <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="888"/>
         <source>(Unavailable in Live Mode)</source>
-        <translation>(Unavailable in Live Mode)</translation>
+        <translation>(实时模式下不可用)</translation>
     </message>
     <message>
         <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="889"/>
@@ -2405,22 +2405,22 @@ Choose update method:</source>
     <message>
         <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="822"/>
         <source>ASCII Start</source>
-        <translation>ASCII Start</translation>
+        <translation>ASCII 起始符</translation>
     </message>
     <message>
         <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="823"/>
         <source>Start delimiter &apos;:&apos;</source>
-        <translation>Start delimiter &apos;:&apos;</translation>
+        <translation>起始分隔符 ':'</translation>
     </message>
     <message>
         <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="824"/>
         <source>ASCII Payload</source>
-        <translation>ASCII Payload</translation>
+        <translation>ASCII 载荷</translation>
     </message>
     <message>
         <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="826"/>
         <source>ASCII hex payload before CRLF</source>
-        <translation>ASCII hex payload before CRLF</translation>
+        <translation>CRLF 前的 ASCII 十六进制载荷</translation>
     </message>
     <message>
         <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="851"/>
@@ -2476,12 +2476,12 @@ Choose update method:</source>
     <message>
         <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="874"/>
         <source>LRC valid</source>
-        <translation>LRC valid</translation>
+        <translation>LRC 校验有效</translation>
     </message>
     <message>
         <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="874"/>
         <source>LRC invalid</source>
-        <translation>LRC invalid</translation>
+        <translation>LRC 校验无效</translation>
     </message>
     <message>
         <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="875"/>
@@ -2491,7 +2491,7 @@ Choose update method:</source>
     <message>
         <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="875"/>
         <source>ASCII frame terminator</source>
-        <translation>ASCII frame terminator</translation>
+        <translation>ASCII 帧结束符</translation>
     </message>
     <message>
         <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="947"/>
@@ -3695,12 +3695,12 @@ Choose update method:</source>
     <message>
         <location filename="../widgets/ByteMonitorWidget.cpp" line="863"/>
         <source>Absolute</source>
-        <translation>Absolute</translation>
+        <translation>绝对时间</translation>
     </message>
     <message>
         <location filename="../widgets/ByteMonitorWidget.cpp" line="864"/>
         <source>Relative</source>
-        <translation>Relative</translation>
+        <translation>相对时间</translation>
     </message>
     <message>
         <location filename="../widgets/ByteMonitorWidget.cpp" line="865"/>
@@ -3741,7 +3741,7 @@ Choose update method:</source>
         <location filename="../widgets/ByteMonitorWidget.cpp" line="512"/>
         <location filename="../widgets/ByteMonitorWidget.cpp" line="876"/>
         <source>Resume</source>
-        <translation>Resume</translation>
+        <translation>继续</translation>
     </message>
     <message>
         <location filename="../widgets/ByteMonitorWidget.cpp" line="512"/>
@@ -4200,7 +4200,7 @@ You are solely responsible for all operations.</source>
     <message>
         <location filename="../widgets/SerialConnectionWidget.cpp" line="192"/>
         <source>Connecting</source>
-        <translation>Connecting</translation>
+        <translation>正在连接</translation>
     </message>
     <message>
         <location filename="../widgets/SerialConnectionWidget.cpp" line="194"/>
@@ -4220,7 +4220,7 @@ You are solely responsible for all operations.</source>
     <message>
         <location filename="../widgets/SerialConnectionWidget.cpp" line="196"/>
         <source>Disconnecting</source>
-        <translation>Disconnecting</translation>
+        <translation>正在断开</translation>
     </message>
     <message>
         <location filename="../widgets/SerialConnectionWidget.cpp" line="229"/>
@@ -4262,7 +4262,7 @@ You are solely responsible for all operations.</source>
     <message>
         <location filename="../widgets/SerialConnectionWidget.cpp" line="632"/>
         <source>Flow:</source>
-        <translation>Flow:</translation>
+        <translation>流控:</translation>
     </message>
 </context>
 <context>
@@ -4290,12 +4290,12 @@ You are solely responsible for all operations.</source>
     <message>
         <location filename="../widgets/ServerClientPanel.cpp" line="246"/>
         <source>all clients</source>
-        <translation>all clients</translation>
+        <translation>全部客户端</translation>
     </message>
     <message>
         <location filename="../widgets/ServerClientPanel.cpp" line="247"/>
         <source>%1 selected</source>
-        <translation>%1 selected</translation>
+        <translation>已选 %1</translation>
     </message>
     <message>
         <location filename="../widgets/ServerClientPanel.cpp" line="248"/>
@@ -4305,7 +4305,7 @@ You are solely responsible for all operations.</source>
     <message>
         <location filename="../widgets/ServerClientPanel.cpp" line="307"/>
         <source>Client #%1 - %2</source>
-        <translation>Client #%1 - %2</translation>
+        <translation>客户端 #%1 - %2</translation>
     </message>
 </context>
 <context>
@@ -4339,7 +4339,7 @@ You are solely responsible for all operations.</source>
     <message>
         <location filename="../widgets/TcpConnectionWidget.cpp" line="61"/>
         <source>Connecting</source>
-        <translation>Connecting</translation>
+        <translation>正在连接</translation>
     </message>
     <message>
         <location filename="../widgets/TcpConnectionWidget.cpp" line="63"/>
@@ -4350,42 +4350,42 @@ You are solely responsible for all operations.</source>
         <location filename="../widgets/TcpConnectionWidget.cpp" line="65"/>
         <location filename="../widgets/TcpConnectionWidget.cpp" line="78"/>
         <source>Disconnecting</source>
-        <translation>Disconnecting</translation>
+        <translation>正在断开</translation>
     </message>
     <message>
         <location filename="../widgets/TcpConnectionWidget.cpp" line="28"/>
         <location filename="../widgets/TcpConnectionWidget.cpp" line="116"/>
         <location filename="../widgets/TcpConnectionWidget.cpp" line="124"/>
         <source>Listen:</source>
-        <translation>Listen:</translation>
+        <translation>监听:</translation>
     </message>
     <message>
         <location filename="../widgets/TcpConnectionWidget.cpp" line="29"/>
         <location filename="../widgets/TcpConnectionWidget.cpp" line="72"/>
         <location filename="../widgets/TcpConnectionWidget.cpp" line="117"/>
         <source>Start Listen</source>
-        <translation>Start Listen</translation>
+        <translation>开始监听</translation>
     </message>
     <message>
         <location filename="../widgets/TcpConnectionWidget.cpp" line="74"/>
         <location filename="../widgets/TcpConnectionWidget.cpp" line="76"/>
         <source>Stop</source>
-        <translation>Stop</translation>
+        <translation>停止</translation>
     </message>
     <message>
         <location filename="../widgets/TcpConnectionWidget.cpp" line="74"/>
         <source>Starting</source>
-        <translation>Starting</translation>
+        <translation>正在启动</translation>
     </message>
     <message>
         <location filename="../widgets/TcpConnectionWidget.cpp" line="76"/>
         <source>Listening</source>
-        <translation>Listening</translation>
+        <translation>监听中</translation>
     </message>
     <message>
         <location filename="../widgets/TcpConnectionWidget.cpp" line="78"/>
         <source>Stopping</source>
-        <translation>Stopping</translation>
+        <translation>正在停止</translation>
     </message>
 </context>
 <context>
@@ -4394,26 +4394,26 @@ You are solely responsible for all operations.</source>
         <location filename="../widgets/UdpConnectionWidget.cpp" line="147"/>
         <location filename="../widgets/UdpConnectionWidget.cpp" line="253"/>
         <source>Local:</source>
-        <translation>Local:</translation>
+        <translation>本地:</translation>
     </message>
     <message>
         <location filename="../widgets/UdpConnectionWidget.cpp" line="148"/>
         <location filename="../widgets/UdpConnectionWidget.cpp" line="215"/>
         <location filename="../widgets/UdpConnectionWidget.cpp" line="247"/>
         <source>Bind</source>
-        <translation>Bind</translation>
+        <translation>绑定</translation>
     </message>
     <message>
         <location filename="../widgets/UdpConnectionWidget.cpp" line="149"/>
         <location filename="../widgets/UdpConnectionWidget.cpp" line="254"/>
         <source>Remote:</source>
-        <translation>Remote:</translation>
+        <translation>远端:</translation>
     </message>
     <message>
         <location filename="../widgets/UdpConnectionWidget.cpp" line="150"/>
         <location filename="../widgets/UdpConnectionWidget.cpp" line="255"/>
         <source>Remote Port:</source>
-        <translation>Remote Port:</translation>
+        <translation>远端端口:</translation>
     </message>
     <message>
         <location filename="../widgets/UdpConnectionWidget.cpp" line="215"/>
@@ -4424,27 +4424,27 @@ You are solely responsible for all operations.</source>
         <location filename="../widgets/UdpConnectionWidget.cpp" line="217"/>
         <location filename="../widgets/UdpConnectionWidget.cpp" line="219"/>
         <source>Unbind</source>
-        <translation>Unbind</translation>
+        <translation>解绑</translation>
     </message>
     <message>
         <location filename="../widgets/UdpConnectionWidget.cpp" line="217"/>
         <source>Binding</source>
-        <translation>Binding</translation>
+        <translation>正在绑定</translation>
     </message>
     <message>
         <location filename="../widgets/UdpConnectionWidget.cpp" line="219"/>
         <source>Bound</source>
-        <translation>Bound</translation>
+        <translation>已绑定</translation>
     </message>
     <message>
         <location filename="../widgets/UdpConnectionWidget.cpp" line="221"/>
         <source>Unbinding</source>
-        <translation>Unbinding</translation>
+        <translation>正在解绑</translation>
     </message>
     <message>
         <location filename="../widgets/UdpConnectionWidget.cpp" line="221"/>
         <source>Disconnecting</source>
-        <translation>Disconnecting</translation>
+        <translation>正在断开</translation>
     </message>
 </context>
 <context>
