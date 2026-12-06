@@ -46,7 +46,7 @@ void UtilitiesView::setupUi() {
     tabWidget_->addTab(wrapTabPage(ieee754Converter_, tabWidget_), tr("IEEE 754 Converter"));
 
     frameBuilder_ = new converter::ModbusFrameBuilderWidget(settingsService_, this);
-    tabWidget_->addTab(wrapTabPage(frameBuilder_, tabWidget_), tr("Frame Builder"));
+    tabWidget_->addTab(frameBuilder_, tr("Frame Builder"));
 
     layout->addWidget(tabWidget_);
 

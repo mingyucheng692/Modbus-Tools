@@ -5,6 +5,7 @@
 #include "common/FlowLayout.h"
 #include "common/ThemeUi.h"
 
+#include <QAbstractItemView>
 #include <QClipboard>
 #include <QComboBox>
 #include <QCursor>
@@ -21,9 +22,11 @@
 #include <QResizeEvent>
 #include <QSignalBlocker>
 #include <QSpinBox>
+#include <QStyledItemDelegate>
 #include <QTableWidget>
 #include <QToolTip>
 #include <QVBoxLayout>
+#include <algorithm>
 
 namespace ui::views::converter {
 
@@ -31,9 +34,47 @@ namespace {
 
 namespace fb = ::modbus::analyzer::frame_builder;
 
-constexpr int kParamTwoColEnterWidth = 660;
+constexpr int kParamTwoColEnterWidth = 580;
 constexpr int kLayoutWrapHysteresisPx = 24;
 constexpr int kActionsRowPaddingPx = 28;
+constexpr int kAddressBasePopupRole = Qt::UserRole + 1;
+
+class AddressBasePopupDelegate final : public QStyledItemDelegate {
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+    void initStyleOption(QStyleOptionViewItem* option, const QModelIndex& index) const override {
+        QStyledItemDelegate::initStyleOption(option, index);
+        const QString popupText = index.data(kAddressBasePopupRole).toString();
+        if (!popupText.isEmpty()) {
+            option->text = popupText;
+        }
+    }
+};
+
+class AddressBaseComboBox final : public QComboBox {
+public:
+    explicit AddressBaseComboBox(QWidget* parent = nullptr)
+        : QComboBox(parent) {
+        setItemDelegate(new AddressBasePopupDelegate(this));
+    }
+
+    void showPopup() override {
+        if (view()) {
+            int maxPopupWidth = 0;
+            const QFontMetrics fm(view()->font());
+            for (int i = 0; i < count(); ++i) {
+                QString text = itemData(i, kAddressBasePopupRole).toString();
+                if (text.isEmpty()) {
+                    text = itemText(i);
+                }
+                maxPopupWidth = std::max(maxPopupWidth, fm.horizontalAdvance(text));
+            }
+            view()->setMinimumWidth(std::max(width(), maxPopupWidth + 40));
+        }
+        QComboBox::showPopup();
+    }
+};
 
 QLabel* createSectionHeader(const QString& text, QWidget* parent) {
     auto* label = new QLabel(text, parent);
@@ -90,7 +131,13 @@ void ModbusFrameBuilderWidget::setupParameterSection(QVBoxLayout* mainLayout) {
     paramGridLayout_->setHorizontalSpacing(10);
     paramGridLayout_->setVerticalSpacing(6);
 
-    protocolLabel_ = new QLabel(tr("Protocol:"), this);
+    auto makeParamLabel = [this](const QString& text) -> QLabel* {
+        auto* label = new QLabel(text, this);
+        label->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Preferred);
+        return label;
+    };
+
+    protocolLabel_ = makeParamLabel(tr("Protocol:"));
     protocolCombo_ = new QComboBox(this);
     protocolCombo_->addItem(QStringLiteral("Modbus RTU"), 0);
     protocolCombo_->addItem(QStringLiteral("Modbus TCP"), 1);
@@ -98,20 +145,20 @@ void ModbusFrameBuilderWidget::setupParameterSection(QVBoxLayout* mainLayout) {
     protocolCombo_->setMinimumHeight(28);
     protocolCombo_->setMaximumWidth(180);
 
-    slaveIdLabel_ = new QLabel(tr("Slave ID:"), this);
+    slaveIdLabel_ = makeParamLabel(tr("Slave ID:"));
     slaveIdEdit_ = new QLineEdit(QStringLiteral("1"), this);
     slaveIdEdit_->setPlaceholderText(tr("1 - 247"));
     slaveIdEdit_->setMinimumHeight(28);
     slaveIdEdit_->setMinimumWidth(80);
     slaveIdEdit_->setMaximumWidth(120);
 
-    functionLabel_ = new QLabel(tr("Function Code:"), this);
+    functionLabel_ = makeParamLabel(tr("Function Code:"));
     functionCombo_ = new QComboBox(this);
     functionCombo_->setMinimumHeight(28);
     functionCombo_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     functionCombo_->setMinimumContentsLength(14);
     functionCombo_->setMinimumWidth(160);
-    functionCombo_->setMaximumWidth(320);
+    functionCombo_->setMaximumWidth(480);
     for (const auto fc : {modbus::base::FunctionCode::ReadCoils,
                           modbus::base::FunctionCode::ReadDiscreteInputs,
                           modbus::base::FunctionCode::ReadHoldingRegisters,
@@ -123,24 +170,27 @@ void ModbusFrameBuilderWidget::setupParameterSection(QVBoxLayout* mainLayout) {
         functionCombo_->addItem(fb::formatFunctionCodeName(fc), static_cast<int>(fc));
     }
 
-    addressBaseLabel_ = new QLabel(tr("Address Base:"), this);
-    addressBaseCombo_ = new QComboBox(this);
+    addressBaseLabel_ = makeParamLabel(tr("Address Base:"));
+    addressBaseCombo_ = new AddressBaseComboBox(this);
     addressBaseCombo_->setMinimumHeight(28);
-    addressBaseCombo_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    addressBaseCombo_->setMinimumContentsLength(12);
-    addressBaseCombo_->setMinimumWidth(160);
-    addressBaseCombo_->setMaximumWidth(280);
-    addressBaseCombo_->addItem(tr("0-Based (PDU: 0-65535)"), static_cast<int>(modbus::address::AddressBase::Offset0Based));
-    addressBaseCombo_->addItem(tr("1-Based (PLC: 1-65536)"), static_cast<int>(modbus::address::AddressBase::PlcAddress1Based));
+    addressBaseCombo_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    addressBaseCombo_->setMinimumWidth(96);
+    addressBaseCombo_->setMaximumWidth(150);
+    addressBaseCombo_->addItem(tr("0-Based"), static_cast<int>(modbus::address::AddressBase::Offset0Based));
+    addressBaseCombo_->addItem(tr("1-Based"), static_cast<int>(modbus::address::AddressBase::PlcAddress1Based));
+    addressBaseCombo_->setItemData(0, tr("0-Based (PDU: 0-65535)"), kAddressBasePopupRole);
+    addressBaseCombo_->setItemData(0, tr("0-Based (PDU: 0-65535)"), Qt::ToolTipRole);
+    addressBaseCombo_->setItemData(1, tr("1-Based (PLC: 1-65536)"), kAddressBasePopupRole);
+    addressBaseCombo_->setItemData(1, tr("1-Based (PLC: 1-65536)"), Qt::ToolTipRole);
 
-    addressLabel_ = new QLabel(tr("Start Address:"), this);
+    addressLabel_ = makeParamLabel(tr("Start Address:"));
     addressEdit_ = new QLineEdit(QStringLiteral("0x0000"), this);
-    addressEdit_->setPlaceholderText(tr("e.g. 0, 0x0000, 40001"));
+    addressEdit_->setPlaceholderText(tr("e.g. 0, 0x001F"));
     addressEdit_->setMinimumHeight(28);
     addressEdit_->setMinimumWidth(140);
-    addressEdit_->setMaximumWidth(280);
+    addressEdit_->setMaximumWidth(480);
 
-    quantityLabel_ = new QLabel(tr("Quantity:"), this);
+    quantityLabel_ = makeParamLabel(tr("Quantity:"));
     quantitySpin_ = new QSpinBox(this);
     quantitySpin_->setRange(1, 125);
     quantitySpin_->setValue(2);
@@ -150,14 +200,14 @@ void ModbusFrameBuilderWidget::setupParameterSection(QVBoxLayout* mainLayout) {
     quantitySpin_->setMinimumWidth(72);
     quantitySpin_->setMaximumWidth(110);
 
-    writeDataLabel_ = new QLabel(tr("Write Data:"), this);
+    writeDataLabel_ = makeParamLabel(tr("Write Data:"));
     writeDataEdit_ = new QLineEdit(this);
     writeDataEdit_->setPlaceholderText(tr("e.g. 0001 0002 or 1, 2"));
     writeDataEdit_->setMinimumHeight(28);
     writeDataEdit_->setMinimumWidth(160);
-    writeDataEdit_->setMaximumWidth(360);
+    writeDataEdit_->setMaximumWidth(480);
 
-    dataFormatLabel_ = new QLabel(tr("Data Format:"), this);
+    dataFormatLabel_ = makeParamLabel(tr("Data Format:"));
     dataFormatCombo_ = new QComboBox(this);
     dataFormatCombo_->addItem(tr("Hex"), 0);
     dataFormatCombo_->addItem(tr("Decimal"), 1);
@@ -203,6 +253,7 @@ void ModbusFrameBuilderWidget::setupOutputSection(QVBoxLayout* mainLayout) {
     breakdownTable_->setSelectionMode(QAbstractItemView::SingleSelection);
     breakdownTable_->verticalHeader()->setVisible(false);
     breakdownTable_->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    breakdownTable_->setShowGrid(false);
     breakdownTable_->setMinimumHeight(140);
     mainLayout->addWidget(breakdownTable_, 1);
 
@@ -214,10 +265,11 @@ void ModbusFrameBuilderWidget::setupActionsBar(QVBoxLayout* mainLayout) {
     actionsGridLayout_->setContentsMargins(0, 0, 0, 0);
     actionsGridLayout_->setHorizontalSpacing(8);
     actionsGridLayout_->setVerticalSpacing(6);
-    actionsGridLayout_->setColumnStretch(1, 1);
+    actionsGridLayout_->setColumnStretch(0, 1);
+    actionsGridLayout_->setColumnStretch(1, 0);
 
     copyButtonsContainer_ = new QWidget(this);
-    copyButtonsContainer_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+    copyButtonsContainer_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     auto* copyFlow = new common::FlowLayout(copyButtonsContainer_, 0, 6, 6);
     auto makeBtn = [this](const QString& text) -> QPushButton* {
         auto* btn = new QPushButton(text, copyButtonsContainer_);
@@ -238,7 +290,7 @@ void ModbusFrameBuilderWidget::setupActionsBar(QVBoxLayout* mainLayout) {
     inspectAnalyzerBtn_->setMinimumHeight(28);
 
     actionsGridLayout_->addWidget(copyButtonsContainer_, 0, 0, 1, 1);
-    actionsGridLayout_->addWidget(inspectAnalyzerBtn_, 0, 2, 1, 1, Qt::AlignRight | Qt::AlignVCenter);
+    actionsGridLayout_->addWidget(inspectAnalyzerBtn_, 0, 1, 1, 1, Qt::AlignRight | Qt::AlignVCenter);
     mainLayout->addLayout(actionsGridLayout_);
 }
 
@@ -294,24 +346,24 @@ void ModbusFrameBuilderWidget::applyResponsiveParamGrid(bool twoColumns) {
 
     if (twoColumns) {
         paramGridLayout_->addWidget(protocolLabel_, 0, 0);
-        paramGridLayout_->addWidget(protocolCombo_, 0, 1);
+        paramGridLayout_->addWidget(protocolCombo_, 0, 1, Qt::AlignLeft | Qt::AlignVCenter);
         paramGridLayout_->addWidget(slaveIdLabel_, 0, 2);
-        paramGridLayout_->addWidget(slaveIdEdit_, 0, 3);
+        paramGridLayout_->addWidget(slaveIdEdit_, 0, 3, Qt::AlignLeft | Qt::AlignVCenter);
         paramGridLayout_->addWidget(functionLabel_, 1, 0);
         paramGridLayout_->addWidget(functionCombo_, 1, 1);
         paramGridLayout_->addWidget(addressBaseLabel_, 1, 2);
-        paramGridLayout_->addWidget(addressBaseCombo_, 1, 3);
+        paramGridLayout_->addWidget(addressBaseCombo_, 1, 3, Qt::AlignLeft | Qt::AlignVCenter);
         paramGridLayout_->addWidget(addressLabel_, 2, 0);
         paramGridLayout_->addWidget(addressEdit_, 2, 1);
         paramGridLayout_->addWidget(quantityLabel_, 2, 2);
-        paramGridLayout_->addWidget(quantitySpin_, 2, 3);
+        paramGridLayout_->addWidget(quantitySpin_, 2, 3, Qt::AlignLeft | Qt::AlignVCenter);
         paramGridLayout_->addWidget(writeDataLabel_, 3, 0);
         paramGridLayout_->addWidget(writeDataEdit_, 3, 1);
         paramGridLayout_->addWidget(dataFormatLabel_, 3, 2);
-        paramGridLayout_->addWidget(dataFormatCombo_, 3, 3);
+        paramGridLayout_->addWidget(dataFormatCombo_, 3, 3, Qt::AlignLeft | Qt::AlignVCenter);
         paramGridLayout_->setColumnStretch(1, 1);
         paramGridLayout_->setColumnStretch(3, 1);
-        paramGridLayout_->setColumnStretch(4, 1);
+        paramGridLayout_->setColumnStretch(4, 0);
     } else {
         const QList<QPair<QWidget*, QWidget*>> rows{
             {protocolLabel_, protocolCombo_}, {slaveIdLabel_, slaveIdEdit_},
@@ -321,7 +373,14 @@ void ModbusFrameBuilderWidget::applyResponsiveParamGrid(bool twoColumns) {
         };
         for (int r = 0; r < rows.size(); ++r) {
             paramGridLayout_->addWidget(rows[r].first, r, 0);
-            paramGridLayout_->addWidget(rows[r].second, r, 1);
+            const bool boundedWidth = (rows[r].second == protocolCombo_ || rows[r].second == slaveIdEdit_ ||
+                                       rows[r].second == addressBaseCombo_ || rows[r].second == quantitySpin_ ||
+                                       rows[r].second == dataFormatCombo_);
+            if (boundedWidth) {
+                paramGridLayout_->addWidget(rows[r].second, r, 1, Qt::AlignLeft | Qt::AlignVCenter);
+            } else {
+                paramGridLayout_->addWidget(rows[r].second, r, 1);
+            }
         }
         paramGridLayout_->setColumnStretch(1, 1);
         paramGridLayout_->setColumnStretch(3, 0);
@@ -337,11 +396,11 @@ void ModbusFrameBuilderWidget::applyResponsiveActionsBar(bool compactActions) {
     actionsGridLayout_->removeWidget(copyButtonsContainer_);
     actionsGridLayout_->removeWidget(inspectAnalyzerBtn_);
     if (compactActions) {
-        actionsGridLayout_->addWidget(copyButtonsContainer_, 0, 0, 1, 3);
-        actionsGridLayout_->addWidget(inspectAnalyzerBtn_, 1, 0, 1, 3, Qt::AlignLeft | Qt::AlignVCenter);
+        actionsGridLayout_->addWidget(copyButtonsContainer_, 0, 0, 1, 2);
+        actionsGridLayout_->addWidget(inspectAnalyzerBtn_, 1, 0, 1, 2, Qt::AlignRight | Qt::AlignVCenter);
     } else {
         actionsGridLayout_->addWidget(copyButtonsContainer_, 0, 0, 1, 1);
-        actionsGridLayout_->addWidget(inspectAnalyzerBtn_, 0, 2, 1, 1, Qt::AlignRight | Qt::AlignVCenter);
+        actionsGridLayout_->addWidget(inspectAnalyzerBtn_, 0, 1, 1, 1, Qt::AlignRight | Qt::AlignVCenter);
     }
 }
 
@@ -355,9 +414,7 @@ void ModbusFrameBuilderWidget::updateAdaptiveLayout() {
     applyResponsiveParamGrid(nextTwoCol);
 
     if (copyButtonsContainer_ && inspectAnalyzerBtn_) {
-        const int copyNeeded = (copySpacedBtn_ ? copySpacedBtn_->sizeHint().width() : 0)
-            + (copyCompactBtn_ ? copyCompactBtn_->sizeHint().width() : 0)
-            + (copyCArrayBtn_ ? copyCArrayBtn_->sizeHint().width() : 0) + 12;
+        const int copyNeeded = copyButtonsContainer_->sizeHint().width();
         const int totalNeeded = copyNeeded + inspectAnalyzerBtn_->sizeHint().width() + kActionsRowPaddingPx;
         const bool nextCompactActions = compactActionsBar_
             ? (w < totalNeeded + kLayoutWrapHysteresisPx)
@@ -405,7 +462,6 @@ void ModbusFrameBuilderWidget::retranslateUi() {
     if (paramTitleLabel_) paramTitleLabel_->setText(tr("Frame Parameters"));
     if (protocolLabel_) protocolLabel_->setText(tr("Protocol:"));
     if (functionLabel_) functionLabel_->setText(tr("Function Code:"));
-    if (addressEdit_) addressEdit_->setPlaceholderText(tr("e.g. 0, 0x0000, 40001"));
     if (addressBaseLabel_) addressBaseLabel_->setText(tr("Address Base:"));
     if (addressLabel_) addressLabel_->setText(tr("Start Address:"));
     if (quantityLabel_) quantityLabel_->setText(tr("Quantity:"));
@@ -421,8 +477,12 @@ void ModbusFrameBuilderWidget::retranslateUi() {
 
     if (addressBaseCombo_) {
         const QSignalBlocker blocker(addressBaseCombo_);
-        addressBaseCombo_->setItemText(0, tr("0-Based (PDU: 0-65535)"));
-        addressBaseCombo_->setItemText(1, tr("1-Based (PLC: 1-65536)"));
+        addressBaseCombo_->setItemText(0, tr("0-Based"));
+        addressBaseCombo_->setItemText(1, tr("1-Based"));
+        addressBaseCombo_->setItemData(0, tr("0-Based (PDU: 0-65535)"), kAddressBasePopupRole);
+        addressBaseCombo_->setItemData(0, tr("0-Based (PDU: 0-65535)"), Qt::ToolTipRole);
+        addressBaseCombo_->setItemData(1, tr("1-Based (PLC: 1-65536)"), kAddressBasePopupRole);
+        addressBaseCombo_->setItemData(1, tr("1-Based (PLC: 1-65536)"), Qt::ToolTipRole);
     }
     if (dataFormatCombo_) {
         const QSignalBlocker blocker(dataFormatCombo_);
@@ -455,6 +515,7 @@ void ModbusFrameBuilderWidget::onFunctionCodeChanged(int /*index*/) {
 
 void ModbusFrameBuilderWidget::onParameterChanged() {
     if (isSyncing_) return;
+    updateAddressBaseHints();
     presenter_->saveSettings({
         protocolCombo_->currentIndex(), slaveIdEdit_->text(), functionCombo_->currentIndex(),
         addressBaseCombo_->currentIndex(), addressEdit_->text(), quantitySpin_->value(),
@@ -466,10 +527,22 @@ void ModbusFrameBuilderWidget::onParameterChanged() {
     presenter_->scheduleRebuild(buildRequest());
 }
 
+void ModbusFrameBuilderWidget::updateAddressBaseHints() {
+    if (!addressBaseCombo_) return;
+    const QString popupText = addressBaseCombo_->currentData(kAddressBasePopupRole).toString();
+    addressBaseCombo_->setToolTip(popupText);
+    const bool isOneBased =
+        (addressBaseCombo_->currentData().toInt() == static_cast<int>(modbus::address::AddressBase::PlcAddress1Based));
+    if (addressEdit_) {
+        addressEdit_->setPlaceholderText(isOneBased ? tr("e.g. 1, 0x0001, 40001") : tr("e.g. 0, 0x001F"));
+    }
+}
+
 void ModbusFrameBuilderWidget::updateFormVisibility() {
     const bool isTcp = protocolCombo_ && (protocolCombo_->currentIndex() == 1);
     if (slaveIdLabel_) slaveIdLabel_->setText(isTcp ? tr("Unit ID:") : tr("Slave ID:"));
     if (slaveIdEdit_) slaveIdEdit_->setPlaceholderText(isTcp ? tr("1 - 255") : tr("1 - 247"));
+    updateAddressBaseHints();
 
     const auto fc = functionCombo_
         ? static_cast<modbus::base::FunctionCode>(functionCombo_->currentData().toInt())

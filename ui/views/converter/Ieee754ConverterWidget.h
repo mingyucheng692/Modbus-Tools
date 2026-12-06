@@ -56,6 +56,7 @@ private:
     void applyResponsiveInputGrid(bool twoColumns);
     void updateAdaptiveLayout();
     void applyThemeStyles();
+    void updateInputFieldWidths();
     void updateMatrixColumnWidths();
     void updateMatrixTableHeight();
     void retranslateUi();
@@ -75,6 +76,7 @@ private:
     uint64_t rawData_ = 0x42F6E979ULL;
     bool isSyncing_ = false;
     bool twoColInputGrid_ = false;
+    bool userShowIntCols_ = false;
     QLineEdit* errorField_ = nullptr;
     QString errorReason_;
 
@@ -107,6 +109,7 @@ private:
 
     // Endian Matrix Table
     QLabel* matrixTitleLabel_ = nullptr;
+    QPushButton* showIntColsBtn_ = nullptr;
     QTableWidget* matrixTable_ = nullptr;
 
     // Bitfield Breakdown

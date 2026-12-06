@@ -21,6 +21,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QResizeEvent>
+#include <QScrollArea>
 #include <QSignalSpy>
 #include <QSpinBox>
 #include <QTabWidget>
@@ -615,6 +616,79 @@ TEST_F(FrameBuilderTest, ResponsiveLayout_ZeroClipAtNarrowAndZeroButtonStretchAt
         }
     }
     widget->close();
+}
+
+TEST_F(FrameBuilderTest, AddressBase_CollapsedShortTextAndExpandedPopupData) {
+    auto* baseCombo = combo(*widget, "builderAddressBase");
+    auto* addrEdit = edit(*widget, "builderAddress");
+    ASSERT_NE(baseCombo, nullptr);
+    ASSERT_NE(addrEdit, nullptr);
+
+    EXPECT_EQ(baseCombo->itemText(0), QStringLiteral("0-Based"));
+    EXPECT_EQ(baseCombo->itemText(1), QStringLiteral("1-Based"));
+    EXPECT_EQ(baseCombo->itemData(0, Qt::UserRole + 1).toString(), QStringLiteral("0-Based (PDU: 0-65535)"));
+    EXPECT_EQ(baseCombo->itemData(1, Qt::UserRole + 1).toString(), QStringLiteral("1-Based (PLC: 1-65536)"));
+    EXPECT_EQ(addrEdit->placeholderText(), QStringLiteral("e.g. 0, 0x001F"));
+
+    baseCombo->setCurrentIndex(1);
+    settle(*widget);
+    EXPECT_EQ(addrEdit->placeholderText(), QStringLiteral("e.g. 1, 0x0001, 40001"));
+}
+
+TEST_F(FrameBuilderTest, CopyButtons_SingleRowAtWideAndTightLabelsAtNarrow) {
+    widget->show();
+    for (const QSize size : {QSize(960, 720), QSize(1440, 900)}) {
+        const QSize oldSize = widget->size();
+        widget->resize(size);
+        QResizeEvent resizeEvt(size, oldSize);
+        QApplication::sendEvent(widget.get(), &resizeEvt);
+        if (widget->layout()) widget->layout()->activate();
+
+        const int ySpaced = button(*widget, "builderCopySpaced")->mapTo(widget.get(), QPoint(0, 0)).y();
+        const int yCompact = button(*widget, "builderCopyCompact")->mapTo(widget.get(), QPoint(0, 0)).y();
+        const int yCArray = button(*widget, "builderCopyCArray")->mapTo(widget.get(), QPoint(0, 0)).y();
+        const int yInspect = button(*widget, "builderInspect")->mapTo(widget.get(), QPoint(0, 0)).y();
+        EXPECT_EQ(ySpaced, yCompact);
+        EXPECT_EQ(yCompact, yCArray);
+        EXPECT_EQ(yCArray, yInspect);
+    }
+
+    const QSize narrowSize(520, 600);
+    const QSize oldSize = widget->size();
+    widget->resize(narrowSize);
+    QResizeEvent narrowEvt(narrowSize, oldSize);
+    QApplication::sendEvent(widget.get(), &narrowEvt);
+    if (widget->layout()) widget->layout()->activate();
+
+    const int ySpacedNarrow = button(*widget, "builderCopySpaced")->mapTo(widget.get(), QPoint(0, 0)).y();
+    const int yCompactNarrow = button(*widget, "builderCopyCompact")->mapTo(widget.get(), QPoint(0, 0)).y();
+    const int yCArrayNarrow = button(*widget, "builderCopyCArray")->mapTo(widget.get(), QPoint(0, 0)).y();
+    EXPECT_EQ(ySpacedNarrow, yCompactNarrow);
+    EXPECT_EQ(yCompactNarrow, yCArrayNarrow);
+
+    QLabel* widestLabel = nullptr;
+    for (auto* lbl : widget->findChildren<QLabel*>()) {
+        if (lbl->text() == QStringLiteral("Function Code:")) {
+            widestLabel = lbl;
+            break;
+        }
+    }
+    ASSERT_NE(widestLabel, nullptr);
+    const int labelRight = widestLabel->mapTo(widget.get(), QPoint(widestLabel->width(), 0)).x();
+    const int comboLeft = combo(*widget, "builderFunction")->mapTo(widget.get(), QPoint(0, 0)).x();
+    EXPECT_LE(comboLeft - labelRight, 16);
+    widget->close();
+}
+
+TEST(UtilitiesViewLayoutTest, FrameBuilderTabMountsDirectlyWithoutOuterScrollArea) {
+    tests::mocks::FakeSettingsService settings;
+    Utilities tools(&settings);
+    auto* tabs = tools.findChild<QTabWidget*>();
+    ASSERT_NE(tabs, nullptr);
+    ASSERT_EQ(tabs->count(), 2);
+    EXPECT_NE(qobject_cast<QScrollArea*>(tabs->widget(0)), nullptr);
+    EXPECT_EQ(qobject_cast<QScrollArea*>(tabs->widget(1)), nullptr);
+    EXPECT_NE(qobject_cast<Builder*>(tabs->widget(1)), nullptr);
 }
 
 } // namespace

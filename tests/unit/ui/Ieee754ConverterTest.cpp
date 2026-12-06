@@ -240,4 +240,78 @@ TEST_F(Ieee754ConverterTest, ResponsiveLayout_NarrowAndWideWrapButtonsWithoutStr
     widget_->close();
 }
 
+TEST_F(Ieee754ConverterTest, InputWidthsCappedAndLabelsStayTightAtWideAndNarrow) {
+    widget_->show();
+    for (const QSize size : {QSize(540, 600), QSize(1440, 900)}) {
+        const QSize oldSize = widget_->size();
+        widget_->resize(size);
+        QResizeEvent resizeEvt(size, oldSize);
+        QApplication::sendEvent(widget_.get(), &resizeEvt);
+        if (widget_->layout()) widget_->layout()->activate();
+
+        for (auto* edit : widget_->findChildren<QLineEdit*>()) {
+            EXPECT_LE(edit->width(), 220);
+        }
+        QLabel* widestLabel = nullptr;
+        for (auto* lbl : widget_->findChildren<QLabel*>()) {
+            if (lbl->text() == QStringLiteral("Unsigned UInt32:")) {
+                widestLabel = lbl;
+                break;
+            }
+        }
+        ASSERT_NE(widestLabel, nullptr);
+        auto edits = widget_->findChildren<QLineEdit*>();
+        ASSERT_GE(edits.size(), 4);
+        const int labelRight = widestLabel->mapTo(widget_.get(), QPoint(widestLabel->width(), 0)).x();
+        const int editLeft = edits.at(3)->mapTo(widget_.get(), QPoint(0, 0)).x();
+        EXPECT_LE(editLeft - labelRight, 16);
+    }
+
+    auto radios = widget_->findChildren<QRadioButton*>();
+    ASSERT_GE(radios.size(), 2);
+    radios[1]->click(); // Float64
+    if (widget_->layout()) widget_->layout()->activate();
+    for (auto* edit : widget_->findChildren<QLineEdit*>()) {
+        EXPECT_LE(edit->width(), 270);
+    }
+    widget_->close();
+}
+
+TEST_F(Ieee754ConverterTest, MatrixAutoFoldsIntColumnsWhenNarrowAndRestoresWhenWide) {
+    widget_->show();
+    auto* matrixTable = widget_->findChild<QTableWidget*>();
+    auto* showIntColsBtn = widget_->findChild<QPushButton*>(QStringLiteral("ieeeShowIntColsBtn"));
+    ASSERT_NE(matrixTable, nullptr);
+    ASSERT_NE(showIntColsBtn, nullptr);
+
+    const QSize narrowSize(560, 480);
+    widget_->resize(narrowSize);
+    QResizeEvent narrowEvt(narrowSize, QSize(1440, 900));
+    QApplication::sendEvent(widget_.get(), &narrowEvt);
+    if (widget_->layout()) widget_->layout()->activate();
+
+    EXPECT_TRUE(matrixTable->isColumnHidden(4));
+    EXPECT_TRUE(matrixTable->isColumnHidden(5));
+    EXPECT_FALSE(showIntColsBtn->isHidden());
+
+    showIntColsBtn->click();
+    EXPECT_FALSE(matrixTable->isColumnHidden(4));
+    EXPECT_FALSE(matrixTable->isColumnHidden(5));
+
+    showIntColsBtn->click();
+    EXPECT_TRUE(matrixTable->isColumnHidden(4));
+    EXPECT_TRUE(matrixTable->isColumnHidden(5));
+
+    const QSize wideSize(1440, 900);
+    widget_->resize(wideSize);
+    QResizeEvent wideEvt(wideSize, narrowSize);
+    QApplication::sendEvent(widget_.get(), &wideEvt);
+    if (widget_->layout()) widget_->layout()->activate();
+
+    EXPECT_FALSE(matrixTable->isColumnHidden(4));
+    EXPECT_FALSE(matrixTable->isColumnHidden(5));
+    EXPECT_TRUE(showIntColsBtn->isHidden());
+    widget_->close();
+}
+
 } // namespace ui::views::converter

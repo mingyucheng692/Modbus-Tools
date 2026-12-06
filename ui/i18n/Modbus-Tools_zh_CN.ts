@@ -3031,6 +3031,26 @@ Choose update method:</source>
         <translation>Modbus 寄存器字</translation>
     </message>
     <message>
+        <source>Register Words</source>
+        <translation>寄存器字</translation>
+    </message>
+    <message>
+        <source>+ Int Cols</source>
+        <translation>+ 整数列</translation>
+    </message>
+    <message>
+        <source>Show or hide Signed/Unsigned integer columns when space is narrow</source>
+        <translation>窄屏下显示或隐藏有符号/无符号整数列</translation>
+    </message>
+    <message>
+        <source>Signed</source>
+        <translation>有符号</translation>
+    </message>
+    <message>
+        <source>Unsigned</source>
+        <translation>无符号</translation>
+    </message>
+    <message>
         <location filename="../views/converter/Ieee754ConverterWidget.cpp" line="306"/>
         <source>Floating Value</source>
         <translation>浮点解析值</translation>
@@ -3350,6 +3370,14 @@ Choose update method:</source>
         <translation>地址基准:</translation>
     </message>
     <message>
+        <source>0-Based</source>
+        <translation>0 基准</translation>
+    </message>
+    <message>
+        <source>1-Based</source>
+        <translation>1 基准</translation>
+    </message>
+    <message>
         <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="263"/>
         <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="432"/>
         <source>0-Based (PDU: 0-65535)</source>
@@ -3372,6 +3400,14 @@ Choose update method:</source>
         <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="413"/>
         <source>e.g. 0, 0x0000, 40001</source>
         <translation>例如 0, 0x0000, 40001</translation>
+    </message>
+    <message>
+        <source>e.g. 0, 0x001F</source>
+        <translation>例如 0, 0x001F</translation>
+    </message>
+    <message>
+        <source>e.g. 1, 0x0001, 40001</source>
+        <translation>例如 1, 0x0001, 40001</translation>
     </message>
     <message>
         <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="276"/>

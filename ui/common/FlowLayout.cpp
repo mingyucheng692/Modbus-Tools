@@ -124,7 +124,7 @@ int FlowLayout::doLayout(const QRect& rect, bool testOnly) const {
         }
         const QSize itemSize = item->sizeHint();
         int nextX = x + itemSize.width() + spaceX;
-        if (nextX - spaceX > effectiveRect.right() && lineHeight > 0) {
+        if (nextX - spaceX > effectiveRect.x() + effectiveRect.width() && lineHeight > 0) {
             x = effectiveRect.x();
             y += lineHeight + spaceY;
             nextX = x + itemSize.width() + spaceX;

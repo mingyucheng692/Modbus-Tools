@@ -67,6 +67,7 @@ private:
     void retranslateUi();
     void applySettingsFromPresenter();
     void updateFormVisibility();
+    void updateAddressBaseHints();
     void setActionButtonsEnabled(bool enabled);
     void renderFieldRows(const QVector<::modbus::analyzer::frame_builder::FrameFieldRow>& rows);
     void copyToClipboard(const QString& text, const QString& message);

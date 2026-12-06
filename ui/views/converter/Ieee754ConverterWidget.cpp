@@ -32,8 +32,10 @@ namespace {
 
 namespace model = ::modbus::analyzer::ieee754;
 
-constexpr int kInputTwoColEnterWidth = 620;
+constexpr int kInputTwoColEnterWidth = 580;
 constexpr int kInputWrapHysteresisPx = 24;
+constexpr int kInputMaxWidthFloat32 = 220;
+constexpr int kInputMaxWidthFloat64 = 270;
 
 QLabel* createSectionHeader(const QString& text, QWidget* parent) {
     auto* label = new QLabel(text, parent);
@@ -166,20 +168,25 @@ void Ieee754ConverterWidget::setupInputSection(QVBoxLayout* mainLayout) {
     auto configureEdit = [this](const QString& placeholder) -> QLineEdit* {
         auto* edit = new QLineEdit(this);
         edit->setPlaceholderText(placeholder);
-        edit->setMinimumWidth(140);
-        edit->setMaximumWidth(420);
+        edit->setMinimumWidth(150);
+        edit->setMaximumWidth(kInputMaxWidthFloat32);
         edit->setMinimumHeight(28);
         edit->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         return edit;
     };
+    auto makeInputLabel = [this](const QString& text) -> QLabel* {
+        auto* label = new QLabel(text, this);
+        label->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+        return label;
+    };
 
-    floatLabel_ = new QLabel(tr("Floating Point:"), this);
+    floatLabel_ = makeInputLabel(tr("Floating Point:"));
     floatEdit_ = configureEdit(tr("e.g. 123.456, -1.0, 1e-5, NaN, Inf"));
-    hexLabel_ = new QLabel(tr("Hex (Big-Endian):"), this);
+    hexLabel_ = makeInputLabel(tr("Hex (Big-Endian):"));
     hexEdit_ = configureEdit(tr("e.g. 42 F6 E9 79 or 42F6E979"));
-    signedLabel_ = new QLabel(tr("Signed Integer:"), this);
+    signedLabel_ = makeInputLabel(tr("Signed Integer:"));
     signedEdit_ = configureEdit({});
-    unsignedLabel_ = new QLabel(tr("Unsigned Integer:"), this);
+    unsignedLabel_ = makeInputLabel(tr("Unsigned Integer:"));
     unsignedEdit_ = configureEdit({});
 
     connect(floatEdit_, &QLineEdit::textEdited, this, [this]() {
@@ -206,8 +213,26 @@ void Ieee754ConverterWidget::setupInputSection(QVBoxLayout* mainLayout) {
 }
 
 void Ieee754ConverterWidget::setupMatrixSection(QVBoxLayout* mainLayout) {
+    auto* matrixHeaderRow = new QHBoxLayout();
+    matrixHeaderRow->setContentsMargins(0, 0, 0, 0);
+    matrixHeaderRow->setSpacing(8);
     matrixTitleLabel_ = createSectionHeader(tr("Four-Endian Live Matrix (Modbus Permutations)"), this);
-    mainLayout->addWidget(matrixTitleLabel_);
+    matrixHeaderRow->addWidget(matrixTitleLabel_);
+    matrixHeaderRow->addStretch(1);
+
+    showIntColsBtn_ = new QPushButton(tr("+ Int Cols"), this);
+    showIntColsBtn_->setObjectName(QStringLiteral("ieeeShowIntColsBtn"));
+    showIntColsBtn_->setCheckable(true);
+    showIntColsBtn_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
+    showIntColsBtn_->setMinimumHeight(24);
+    showIntColsBtn_->setVisible(false);
+    connect(showIntColsBtn_, &QPushButton::toggled, this, [this](bool checked) {
+        userShowIntCols_ = checked;
+        updateMatrixColumnWidths();
+        updateMatrixTableHeight();
+    });
+    matrixHeaderRow->addWidget(showIntColsBtn_);
+    mainLayout->addLayout(matrixHeaderRow);
 
     matrixTable_ = new QTableWidget(4, 7, this);
     matrixTable_->setObjectName(QStringLiteral("ieeeMatrixTable"));
@@ -264,26 +289,28 @@ void Ieee754ConverterWidget::applyResponsiveInputGrid(bool twoColumns) {
 
     if (twoColumns) {
         inputGridLayout_->addWidget(floatLabel_, 0, 0);
-        inputGridLayout_->addWidget(floatEdit_, 0, 1);
+        inputGridLayout_->addWidget(floatEdit_, 0, 1, Qt::AlignLeft | Qt::AlignVCenter);
         inputGridLayout_->addWidget(hexLabel_, 0, 2);
-        inputGridLayout_->addWidget(hexEdit_, 0, 3);
+        inputGridLayout_->addWidget(hexEdit_, 0, 3, Qt::AlignLeft | Qt::AlignVCenter);
         inputGridLayout_->addWidget(signedLabel_, 1, 0);
-        inputGridLayout_->addWidget(signedEdit_, 1, 1);
+        inputGridLayout_->addWidget(signedEdit_, 1, 1, Qt::AlignLeft | Qt::AlignVCenter);
         inputGridLayout_->addWidget(unsignedLabel_, 1, 2);
-        inputGridLayout_->addWidget(unsignedEdit_, 1, 3);
-        inputGridLayout_->setColumnStretch(1, 1);
-        inputGridLayout_->setColumnStretch(3, 1);
+        inputGridLayout_->addWidget(unsignedEdit_, 1, 3, Qt::AlignLeft | Qt::AlignVCenter);
+        inputGridLayout_->setColumnStretch(1, 0);
+        inputGridLayout_->setColumnStretch(2, 0);
+        inputGridLayout_->setColumnStretch(3, 0);
         inputGridLayout_->setColumnStretch(4, 1);
     } else {
         inputGridLayout_->addWidget(floatLabel_, 0, 0);
-        inputGridLayout_->addWidget(floatEdit_, 0, 1);
+        inputGridLayout_->addWidget(floatEdit_, 0, 1, Qt::AlignLeft | Qt::AlignVCenter);
         inputGridLayout_->addWidget(hexLabel_, 1, 0);
-        inputGridLayout_->addWidget(hexEdit_, 1, 1);
+        inputGridLayout_->addWidget(hexEdit_, 1, 1, Qt::AlignLeft | Qt::AlignVCenter);
         inputGridLayout_->addWidget(signedLabel_, 2, 0);
-        inputGridLayout_->addWidget(signedEdit_, 2, 1);
+        inputGridLayout_->addWidget(signedEdit_, 2, 1, Qt::AlignLeft | Qt::AlignVCenter);
         inputGridLayout_->addWidget(unsignedLabel_, 3, 0);
-        inputGridLayout_->addWidget(unsignedEdit_, 3, 1);
-        inputGridLayout_->setColumnStretch(1, 1);
+        inputGridLayout_->addWidget(unsignedEdit_, 3, 1, Qt::AlignLeft | Qt::AlignVCenter);
+        inputGridLayout_->setColumnStretch(1, 0);
+        inputGridLayout_->setColumnStretch(2, 1);
         inputGridLayout_->setColumnStretch(3, 0);
         inputGridLayout_->setColumnStretch(4, 0);
     }
@@ -308,6 +335,10 @@ void Ieee754ConverterWidget::applyThemeStyles() {
 
     for (QPushButton* btn : presetButtons_) {
         if (btn) btn->setStyleSheet(presetStyle);
+    }
+    if (showIntColsBtn_) {
+        showIntColsBtn_->setStyleSheet(
+            common::theme_ui::checkableToggleStyleSheet(pal, common::theme_ui::ToggleTone::Info));
     }
     for (QPushButton* btn : matrixTable_ ? matrixTable_->findChildren<QPushButton*>() : QList<QPushButton*>{}) {
         btn->setStyleSheet(presetStyle);
@@ -360,11 +391,15 @@ void Ieee754ConverterWidget::retranslateUi() {
         inputHintLabel_->setText(tr("Editing any field instantly derives all others in real-time."));
     }
     if (matrixTitleLabel_) matrixTitleLabel_->setText(tr("Four-Endian Live Matrix (Modbus Permutations)"));
+    if (showIntColsBtn_) {
+        showIntColsBtn_->setText(tr("+ Int Cols"));
+        showIntColsBtn_->setToolTip(tr("Show or hide Signed/Unsigned integer columns when space is narrow"));
+    }
     if (bitfieldTitleLabel_) bitfieldTitleLabel_->setText(tr("IEEE 754 Binary Bitfield Breakdown"));
 
     if (matrixTable_) {
         matrixTable_->setHorizontalHeaderLabels({
-            tr("Endian Order"), tr("Raw Hex"), tr("Modbus Register Words"),
+            tr("Endian Order"), tr("Raw Hex"), tr("Register Words"),
             tr("Floating Value"), tr("Signed Int"), tr("Unsigned Int"), tr("Actions")
         });
         for (int c = 0; c < matrixTable_->columnCount(); ++c) {
@@ -372,6 +407,7 @@ void Ieee754ConverterWidget::retranslateUi() {
         }
     }
 
+    updateInputFieldWidths();
     const auto snap = model::buildSnapshot(rawData_, modelPrecision());
     for (int r = 0; r < snap.matrixRows.size() && r < 4; ++r) {
         renderMatrixRow(r, snap.matrixRows.at(r));
@@ -381,6 +417,13 @@ void Ieee754ConverterWidget::retranslateUi() {
     renderBitfield(snap.bitfield);
 }
 
+void Ieee754ConverterWidget::updateInputFieldWidths() {
+    const int maxW = (precision_ == Precision::Float32) ? kInputMaxWidthFloat32 : kInputMaxWidthFloat64;
+    for (QLineEdit* edit : {floatEdit_, hexEdit_, signedEdit_, unsignedEdit_}) {
+        if (edit) edit->setMaximumWidth(maxW);
+    }
+}
+
 model::Precision Ieee754ConverterWidget::modelPrecision() const noexcept {
     return (precision_ == Precision::Float32) ? model::Precision::Float32 : model::Precision::Float64;
 }
@@ -388,6 +431,7 @@ model::Precision Ieee754ConverterWidget::modelPrecision() const noexcept {
 void Ieee754ConverterWidget::onPrecisionChanged(int id) {
     precision_ = (id == 0) ? Precision::Float32 : Precision::Float64;
     rawData_ = model::defaultRawData(modelPrecision());
+    updateInputFieldWidths();
     if (signedLabel_) signedLabel_->setText(precision_ == Precision::Float32 ? tr("Signed Int32:") : tr("Signed Int64:"));
     if (unsignedLabel_) unsignedLabel_->setText(precision_ == Precision::Float32 ? tr("Unsigned UInt32:") : tr("Unsigned UInt64:"));
 
@@ -438,8 +482,11 @@ void Ieee754ConverterWidget::renderMatrixRow(int row, const model::EndianMatrixR
     QFont boldFont = matrixTable_->font();
     boldFont.setBold(true);
 
+    const QString rowTip = QStringLiteral("%1\n%2: %3 | %4: %5")
+        .arg(data.fullDesc, tr("Signed"), data.signedValue, tr("Unsigned"), data.unsignedValue);
+
     auto* item0 = new QTableWidgetItem(data.orderLabel);
-    item0->setToolTip(data.fullDesc);
+    item0->setToolTip(rowTip);
     item0->setFont(boldFont);
     matrixTable_->setItem(row, 0, item0);
 
@@ -447,6 +494,7 @@ void Ieee754ConverterWidget::renderMatrixRow(int row, const model::EndianMatrixR
     for (int c = 0; c < cols.size(); ++c) {
         auto* item = new QTableWidgetItem(cols.at(c));
         item->setFont(fixedFont);
+        item->setToolTip(rowTip);
         matrixTable_->setItem(row, c + 1, item);
     }
 
@@ -495,14 +543,36 @@ void Ieee754ConverterWidget::renderBitfield(const model::BitfieldProjection& bit
 void Ieee754ConverterWidget::updateMatrixColumnWidths() {
     if (!matrixTable_) return;
     QHeaderView* header = matrixTable_->horizontalHeader();
-    header->setSectionResizeMode(3, QHeaderView::ResizeToContents);
+    for (int c = 0; c < matrixTable_->columnCount(); ++c) {
+        header->setSectionResizeMode(c, QHeaderView::ResizeToContents);
+    }
+    matrixTable_->setColumnHidden(4, false);
+    matrixTable_->setColumnHidden(5, false);
     matrixTable_->resizeColumnsToContents();
 
-    int totalNaturalWidth = 0;
+    int allColsWidth = 0;
     for (int c = 0; c < matrixTable_->columnCount(); ++c) {
-        totalNaturalWidth += matrixTable_->columnWidth(c);
+        allColsWidth += matrixTable_->columnWidth(c);
     }
-    if (matrixTable_->viewport()->width() > totalNaturalWidth) {
+
+    const int viewportWidth = matrixTable_->viewport()->width();
+    const bool hasMeasuredViewport = (matrixTable_->isVisible() && viewportWidth > 0) || (viewportWidth > 200);
+    const bool overflow = hasMeasuredViewport && (allColsWidth > viewportWidth);
+    const bool hideIntCols = overflow && !userShowIntCols_;
+    matrixTable_->setColumnHidden(4, hideIntCols);
+    matrixTable_->setColumnHidden(5, hideIntCols);
+    if (showIntColsBtn_) {
+        showIntColsBtn_->setVisible(overflow);
+    }
+
+    int visibleNaturalWidth = 0;
+    for (int c = 0; c < matrixTable_->columnCount(); ++c) {
+        if (!matrixTable_->isColumnHidden(c)) {
+            visibleNaturalWidth += matrixTable_->columnWidth(c);
+        }
+    }
+    if (hasMeasuredViewport && viewportWidth > visibleNaturalWidth) {
+        header->setSectionResizeMode(2, QHeaderView::Stretch);
         header->setSectionResizeMode(3, QHeaderView::Stretch);
     }
 }
