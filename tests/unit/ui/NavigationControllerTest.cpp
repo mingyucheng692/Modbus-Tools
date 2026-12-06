@@ -7,6 +7,7 @@
 #include "../../../ui/MainWindow.h"
 #include "../../../ui/common/ThemeController.h"
 #include "../../../ui/views/tools/UtilitiesView.h"
+#include "../../../ui/views/converter/Ieee754ConverterWidget.h"
 #include "../../../ui/views/converter/ModbusFrameBuilderWidget.h"
 #include "../../../ui/views/analyzer/FrameAnalyzerView.h"
 #include "../../../ui/application/analyzer/FrameAnalyzerPresenter.h"
@@ -25,6 +26,7 @@
 #include <QResizeEvent>
 #include <QSignalSpy>
 #include <QStackedWidget>
+#include <QTabWidget>
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QVector>
@@ -313,6 +315,84 @@ TEST(NavigationControllerTest, MainWindow_Narrow720x480_NoScrollWrapperZeroClipA
     auto* historyList = analyzer->findChild<QListWidget*>();
     ASSERT_NE(historyList, nullptr);
     EXPECT_FALSE(historyList->isVisible());
+    window.close();
+}
+
+TEST(NavigationControllerTest, MainWindow_Utilities720x480And1440x900_ZeroClipOverlapAndNoButtonStretch) {
+    QTemporaryDir sandbox;
+    ASSERT_TRUE(sandbox.isValid());
+    infra::platform::PathResolver resolver(sandbox.path());
+    tests::mocks::FakeSettingsService settings;
+    settings.setValue(QStringLiteral("app/disclaimerAccepted"), true);
+    settings.setValue(QStringLiteral("app/updateCheckFrequency"), QStringLiteral("never"));
+    settings.setValue(QStringLiteral("app/language"), QStringLiteral("en_US"));
+    settings.setValue(QStringLiteral("app/navigationCollapsed"), false);
+    ui::common::ThemeController theme(settings);
+    ui::MainWindow window(&settings, &theme, resolver);
+
+    auto* navList = window.findChild<QListWidget*>();
+    auto* tools = window.findChild<ui::views::tools::UtilitiesView*>();
+    auto* tabs = tools ? tools->findChild<QTabWidget*>() : nullptr;
+    auto* ieee = tools ? tools->findChild<ui::views::converter::Ieee754ConverterWidget*>() : nullptr;
+    auto* builder = tools ? tools->findChild<ui::views::converter::ModbusFrameBuilderWidget*>() : nullptr;
+    ASSERT_NE(navList, nullptr);
+    ASSERT_NE(tools, nullptr);
+    ASSERT_NE(tabs, nullptr);
+    ASSERT_NE(ieee, nullptr);
+    ASSERT_NE(builder, nullptr);
+    EXPECT_NE(qobject_cast<QStackedWidget*>(tools->parentWidget()), nullptr);
+
+    navList->setCurrentRow(4);
+    window.show();
+
+    for (const QSize winSize : {QSize(720, 480), QSize(1440, 900)}) {
+        const QSize prev = window.size();
+        window.resize(winSize);
+        QResizeEvent winEvt(winSize, prev);
+        QApplication::sendEvent(&window, &winEvt);
+        if (window.layout()) window.layout()->activate();
+
+        tabs->setCurrentIndex(0);
+        if (ieee->layout()) ieee->layout()->activate();
+        auto* presetsBox = ieee->findChild<QWidget*>(QStringLiteral("ieeePresetsContainer"));
+        ASSERT_NE(presetsBox, nullptr);
+        for (auto* btn : presetsBox->findChildren<QPushButton*>()) {
+            const QRect r(btn->mapTo(tools, QPoint(0, 0)), btn->size());
+            EXPECT_GE(r.left(), 0);
+            EXPECT_LE(r.right(), tools->width());
+            EXPECT_LE(btn->width(), btn->sizeHint().width() + 8);
+        }
+
+        tabs->setCurrentIndex(1);
+        if (builder->layout()) builder->layout()->activate();
+        QVector<QRect> btnRects;
+        for (const char* name : {"builderCopySpaced", "builderCopyCompact", "builderCopyCArray", "builderInspect"}) {
+            auto* btn = builder->findChild<QPushButton*>(QString::fromLatin1(name));
+            ASSERT_NE(btn, nullptr) << name;
+            const QRect r(btn->mapTo(tools, QPoint(0, 0)), btn->size());
+            EXPECT_GE(r.left(), 0) << name;
+            EXPECT_LE(r.right(), tools->width()) << name;
+            EXPECT_LE(btn->width(), btn->sizeHint().width() + 8) << name;
+            btnRects.append(r);
+        }
+        for (int i = 0; i < btnRects.size(); ++i) {
+            for (int j = i + 1; j < btnRects.size(); ++j) {
+                EXPECT_TRUE(btnRects[i].intersected(btnRects[j]).isEmpty());
+            }
+        }
+    }
+
+    QPalette darkPal;
+    darkPal.setColor(QPalette::Window, QColor(28, 30, 34));
+    ieee->setPalette(darkPal);
+    builder->setPalette(darkPal);
+    QEvent palEvt(QEvent::PaletteChange);
+    QApplication::sendEvent(ieee, &palEvt);
+    QApplication::sendEvent(builder, &palEvt);
+    auto* inspectBtn = builder->findChild<QPushButton*>(QStringLiteral("builderInspect"));
+    ASSERT_NE(inspectBtn, nullptr);
+    EXPECT_FALSE(inspectBtn->styleSheet().isEmpty());
+
     window.close();
 }
 

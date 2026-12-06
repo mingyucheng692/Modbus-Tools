@@ -1,0 +1,84 @@
+// Copyright (c) 2025 - present mingyucheng692. Licensed under the MIT License.
+
+#include <gtest/gtest.h>
+#include "analyzer/FrameBuilderModel.h"
+
+using namespace modbus::analyzer::frame_builder;
+
+TEST(FrameBuilderModelTest, FormRulesCoverReadAndWriteFunctionCodes) {
+    const auto fc01 = evaluateFormRules(modbus::base::FunctionCode::ReadCoils);
+    EXPECT_TRUE(fc01.showQuantity);
+    EXPECT_EQ(fc01.maxQuantity, 2000);
+    EXPECT_FALSE(fc01.showWriteData);
+
+    const auto fc05 = evaluateFormRules(modbus::base::FunctionCode::WriteSingleCoil);
+    EXPECT_FALSE(fc05.showQuantity);
+    EXPECT_TRUE(fc05.showWriteData);
+
+    const auto fc0f = evaluateFormRules(modbus::base::FunctionCode::WriteMultipleCoils);
+    EXPECT_TRUE(fc0f.showQuantity);
+    EXPECT_EQ(fc0f.maxQuantity, 1968);
+    EXPECT_TRUE(fc0f.showWriteData);
+
+    const auto fc10 = evaluateFormRules(modbus::base::FunctionCode::WriteMultipleRegisters);
+    EXPECT_TRUE(fc10.showQuantity);
+    EXPECT_EQ(fc10.maxQuantity, 123);
+    EXPECT_TRUE(fc10.showWriteData);
+}
+
+TEST(FrameBuilderModelTest, BuildRtuTcpAsciiFramesAndCopyFormats) {
+    FrameBuildRequest rtuReq;
+    rtuReq.protocol = FrameProtocol::Rtu;
+    rtuReq.slaveIdText = QStringLiteral("1");
+    rtuReq.functionCode = modbus::base::FunctionCode::ReadHoldingRegisters;
+    rtuReq.startAddressText = QStringLiteral("0x0000");
+    rtuReq.quantity = 2;
+
+    const auto rtuOut = buildFrame(rtuReq);
+    ASSERT_TRUE(rtuOut.isValid);
+    EXPECT_EQ(rtuOut.spacedHex, QStringLiteral("01 03 00 00 00 02 C4 0B"));
+    EXPECT_EQ(rtuOut.fieldRows.size(), 5);
+    EXPECT_EQ(formatHexCopy(rtuOut.adu, FrameProtocol::Rtu, false), QStringLiteral("010300000002C40B"));
+    EXPECT_TRUE(formatCArrayCopy(rtuOut.adu, FrameProtocol::Rtu).contains(QStringLiteral("const uint8_t frame[8]")));
+
+    FrameBuildRequest tcpReq = rtuReq;
+    tcpReq.protocol = FrameProtocol::Tcp;
+    tcpReq.slaveIdText = QStringLiteral("250");
+    const auto tcpOut = buildFrame(tcpReq);
+    ASSERT_TRUE(tcpOut.isValid);
+    EXPECT_EQ(tcpOut.fieldRows.size(), 7);
+    EXPECT_EQ(tcpOut.adu.size(), 12);
+
+    FrameBuildRequest asciiReq = rtuReq;
+    asciiReq.protocol = FrameProtocol::Ascii;
+    const auto asciiOut = buildFrame(asciiReq);
+    ASSERT_TRUE(asciiOut.isValid);
+    EXPECT_TRUE(asciiOut.spacedHex.startsWith(QLatin1Char(':')));
+    EXPECT_EQ(asciiOut.fieldRows.size(), 7);
+    EXPECT_TRUE(formatCArrayCopy(asciiOut.adu, FrameProtocol::Ascii).contains(QStringLiteral("const char frame[]")));
+}
+
+TEST(FrameBuilderModelTest, WriteCoilMaskingAndValidationBoundaries) {
+    FrameBuildRequest coilWrite;
+    coilWrite.functionCode = modbus::base::FunctionCode::WriteMultipleCoils;
+    coilWrite.startAddressText = QStringLiteral("0");
+    coilWrite.slaveIdText = QStringLiteral("1");
+    coilWrite.quantity = 5;
+    coilWrite.dataFormatIndex = 0;
+    coilWrite.writeDataText = QStringLiteral("FF");
+
+    const auto maskedOut = buildFrame(coilWrite);
+    ASSERT_TRUE(maskedOut.isValid);
+    EXPECT_EQ(static_cast<uint8_t>(maskedOut.adu.at(7)), 0x1F);
+
+    FrameBuildRequest badId = coilWrite;
+    badId.slaveIdText = QStringLiteral("248");
+    EXPECT_FALSE(buildFrame(badId).isValid);
+
+    FrameBuildRequest wrapAddr;
+    wrapAddr.slaveIdText = QStringLiteral("1");
+    wrapAddr.functionCode = modbus::base::FunctionCode::ReadHoldingRegisters;
+    wrapAddr.startAddressText = QStringLiteral("65535");
+    wrapAddr.quantity = 2;
+    EXPECT_FALSE(buildFrame(wrapAddr).isValid);
+}

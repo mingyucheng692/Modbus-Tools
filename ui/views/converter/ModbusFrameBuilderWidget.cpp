@@ -217,6 +217,7 @@ void ModbusFrameBuilderWidget::setupActionsBar(QVBoxLayout* mainLayout) {
     actionsGridLayout_->setColumnStretch(1, 1);
 
     copyButtonsContainer_ = new QWidget(this);
+    copyButtonsContainer_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
     auto* copyFlow = new common::FlowLayout(copyButtonsContainer_, 0, 6, 6);
     auto makeBtn = [this](const QString& text) -> QPushButton* {
         auto* btn = new QPushButton(text, copyButtonsContainer_);
@@ -236,7 +237,7 @@ void ModbusFrameBuilderWidget::setupActionsBar(QVBoxLayout* mainLayout) {
     inspectAnalyzerBtn_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
     inspectAnalyzerBtn_->setMinimumHeight(28);
 
-    actionsGridLayout_->addWidget(copyButtonsContainer_, 0, 0, 1, 1, Qt::AlignLeft | Qt::AlignVCenter);
+    actionsGridLayout_->addWidget(copyButtonsContainer_, 0, 0, 1, 1);
     actionsGridLayout_->addWidget(inspectAnalyzerBtn_, 0, 2, 1, 1, Qt::AlignRight | Qt::AlignVCenter);
     mainLayout->addLayout(actionsGridLayout_);
 }
@@ -336,10 +337,10 @@ void ModbusFrameBuilderWidget::applyResponsiveActionsBar(bool compactActions) {
     actionsGridLayout_->removeWidget(copyButtonsContainer_);
     actionsGridLayout_->removeWidget(inspectAnalyzerBtn_);
     if (compactActions) {
-        actionsGridLayout_->addWidget(copyButtonsContainer_, 0, 0, 1, 3, Qt::AlignLeft | Qt::AlignVCenter);
+        actionsGridLayout_->addWidget(copyButtonsContainer_, 0, 0, 1, 3);
         actionsGridLayout_->addWidget(inspectAnalyzerBtn_, 1, 0, 1, 3, Qt::AlignLeft | Qt::AlignVCenter);
     } else {
-        actionsGridLayout_->addWidget(copyButtonsContainer_, 0, 0, 1, 1, Qt::AlignLeft | Qt::AlignVCenter);
+        actionsGridLayout_->addWidget(copyButtonsContainer_, 0, 0, 1, 1);
         actionsGridLayout_->addWidget(inspectAnalyzerBtn_, 0, 2, 1, 1, Qt::AlignRight | Qt::AlignVCenter);
     }
 }

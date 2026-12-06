@@ -135,6 +135,8 @@ set(TEST_CORE_LOGIC_SOURCES
     unit/analyzer/ValueFormatterSafetyTest.cpp
     unit/analyzer/ValueFormatterTest.cpp
     unit/analyzer/AnalyzerExporterTest.cpp
+    unit/analyzer/FrameBuilderModelTest.cpp
+    unit/analyzer/Ieee754ConverterModelTest.cpp
     unit/io/BufferedWritingChannelTest.cpp
     unit/io/ChannelOperationWorkerTest.cpp
     unit/io/SerialChannelTest.cpp

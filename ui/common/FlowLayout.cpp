@@ -69,7 +69,25 @@ void FlowLayout::setGeometry(const QRect& rect) {
 }
 
 QSize FlowLayout::sizeHint() const {
-    return minimumSize();
+    int totalWidth = 0;
+    int maxHeight = 0;
+    int visibleCount = 0;
+    for (const QLayoutItem* item : itemList_) {
+        const QWidget* wid = item->widget();
+        if (wid && wid->isHidden()) continue;
+        const QSize hint = item->sizeHint();
+        int spaceX = horizontalSpacing();
+        if (spaceX < 0 && wid) {
+            spaceX = wid->style()->layoutSpacing(QSizePolicy::PushButton, QSizePolicy::PushButton, Qt::Horizontal);
+        }
+        if (visibleCount > 0 && spaceX > 0) totalWidth += spaceX;
+        totalWidth += hint.width();
+        maxHeight = std::max(maxHeight, hint.height());
+        ++visibleCount;
+    }
+    const QMargins margins = contentsMargins();
+    return QSize(totalWidth + margins.left() + margins.right(),
+                 maxHeight + margins.top() + margins.bottom());
 }
 
 QSize FlowLayout::minimumSize() const {
