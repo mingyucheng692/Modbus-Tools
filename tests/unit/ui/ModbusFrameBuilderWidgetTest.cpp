@@ -16,6 +16,7 @@
 #include <QEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QPalette>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QResizeEvent>
@@ -446,6 +447,141 @@ TEST(FrameAnalyzerViewBatch4Test, WriteEchoInLiveModeDoesNotClearDecodedTable) {
 
     // Assert rows were NOT cleared!
     EXPECT_EQ(table->rowCount(), countAfterRead);
+}
+
+TEST(FrameAnalyzerViewBatch4Test, SmartTabRoutingAndContextualResetVisibility) {
+    tests::mocks::FakeSettingsService settings;
+    Analyzer analyzer(&settings);
+    analyzer.resize(1200, 800);
+    analyzer.show();
+
+    auto* presenter = analyzer.findChild<Presenter*>();
+    auto* tabs = analyzer.findChild<QTabWidget*>();
+    auto* table = analyzer.findChild<QTableWidget*>();
+    ASSERT_NE(presenter, nullptr);
+    ASSERT_NE(tabs, nullptr);
+    ASSERT_NE(table, nullptr);
+
+    QPushButton* resetBtn = nullptr;
+    for (auto* btn : analyzer.findChildren<QPushButton*>()) {
+        if (btn->text().startsWith(QStringLiteral("Reset"))) {
+            resetBtn = btn;
+            break;
+        }
+    }
+    ASSERT_NE(resetBtn, nullptr);
+    EXPECT_FALSE(resetBtn->isVisible());
+
+    QSignalSpy parsed(presenter, &Presenter::parseFinished);
+    const QByteArray regFrame = ::modbus::base::buildRtuAdu(
+        1, ::modbus::base::Pdu(::modbus::base::FunctionCode::ReadHoldingRegisters,
+                              QByteArray::fromHex("04000A0014")));
+    analyzer.loadAndParseHex(QString::fromLatin1(regFrame.toHex(' ').toUpper()));
+    ASSERT_TRUE(parsed.wait(3000));
+    EXPECT_EQ(tabs->currentIndex(), 1);
+    EXPECT_FALSE(resetBtn->isVisible());
+
+    table->selectRow(0);
+    EXPECT_TRUE(resetBtn->isVisible());
+    EXPECT_EQ(resetBtn->text(), QStringLiteral("Reset (1)"));
+
+    table->clearSelection();
+    EXPECT_FALSE(resetBtn->isVisible());
+
+    const QByteArray exFrame = ::modbus::base::buildRtuAdu(
+        1, ::modbus::base::Pdu(static_cast<::modbus::base::FunctionCode>(0x83), QByteArray::fromHex("02")));
+    analyzer.loadAndParseHex(QString::fromLatin1(exFrame.toHex(' ').toUpper()));
+    ASSERT_TRUE(parsed.wait(3000));
+    EXPECT_EQ(tabs->currentIndex(), 0);
+}
+
+TEST(FrameAnalyzerViewBatch4Test, OrderPersistenceAndDebouncedAutoReparsePreserveHistory) {
+    tests::mocks::FakeSettingsService settings;
+    Analyzer analyzer(&settings);
+    auto* presenter = analyzer.findChild<Presenter*>();
+    auto* historyList = analyzer.findChild<QListWidget*>();
+    auto* parseBtn = analyzer.findChild<QPushButton*>(QStringLiteral("frameAnalyzerParseBtn"));
+    auto* orderCombo = analyzer.findChild<QComboBox*>(QStringLiteral("frameAnalyzerOrderCombo"));
+    auto* table = analyzer.findChild<QTableWidget*>();
+    auto* clearHistoryBtn = analyzer.findChild<QPushButton*>(QStringLiteral("frameAnalyzerHistoryClearBtn"));
+    ASSERT_NE(presenter, nullptr);
+    ASSERT_NE(historyList, nullptr);
+    ASSERT_NE(parseBtn, nullptr);
+    ASSERT_NE(orderCombo, nullptr);
+    ASSERT_NE(table, nullptr);
+    ASSERT_NE(clearHistoryBtn, nullptr);
+
+    QSignalSpy parsed(presenter, &Presenter::parseFinished);
+    const QByteArray regFrame = ::modbus::base::buildRtuAdu(
+        1, ::modbus::base::Pdu(::modbus::base::FunctionCode::ReadHoldingRegisters,
+                              QByteArray::fromHex("0442F6E979")));
+    analyzer.loadAndParseHex(QString::fromLatin1(regFrame.toHex(' ').toUpper()));
+    ASSERT_TRUE(parsed.wait(3000));
+    EXPECT_EQ(historyList->count(), 1);
+
+    orderCombo->setCurrentIndex(2); // CDAB
+    EXPECT_EQ(settings.value(QStringLiteral("frame_analyzer/registerOrder")).toInt(), 2);
+
+    Analyzer restored(&settings);
+    auto* restoredOrderCombo = restored.findChild<QComboBox*>(QStringLiteral("frameAnalyzerOrderCombo"));
+    ASSERT_NE(restoredOrderCombo, nullptr);
+    EXPECT_EQ(restoredOrderCombo->currentIndex(), 2);
+
+    auto* startAddrEdit = analyzer.findChild<QLineEdit*>();
+    ASSERT_NE(startAddrEdit, nullptr);
+    parsed.clear();
+    startAddrEdit->setText(QStringLiteral("10"));
+    EXPECT_TRUE(parseBtn->isEnabled());
+    ASSERT_TRUE(parsed.wait(3000));
+    EXPECT_EQ(table->item(0, 0)->text(), QStringLiteral("10 (0x000A)"));
+    EXPECT_EQ(historyList->count(), 1);
+
+    const QByteArray oneRegFrame = ::modbus::base::buildRtuAdu(
+        1, ::modbus::base::Pdu(::modbus::base::FunctionCode::ReadHoldingRegisters,
+                              QByteArray::fromHex("02002A")));
+    parsed.clear();
+    analyzer.pasteAndParseFromText(QString::fromLatin1(oneRegFrame.toHex(' ').toUpper()));
+    ASSERT_TRUE(parsed.wait(3000));
+    EXPECT_EQ(historyList->count(), 2);
+    EXPECT_EQ(table->item(0, 6)->text(), QStringLiteral("42"));
+
+    clearHistoryBtn->click();
+    EXPECT_EQ(historyList->count(), 0);
+}
+
+TEST(FrameAnalyzerViewBatch4Test, ThemePaletteChangeUpdatesSummaryBannerStyle) {
+    tests::mocks::FakeSettingsService settings;
+    Analyzer analyzer(&settings);
+    auto* presenter = analyzer.findChild<Presenter*>();
+    auto* banner = analyzer.findChild<QLabel*>(QStringLiteral("frameAnalyzerSummaryBanner"));
+    ASSERT_NE(presenter, nullptr);
+    ASSERT_NE(banner, nullptr);
+
+    QSignalSpy parsed(presenter, &Presenter::parseFinished);
+    const QByteArray validRtu = ::modbus::base::buildRtuAdu(
+        1, ::modbus::base::Pdu(::modbus::base::FunctionCode::ReadHoldingRegisters,
+                              QByteArray::fromHex("02000A")));
+    analyzer.loadAndParseHex(QString::fromLatin1(validRtu.toHex(' ').toUpper()));
+    ASSERT_TRUE(parsed.wait(3000));
+    EXPECT_TRUE(banner->text().contains(QStringLiteral("Success")));
+
+    QPalette lightPal;
+    lightPal.setColor(QPalette::Window, QColor(245, 245, 245));
+    analyzer.setPalette(lightPal);
+    QEvent lightEvt(QEvent::PaletteChange);
+    QApplication::sendEvent(&analyzer, &lightEvt);
+    const QString lightCss = banner->styleSheet();
+
+    QPalette darkPal;
+    darkPal.setColor(QPalette::Window, QColor(28, 30, 34));
+    analyzer.setPalette(darkPal);
+    QEvent darkEvt(QEvent::PaletteChange);
+    QApplication::sendEvent(&analyzer, &darkEvt);
+    const QString darkCss = banner->styleSheet();
+
+    EXPECT_FALSE(lightCss.isEmpty());
+    EXPECT_FALSE(darkCss.isEmpty());
+    EXPECT_NE(lightCss, darkCss);
 }
 
 } // namespace

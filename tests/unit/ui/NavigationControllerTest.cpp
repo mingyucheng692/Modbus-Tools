@@ -16,13 +16,18 @@
 #include "../../mocks/UiTestDoubles.h"
 
 #include <QApplication>
+#include <QComboBox>
 #include <QEvent>
+#include <QLayout>
 #include <QListWidget>
 #include <QPushButton>
+#include <QRect>
+#include <QResizeEvent>
 #include <QSignalSpy>
 #include <QStackedWidget>
 #include <QTableWidget>
 #include <QTemporaryDir>
+#include <QVector>
 #include <QToolButton>
 #include <QTranslator>
 #include <QWidget>
@@ -240,6 +245,71 @@ TEST(NavigationControllerTest, MainWindow_ShortAnalyzerSidebarAndAddressBaseSync
 
     emit modbusPage->addressBaseChanged(::modbus::address::AddressBase::PlcAddress1Based);
     EXPECT_EQ(table->item(0, 0)->text(), QStringLiteral("1 (0x0000)"));
+}
+
+TEST(NavigationControllerTest, MainWindow_Narrow720x480_NoScrollWrapperZeroClipAndOverlap) {
+    QTemporaryDir sandbox;
+    ASSERT_TRUE(sandbox.isValid());
+    infra::platform::PathResolver resolver(sandbox.path());
+    tests::mocks::FakeSettingsService settings;
+    settings.setValue(QStringLiteral("app/disclaimerAccepted"), true);
+    settings.setValue(QStringLiteral("app/updateCheckFrequency"), QStringLiteral("never"));
+    settings.setValue(QStringLiteral("app/language"), QStringLiteral("en_US"));
+    ui::common::ThemeController theme(settings);
+    ui::MainWindow window(&settings, &theme, resolver);
+
+    auto* navList = window.findChild<QListWidget*>();
+    ASSERT_NE(navList, nullptr);
+    navList->setCurrentRow(3);
+
+    window.show();
+    window.resize(720, 480);
+    QResizeEvent resizeEvt(QSize(720, 480), QSize(1280, 800));
+    QApplication::sendEvent(&window, &resizeEvt);
+    if (window.layout()) window.layout()->activate();
+
+    auto* analyzer = window.findChild<ui::views::analyzer::FrameAnalyzerView*>();
+    ASSERT_NE(analyzer, nullptr);
+    EXPECT_NE(qobject_cast<QStackedWidget*>(analyzer->parentWidget()), nullptr);
+    if (analyzer->layout()) analyzer->layout()->activate();
+
+    const QStringList controlNames{
+        QStringLiteral("frameAnalyzerProtocolCombo"),
+        QStringLiteral("frameAnalyzerClearBtn"),
+        QStringLiteral("frameAnalyzerPasteBtn"),
+        QStringLiteral("frameAnalyzerParseBtn"),
+        QStringLiteral("frameAnalyzerDecodeTypeCombo"),
+        QStringLiteral("frameAnalyzerOrderCombo"),
+        QStringLiteral("frameAnalyzerConfigBtn"),
+        QStringLiteral("frameAnalyzerCsvBtn"),
+        QStringLiteral("frameAnalyzerHistoryToggleBtn"),
+    };
+
+    QVector<QRect> rects;
+    for (const QString& name : controlNames) {
+        auto* widget = analyzer->findChild<QWidget*>(name);
+        ASSERT_NE(widget, nullptr) << name.toStdString();
+        ASSERT_TRUE(widget->isVisible()) << name.toStdString();
+        const QPoint topLeft = widget->mapTo(analyzer, QPoint(0, 0));
+        const QRect bounds(topLeft, widget->size());
+        EXPECT_GT(bounds.width(), 0) << name.toStdString();
+        EXPECT_GT(bounds.height(), 0) << name.toStdString();
+        EXPECT_GE(bounds.left(), 0) << name.toStdString();
+        EXPECT_LE(bounds.right(), analyzer->width()) << name.toStdString();
+        rects.append(bounds);
+    }
+
+    for (int i = 0; i < rects.size(); ++i) {
+        for (int j = i + 1; j < rects.size(); ++j) {
+            EXPECT_TRUE(rects[i].intersected(rects[j]).isEmpty())
+                << controlNames[i].toStdString() << " overlaps " << controlNames[j].toStdString();
+        }
+    }
+
+    auto* historyList = analyzer->findChild<QListWidget*>();
+    ASSERT_NE(historyList, nullptr);
+    EXPECT_FALSE(historyList->isVisible());
+    window.close();
 }
 
 } // namespace

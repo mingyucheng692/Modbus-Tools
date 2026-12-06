@@ -6,9 +6,12 @@
 #include "widgets/RegisterTypeDelegate.h"
 #include "modbus/parser/ModbusFrameParser.h"
 
+#include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QEvent>
 #include <QFile>
+#include <QPalette>
 #include <QSignalSpy>
 #include <QSpinBox>
 #include <QTemporaryDir>
@@ -141,4 +144,54 @@ TEST(ModbusSettingsDialogTest, OutOfRangeLogLevelFallsBackToInfoAndTogglesRetryC
     retryCheck->setChecked(true);
     EXPECT_TRUE(spinBoxes.at(1)->isEnabled());
     EXPECT_TRUE(spinBoxes.at(2)->isEnabled());
+}
+
+TEST(FrameDecodedTableViewTest, MultiDecodeTooltipCustomHighlightAddressBaseAndPaletteRefresh) {
+    ui::widgets::FrameDecodedTableView table;
+    table.renderData(makeValidHoldingRegisterResult(),
+                     ::modbus::analyzer::RegisterDataType::Float32,
+                     ::modbus::base::RegisterOrder::ABCD,
+                     ::modbus::address::AddressBase::Offset0Based);
+    ASSERT_EQ(table.rowCount(), 2);
+
+    const QString tip = table.item(0, 6)->toolTip();
+    EXPECT_TRUE(tip.contains(QStringLiteral("UInt16:")));
+    EXPECT_TRUE(tip.contains(QStringLiteral("Int16:")));
+    EXPECT_TRUE(tip.contains(QStringLiteral("Float32 (ABCD):")));
+    EXPECT_TRUE(tip.contains(QStringLiteral("Int32 (ABCD):")));
+    EXPECT_TRUE(tip.contains(QStringLiteral("UInt32 (ABCD):")));
+    EXPECT_EQ(table.item(1, 7)->text(), QStringLiteral("(Subordinate word of address 0)"));
+
+    table.renderData(makeValidHoldingRegisterResult(),
+                     ::modbus::analyzer::RegisterDataType::Float32,
+                     ::modbus::base::RegisterOrder::ABCD,
+                     ::modbus::address::AddressBase::PlcAddress1Based);
+    EXPECT_EQ(table.item(0, 0)->text(), QStringLiteral("1 (0x0000)"));
+    EXPECT_EQ(table.item(1, 7)->text(), QStringLiteral("(Subordinate word of address 1)"));
+
+    table.selectRow(0);
+    table.batchSetSelectedType(::modbus::analyzer::RegisterDataType::Float32);
+    table.item(0, 5)->setText(QStringLiteral("10"));
+    EXPECT_TRUE(table.item(0, 4)->font().bold());
+    EXPECT_TRUE(table.item(0, 5)->font().bold());
+    ASSERT_TRUE(table.item(0, 4)->data(Qt::ForegroundRole).isValid());
+
+    QPalette lightPal;
+    lightPal.setColor(QPalette::Window, QColor(245, 245, 245));
+    table.setPalette(lightPal);
+    QEvent lightEvent(QEvent::PaletteChange);
+    QApplication::sendEvent(&table, &lightEvent);
+    const QColor lightCustomFg = table.item(0, 4)->foreground().color();
+    const QColor lightSubFg = table.item(1, 7)->foreground().color();
+
+    QPalette darkPal;
+    darkPal.setColor(QPalette::Window, QColor(30, 32, 36));
+    table.setPalette(darkPal);
+    QEvent darkEvent(QEvent::PaletteChange);
+    QApplication::sendEvent(&table, &darkEvent);
+    const QColor darkCustomFg = table.item(0, 4)->foreground().color();
+    const QColor darkSubFg = table.item(1, 7)->foreground().color();
+
+    EXPECT_NE(lightCustomFg, darkCustomFg);
+    EXPECT_NE(lightSubFg, darkSubFg);
 }

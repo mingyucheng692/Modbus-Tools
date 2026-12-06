@@ -8,6 +8,10 @@
 #include "widgets/modbus/ModbusTelemetryWidget.h"
 #include "mocks/UiTestDoubles.h"
 
+#include <QComboBox>
+#include <QFrame>
+#include <QStackedWidget>
+#include <QTabWidget>
 #include <QTableWidget>
 
 namespace {
@@ -96,6 +100,51 @@ TEST(AnalyzerLinkCoordinatorTest, PauseLiveLinkSwitchesToPausedState) {
     coordinator.pauseLiveLink();
     EXPECT_FALSE(coordinator.isLive());
     EXPECT_EQ(coordinator.state(), LinkState::Paused);
+}
+
+TEST(AnalyzerLinkCoordinatorTest, LiveModeShowsLiveBannerLocksStructureTabAndAllowsOrderSwitch) {
+    tests::mocks::FakeSettingsService settings;
+    ui::views::modbus::ModbusPage modbusPage(&settings);
+    ui::views::analyzer::FrameAnalyzerView analyzerView(&settings);
+    Coordinator coordinator;
+    coordinator.bind(&modbusPage, &analyzerView);
+
+    auto* topStack = analyzerView.findChild<QStackedWidget*>();
+    auto* liveBanner = analyzerView.findChild<QFrame*>(QStringLiteral("frameAnalyzerLiveBanner"));
+    auto* resultTabs = analyzerView.findChild<QTabWidget*>();
+    auto* decodeCombo = analyzerView.findChild<QComboBox*>(QStringLiteral("frameAnalyzerDecodeTypeCombo"));
+    auto* orderCombo = analyzerView.findChild<QComboBox*>(QStringLiteral("frameAnalyzerOrderCombo"));
+    auto* table = analyzerView.findChild<QTableWidget*>();
+    ASSERT_NE(topStack, nullptr);
+    ASSERT_NE(liveBanner, nullptr);
+    ASSERT_NE(resultTabs, nullptr);
+    ASSERT_NE(decodeCombo, nullptr);
+    ASSERT_NE(orderCombo, nullptr);
+    ASSERT_NE(table, nullptr);
+    EXPECT_EQ(topStack->currentIndex(), 0);
+
+    decodeCombo->setCurrentIndex(decodeCombo->findData(static_cast<int>(::modbus::analyzer::RegisterDataType::Float32)));
+    emit modbusPage.linkageToggled(true);
+    const ::modbus::base::Pdu floatPdu(
+        ::modbus::base::FunctionCode::ReadHoldingRegisters,
+        QByteArray::fromHex("0442F6E979"));
+    emit modbusPage.linkageDataReceived(floatPdu, ::modbus::parser::ProtocolType::Rtu, 0);
+
+    EXPECT_EQ(topStack->currentWidget(), liveBanner);
+    EXPECT_FALSE(resultTabs->isTabEnabled(0));
+    EXPECT_EQ(resultTabs->tabText(0), QStringLiteral("Structure"));
+    EXPECT_EQ(resultTabs->currentIndex(), 1);
+    EXPECT_TRUE(orderCombo->isEnabled());
+    ASSERT_EQ(table->rowCount(), 2);
+    const QString abcdVal = table->item(0, 6)->text();
+
+    orderCombo->setCurrentIndex(orderCombo->findData(static_cast<int>(::modbus::base::RegisterOrder::CDAB)));
+    EXPECT_TRUE(orderCombo->isEnabled());
+    EXPECT_NE(table->item(0, 6)->text(), abcdVal);
+
+    emit analyzerView.linkageStopRequested();
+    EXPECT_EQ(topStack->currentIndex(), 0);
+    EXPECT_TRUE(resultTabs->isTabEnabled(0));
 }
 
 } // namespace
