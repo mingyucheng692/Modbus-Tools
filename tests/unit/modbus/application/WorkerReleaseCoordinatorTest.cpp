@@ -10,8 +10,10 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <algorithm>
+#include <condition_variable>
 #include <functional>
 #include <memory>
+#include <mutex>
 
 #include "../../../ui/application/modbus/WorkerReleaseCoordinator.h"
 #include "../../../infra/io/ChannelBase.h"
@@ -102,6 +104,31 @@ public:
 private:
     int closeLingerMs_ = 0;
     QObject anchor_;
+};
+
+/// QThread double whose run() blocks on a condition variable, ignoring
+/// quit() and requestInterruption(): models a wedged thread whose loop
+/// cannot exit, so only the coordinator's force-finalize backstop can
+/// complete a release carrying it.
+class WedgedThread : public QThread {
+public:
+    void run() override {
+        std::unique_lock<std::mutex> lock(mutex_);
+        cv_.wait(lock, [this] { return released_; });
+    }
+
+    void release() {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            released_ = true;
+        }
+        cv_.notify_all();
+    }
+
+private:
+    std::mutex mutex_;
+    std::condition_variable cv_;
+    bool released_ = false;
 };
 
 } // namespace
@@ -498,7 +525,10 @@ TEST_F(WorkerReleaseCoordinatorTest, ChannelNotClosedAtFinalize_LeakedSafelyWith
     handle.channel = channel;
     handle.thread = ioThread;
 
-    // Fast timeout (50ms): channel will definitely NOT be Closed when timeout expires.
+    // Fast timeout (50ms): the channel is still Closing when the budget
+    // expires, so the force-finalize backstop (kChannelShutdownForceMs) is
+    // what finalizes the release — the never-Closed channel must be leaked
+    // safely without asserting.
     coordinator_->requestRelease(std::move(handle), QStringLiteral("fast_timeout"), /*timeoutMs=*/50);
     EXPECT_TRUE(coordinator_->hasPending());
 
@@ -511,4 +541,37 @@ TEST_F(WorkerReleaseCoordinatorTest, ChannelNotClosedAtFinalize_LeakedSafelyWith
     if (ioThread->isRunning()) {
         ioThread->wait(2000);
     }
+}
+
+// The timeout path must not finalize a channel-less release whose thread
+// never finishes: the force-finalize backstop armed by onTimeout() is the
+// only path that can clear pending_ here.
+TEST_F(WorkerReleaseCoordinatorTest, TimeoutWithoutChannel_ForcesFinalize) {
+    auto wedged = std::shared_ptr<WedgedThread>(
+        new WedgedThread(), &core::common::ThreadGuard::releaseThread);
+    wedged->start();
+    ASSERT_TRUE(waitForCondition([&wedged]() { return wedged->isRunning(); }))
+        << "wedged thread never started";
+
+    StackHandle handle;
+    handle.thread = wedged;
+
+    // 50 ms budget expires long before the 3 s force backstop; finalize()
+    // additionally blocks in its bounded stopThread() wait because the
+    // wedge survives the force fire, so give the pump a generous budget.
+    coordinator_->requestRelease(std::move(handle), QStringLiteral("wedge"),
+                                 /*timeoutMs=*/50);
+    EXPECT_TRUE(coordinator_->hasPending());
+
+    waitForSignals(*completedSpy_, 1, 1500);
+    EXPECT_EQ(completedSpy_->count(), 1);
+    EXPECT_EQ(timedOutSpy_->count(), 1);
+    EXPECT_FALSE(coordinator_->hasPending());
+
+    // The thread outlived the entire release (it never finished), proving
+    // the completion above came from the force-finalize path. Unwedge and
+    // join so the test tears down cleanly.
+    ASSERT_TRUE(wedged->isRunning());
+    wedged->release();
+    ASSERT_TRUE(wedged->wait(2000));
 }

@@ -238,7 +238,8 @@ void WorkerReleaseCoordinator::advanceStage(
         if (!pending->completionLogged) {
             pending->completionLogged = true;
             SPDLOG_ERROR(
-                "WorkerReleaseCoordinator: shutdown timed out; finalizing without terminate()");
+                "WorkerReleaseCoordinator: shutdown timed out; "
+                "awaiting close before force-finalize (no terminate())");
             emit releaseTimedOut(pending->timeoutMessage);
         }
         quitThreadIfSafe(pending);
@@ -301,8 +302,36 @@ void WorkerReleaseCoordinator::onTimeout(
     if (it == pending_.end()) {
         return;
     }
+    // The timeout is a notification, not a finalizer: emit releaseTimedOut
+    // but keep waiting for the graceful path (Closed observed -> thread
+    // quit -> Finalized). armForceFinalize() guarantees bounded progress
+    // even when nothing else can advance the release (wedged thread, no
+    // channel to observe).
     advanceStage(pending, ReleaseStage::TimedOut);
-    advanceStage(pending, ReleaseStage::Finalized);
+    armForceFinalize(pending);
+}
+
+void WorkerReleaseCoordinator::armForceFinalize(
+    const std::shared_ptr<PendingReleaseContext>& pending) {
+    if (!pending || pending->channelForceTimer) {
+        return;
+    }
+    // Backstop: if the release does not wind down on its own (channel never
+    // reaches Closed, or the thread's event loop is wedged), quit the thread
+    // anyway and force finalize so pending_ cannot stall forever.
+    pending->channelForceTimer = new QTimer(this);
+    pending->channelForceTimer->setSingleShot(true);
+    QObject::connect(pending->channelForceTimer, &QTimer::timeout, this,
+                     [this, pending]() {
+                         advanceStage(pending, ReleaseStage::TimedOut);
+                         detachChannelWatchers(pending);
+                         if (pending->thread
+                             && pending->thread->isRunning()) {
+                             pending->thread->quit();
+                         }
+                         advanceStage(pending, ReleaseStage::Finalized);
+                     });
+    pending->channelForceTimer->start(kChannelShutdownForceMs);
 }
 
 void WorkerReleaseCoordinator::beginChannelShutdown(
@@ -380,21 +409,7 @@ void WorkerReleaseCoordinator::beginChannelShutdown(
     // unresponsive peer that never ACKs the FIN.
     pending->channel->close();
 
-    // Backstop: if Closed never arrives (e.g. the IO loop is wedged),
-    // quit thread anyway and force finalize so pending_ does not stall forever.
-    pending->channelForceTimer = new QTimer(this);
-    pending->channelForceTimer->setSingleShot(true);
-    QObject::connect(pending->channelForceTimer, &QTimer::timeout, this,
-                     [this, pending]() {
-                         advanceStage(pending, ReleaseStage::TimedOut);
-                         detachChannelWatchers(pending);
-                         if (pending->thread
-                             && pending->thread->isRunning()) {
-                             pending->thread->quit();
-                         }
-                         advanceStage(pending, ReleaseStage::Finalized);
-                     });
-    pending->channelForceTimer->start(kChannelShutdownForceMs);
+    armForceFinalize(pending);
 }
 
 void WorkerReleaseCoordinator::detachChannelWatchers(

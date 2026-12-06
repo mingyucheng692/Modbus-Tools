@@ -55,14 +55,16 @@ public:
     ~WorkerReleaseCoordinator() noexcept override;
 
     /// Bounded default shutdown budget. If a worker stack has not fully
-    /// stopped within this window the Coordinator finalizes the release
-    /// without terminate() and emits releaseTimedOut.
+    /// stopped within this window the Coordinator emits releaseTimedOut and
+    /// arms the force-finalize backstop; graceful completion is still
+    /// preferred, and a wedged release is finalized without terminate().
     static constexpr int kDefaultTimeoutMs = 5000;
 
-    /// Backstop budget for the channel shutdown sequence (close() -> Closed
-    /// -> IO thread quit). TcpChannel's close linger lands Closed within
-    /// kDefaultCloseLingerMs (2s); this timer fires only when the IO loop is
-    /// fully wedged and forces the thread quit so finalize() still runs.
+    /// Backstop budget for force-finalize: armed when channel shutdown begins
+    /// or when the bounded timeout budget elapses. If the release still has
+    /// not wound down by then (channel never reaches Closed, or the thread's
+    /// event loop is wedged), the thread is quit regardless so finalize()
+    /// still runs and pending_ cannot stall.
     static constexpr int kChannelShutdownForceMs = 3000;
 
     // Begins an asynchronous, bounded teardown of handle.
@@ -86,7 +88,8 @@ signals:
     void releaseCompleted();
 
     /// Emitted when the bounded shutdown budget for a release elapses before
-    /// all threads have joined. The release is still finalized safely.
+    /// all threads have joined. Finalization keeps waiting for the channel
+    /// to reach Closed, bounded by kChannelShutdownForceMs.
     void releaseTimedOut(const QString& message);
 
 private:
@@ -104,9 +107,10 @@ private:
 
         QString timeoutMessage;
         QTimer* timeoutTimer = nullptr;
-        /// Second-chance timer for the channel shutdown sequence (3-second fallback
-        /// started in beginChannelShutdown): if Closed does not arrive in time, the
-        /// thread is quit regardless so finalize() can still proceed.
+        /// Force-finalize backstop (3-second fallback), armed in
+        /// beginChannelShutdown() or onTimeout(): if the release does not
+        /// wind down on its own, the thread is quit regardless so finalize()
+        /// can still proceed.
         QTimer* channelForceTimer = nullptr;
         /// Channel state-handler subscription watching for the terminal
         /// Closed state that gates thread quit() (detached in detachChannelWatchers).
@@ -135,6 +139,11 @@ private:
     /// close() (queued to the IO thread) -> Closed observed -> quit().
     /// A bounded force timer aborts the wait so finalize() can still run.
     void beginChannelShutdown(const std::shared_ptr<PendingReleaseContext>& pending);
+
+    /// Arms the force-finalize backstop for pending (no-op when already
+    /// armed): after kChannelShutdownForceMs the thread is quit and the
+    /// release is finalized regardless of channel state.
+    void armForceFinalize(const std::shared_ptr<PendingReleaseContext>& pending);
 
     /// Detaches the channel state-handler subscription and the force timer;
     /// called from finalize() and the Closed observer.
