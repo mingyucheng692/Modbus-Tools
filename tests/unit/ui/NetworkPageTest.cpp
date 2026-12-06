@@ -61,6 +61,18 @@ bool monitorContains(Network& view, const QString& fragment) {
     return false;
 }
 
+/// Binds an ephemeral UDP port on the loopback interface and releases it
+/// immediately. The local-port spin clamps 0 to kMinTcpPort (=1), so tests
+/// that drive the widget's bind button must pass a concrete free port
+/// instead of 0 ("system-assigned"), which POSIX rejects as privileged.
+quint16 reserveFreeUdpPort() {
+    QUdpSocket probe;
+    probe.bind(QHostAddress::LocalHost, 0);
+    const quint16 port = probe.localPort();
+    probe.close();
+    return port;
+}
+
 // ---------------------------------------------------------------------------
 // Unit Tests (Headless / Fast / In-Memory)
 // ---------------------------------------------------------------------------
@@ -529,7 +541,7 @@ TEST(NetworkDebuggerLoopback, Udp_EmptyRemoteBindThenLiveEditSendWithoutBlur) {
     ASSERT_NE(remotePortSpin, nullptr);
 
     localIpEdit->setText(QStringLiteral("127.0.0.1"));
-    localPortSpin->setValue(0);
+    localPortSpin->setValue(reserveFreeUdpPort());
     remoteIpEdit->clear();
     remotePortSpin->setValue(0);
     bindBtn->click();
