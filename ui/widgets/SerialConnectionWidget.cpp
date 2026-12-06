@@ -400,6 +400,17 @@ void SerialConnectionWidget::updateResponsiveLayout(int availableWidth) {
         applyLayoutMode(false);
         updateGeometry();
         if (section_) section_->updateGeometry();
+        // Metric-driven guard: when the single row's minimum width does not
+        // fit (wider platform fonts make the 15-column row exceed the fixed
+        // threshold), QGridLayout squeezes columns below the children's
+        // minimum sizes, which expands each child from its cell origin and
+        // makes neighbours overlap. Fall back to the two-row layout instead.
+        if (gridLayout_
+            && gridLayout_->minimumSize().width() > availableWidth) {
+            applyLayoutMode(true);
+            updateGeometry();
+            if (section_) section_->updateGeometry();
+        }
     } else if (!isTwoRow_ && availableWidth < kCollapseThreshold) {
         applyLayoutMode(true);
         updateGeometry();

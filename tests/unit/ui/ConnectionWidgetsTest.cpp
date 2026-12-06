@@ -330,8 +330,11 @@ TEST(ConnectionWidgets, SerialConnectionWidget_ResponsiveLayoutNarrowAndWide) {
     QCoreApplication::processEvents();
     EXPECT_TRUE(widget.isTwoRowLayout());
 
-    // Wide width (>= 890px): should switch to 1-row layout with zero child overlap
-    widget.resize(890, 60);
+    // Wide enough for one row: 1-row layout with zero child overlap. The
+    // width is deliberately generous because the single-row minimum is
+    // font-dependent — wider platform fonts fall back to the two-row
+    // layout by design instead of overlapping.
+    widget.resize(2000, 60);
     QCoreApplication::processEvents();
     EXPECT_FALSE(widget.isTwoRowLayout());
     if (auto* section = widget.findChild<ui::widgets::CollapsibleSection*>()) {
@@ -340,7 +343,12 @@ TEST(ConnectionWidgets, SerialConnectionWidget_ResponsiveLayoutNarrowAndWide) {
             if (child->isVisibleTo(section->contentWidget())) {
                 const QRect rect(child->mapTo(section->contentWidget(), QPoint(0, 0)), child->size());
                 for (const QRect& prev : childRects) {
-                    EXPECT_FALSE(prev.intersects(rect)) << child->metaObject()->className();
+                    EXPECT_FALSE(prev.intersects(rect))
+                        << child->objectName().toStdString()
+                        << " rect=" << rect.x() << ',' << rect.y() << ','
+                        << rect.width() << 'x' << rect.height()
+                        << " prev=" << prev.x() << ',' << prev.y() << ','
+                        << prev.width() << 'x' << prev.height();
                 }
                 childRects.append(rect);
             }
