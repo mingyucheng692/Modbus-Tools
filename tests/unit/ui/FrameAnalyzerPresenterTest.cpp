@@ -8,6 +8,12 @@
 #include <memory>
 
 #include "application/analyzer/FrameAnalyzerPresenter.h"
+#include "common/SettingsKeys.h"
+#include "mocks/UiTestDoubles.h"
+#include "modbus/base/ModbusAduBuilder.h"
+
+#include <QFile>
+#include <QTemporaryDir>
 
 using modbus::base::FunctionCode;
 using modbus::base::RegisterOrder;
@@ -75,4 +81,51 @@ TEST(FrameAnalyzerPresenterTest, DestroyImmediatelyAfterEnqueue_NoUseAfterFree) 
         QCoreApplication::processEvents(QEventLoop::AllEvents, 5);
     }
     SUCCEED();
+}
+
+TEST(FrameAnalyzerPresenterTest, NormalizeFormatSettingsHistoryAndLegacyConfigBoundary) {
+    EXPECT_EQ(FrameAnalyzerPresenter::normalizeFrameInput(QStringLiteral("[12:00:00] [RX] 01 03 00 00 00 02 C4 0B")),
+              QStringLiteral("010300000002C40B"));
+    EXPECT_EQ(FrameAnalyzerPresenter::formatFrameInput(QStringLiteral(":010300000002fa"), ProtocolType::Ascii),
+              QStringLiteral(":010300000002FA\r\n"));
+
+    tests::mocks::FakeSettingsService settings;
+    FrameAnalyzerPresenter presenter;
+    presenter.setSettingsService(&settings);
+
+    ui::application::analyzer::AnalyzerSettingsSnapshot saved;
+    saved.startAddress = QStringLiteral("0x10");
+    saved.decodeType = modbus::analyzer::RegisterDataType::Float32;
+    saved.registerOrder = RegisterOrder::CDAB;
+    saved.userHistoryVisible = false;
+    presenter.saveSettings(saved);
+
+    const auto loaded = presenter.loadSettings();
+    EXPECT_EQ(loaded.startAddress, QStringLiteral("0x10"));
+    EXPECT_EQ(loaded.decodeType, modbus::analyzer::RegisterDataType::Float32);
+    EXPECT_EQ(loaded.registerOrder, RegisterOrder::CDAB);
+    EXPECT_FALSE(loaded.userHistoryVisible);
+
+    // Consecutive identical frames deduplicate in history.
+    ParseResult first;
+    first.isValid = true;
+    first.protocol = ProtocolType::Rtu;
+    first.rawFrame = QByteArray::fromHex("010302000A");
+    presenter.recordHistory(first);
+    presenter.recordHistory(first);
+    EXPECT_EQ(presenter.historyEntries().size(), 1);
+
+    // Legacy "displayMode": "signed" maps cleanly at import boundary.
+    QTemporaryDir tempDir;
+    ASSERT_TRUE(tempDir.isValid());
+    const QString jsonPath = tempDir.filePath(QStringLiteral("legacy.json"));
+    QFile file(jsonPath);
+    ASSERT_TRUE(file.open(QIODevice::WriteOnly | QIODevice::Text));
+    file.write(R"({"startAddress":"10","displayMode":"signed","metadata":{}})");
+    file.close();
+
+    const auto imported = presenter.importMetadataConfig(jsonPath);
+    ASSERT_TRUE(imported.success);
+    ASSERT_TRUE(imported.defaultDecodeType.has_value());
+    EXPECT_EQ(*imported.defaultDecodeType, modbus::analyzer::RegisterDataType::Int16);
 }

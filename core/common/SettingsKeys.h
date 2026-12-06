@@ -21,7 +21,8 @@ inline constexpr char kModbusRetryEnabled[] = "modbus/retryEnabled";
 inline constexpr char kModbusAddressBase[] = "modbus/addressBase";
 
 inline constexpr char kFrameAnalyzerStartAddr[] = "frame_analyzer/startAddr";
-inline constexpr char kFrameAnalyzerDecodeMode[] = "frame_analyzer/decodeMode";
+inline constexpr char kFrameAnalyzerDecodeType[] = "frame_analyzer/decodeMode";
+inline constexpr char kFrameAnalyzerRegisterOrder[] = "frame_analyzer/registerOrder";
 inline constexpr char kFrameAnalyzerHistoryCollapsed[] = "frame_analyzer/historyCollapsed";
 
 inline constexpr char kModbusTcpIp[] = "modbus/tcp/ip";

@@ -179,6 +179,8 @@ target_sources(ui PRIVATE
     widgets/AboutDialog.h
     views/analyzer/FrameAnalyzerView.cpp
     views/analyzer/FrameAnalyzerView.h
+    widgets/FrameStructureTreeWidget.cpp
+    widgets/FrameStructureTreeWidget.h
     widgets/FrameDecodedTableView.cpp
     widgets/FrameDecodedTableView.h
     widgets/RegisterTypeDelegate.cpp

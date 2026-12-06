@@ -6,6 +6,7 @@
 #include <QMap>
 #include <QList>
 #include "analyzer/AnalyzerCommon.h"
+#include "analyzer/FrameProjection.h"
 #include "modbus/parser/ModbusFrameParser.h"
 #include "modbus/base/ModbusTypes.h"
 #include "modbus/base/ModbusAddressMapping.h"
@@ -47,6 +48,7 @@ signals:
 
 protected:
     void keyPressEvent(QKeyEvent* event) override;
+    void changeEvent(QEvent* event) override;
 
 private slots:
     void onSelectionChanged();
@@ -56,8 +58,12 @@ private slots:
 private:
     void setupTable();
     void notifyStateChanged();
+    void renderProjectedRow(int rowIndex, const ::modbus::analyzer::DecodedRegisterRow& row, const QColor& mutedColor);
+    void restoreRowSelection(const QVector<int>& rows);
+    [[nodiscard]] QVector<uint16_t> collectRowAddresses() const;
+    [[nodiscard]] QVector<bool> collectEditableFlags() const;
     [[nodiscard]] uint16_t rowAddress(int row) const;
-    [[nodiscard]] QList<int> getSelectedPrimaryRowsSorted() const;
+    [[nodiscard]] QVector<int> getSelectedPrimaryRowsSorted() const;
 
     QMap<uint16_t, ::modbus::analyzer::DataMetadata> metadataByAddress_;
     ::modbus::parser::ParseResult currentResult_;

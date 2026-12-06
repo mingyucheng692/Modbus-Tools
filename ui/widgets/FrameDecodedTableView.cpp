@@ -1,22 +1,24 @@
 // Copyright (c) 2025 - present mingyucheng692. Licensed under the MIT License.
 
 #include "FrameDecodedTableView.h"
+#include "common/ThemeUi.h"
 #include "widgets/RegisterTypeDelegate.h"
 #include "analyzer/AnalyzerCommon.h"
 #include "analyzer/AnalyzerExporter.h"
-#include "analyzer/ValueFormatter.h"
-#include "modbus/base/RegisterValueDecoder.h"
+#include "analyzer/FrameProjection.h"
 
 #include <QHeaderView>
 #include <QMenu>
 #include <QAction>
 #include <QKeyEvent>
+#include <QEvent>
 #include <QApplication>
 #include <QFileDialog>
 #include <QMessageBox>
 #include <QDateTime>
 #include <QItemSelectionModel>
 #include <QSignalBlocker>
+#include <algorithm>
 #include <cmath>
 
 using namespace modbus::parser;
@@ -105,17 +107,94 @@ uint16_t FrameDecodedTableView::rowAddress(int row) const
     return data.isValid() ? static_cast<uint16_t>(data.toUInt()) : 0;
 }
 
-QList<int> FrameDecodedTableView::getSelectedPrimaryRowsSorted() const
+QVector<int> FrameDecodedTableView::getSelectedPrimaryRowsSorted() const
 {
     if (!selectionModel()) return {};
     const auto selectedIndexes = selectionModel()->selectedRows();
-    QList<int> rows;
+    QVector<int> rows;
     rows.reserve(selectedIndexes.size());
     for (const auto& idx : selectedIndexes) {
         rows.append(idx.row());
     }
     std::sort(rows.begin(), rows.end());
     return rows;
+}
+
+QVector<uint16_t> FrameDecodedTableView::collectRowAddresses() const
+{
+    QVector<uint16_t> addrs;
+    addrs.reserve(rowCount());
+    for (int r = 0; r < rowCount(); ++r) {
+        addrs.append(rowAddress(r));
+    }
+    return addrs;
+}
+
+QVector<bool> FrameDecodedTableView::collectEditableFlags() const
+{
+    QVector<bool> editable;
+    editable.reserve(rowCount());
+    for (int r = 0; r < rowCount(); ++r) {
+        const auto* typeItem = item(r, 4);
+        editable.append(typeItem && (typeItem->flags() & Qt::ItemIsEditable));
+    }
+    return editable;
+}
+
+void FrameDecodedTableView::restoreRowSelection(const QVector<int>& rows)
+{
+    if (!selectionModel()) return;
+    QItemSelection selection;
+    for (int r : rows) {
+        if (r < rowCount()) {
+            selection.select(model()->index(r, 0), model()->index(r, columnCount() - 1));
+        }
+    }
+    selectionModel()->select(selection, QItemSelectionModel::ClearAndSelect);
+}
+
+void FrameDecodedTableView::renderProjectedRow(int rowIndex, const DecodedRegisterRow& row, const QColor& mutedColor)
+{
+    auto makeReadOnly = [](const QString& text) {
+        auto* cell = new QTableWidgetItem(text);
+        cell->setFlags(cell->flags() & ~Qt::ItemIsEditable);
+        return cell;
+    };
+
+    auto* addrItem = makeReadOnly(row.displayAddress);
+    addrItem->setData(Qt::UserRole, row.address);
+    setItem(rowIndex, 0, addrItem);
+    setItem(rowIndex, 1, makeReadOnly(row.hexText));
+    setItem(rowIndex, 2, makeReadOnly(row.decimalText));
+    setItem(rowIndex, 3, makeReadOnly(row.binaryText));
+
+    auto* typeItem = new QTableWidgetItem(row.typeText);
+    auto* scaleItem = new QTableWidgetItem(row.scaleText);
+    auto* valItem = makeReadOnly(row.valueText);
+    auto* descItem = new QTableWidgetItem(row.descriptionText);
+
+    if (row.isSubordinate) {
+        typeItem->setFlags(addrItem->flags());
+        scaleItem->setFlags(addrItem->flags());
+        descItem->setFlags(descItem->flags() | Qt::ItemIsEditable);
+        for (auto* subCell : {typeItem, scaleItem, valItem, descItem}) {
+            subCell->setForeground(mutedColor);
+        }
+    } else {
+        typeItem->setData(Qt::UserRole + 1, row.defaultTypeText);
+        typeItem->setData(Qt::UserRole, row.typeUserRole);
+        typeItem->setFlags(typeItem->flags() | Qt::ItemIsEditable);
+        scaleItem->setFlags(scaleItem->flags() | Qt::ItemIsEditable);
+        descItem->setFlags(descItem->flags() | Qt::ItemIsEditable);
+        if (!row.tooltipText.isEmpty()) {
+            descItem->setToolTip(row.tooltipText);
+        }
+    }
+
+    setItem(rowIndex, 4, typeItem);
+    setItem(rowIndex, 5, scaleItem);
+    setItem(rowIndex, 6, valItem);
+    setItem(rowIndex, 7, descItem);
 }
 
 void FrameDecodedTableView::renderData(const ParseResult& result,
@@ -131,150 +210,18 @@ void FrameDecodedTableView::renderData(const ParseResult& result,
     isUpdatingTable_ = true;
     setRowCount(0);
 
-    if (!result.isValid || result.dataItems.isEmpty()) {
+    const QVector<DecodedRegisterRow> rows =
+        buildDecodedRegisterRows(result, globalDataType_, registerOrder_, addressBase_, metadataByAddress_);
+    if (rows.isEmpty()) {
         isUpdatingTable_ = false;
         notifyStateChanged();
         return;
     }
 
-    setRowCount(result.dataItems.size());
-
-    int subordinateRemaining = 0;
-    RegisterDataType subordinateParentType = globalDataType_;
-    int subordinateWordIndex = 0;
-    uint16_t parentAddress = 0;
-
-    for (int i = 0; i < result.dataItems.size(); ++i) {
-        const auto& itemData = result.dataItems[i];
-        const DataMetadata meta = metadataByAddress_.value(itemData.address);
-
-        // 0: Address
-        const QString dispAddr = modbus::address::toDisplayAddress(itemData.address, addressBase_, false);
-        auto* addrItem = new QTableWidgetItem(QStringLiteral("%1 (0x%2)")
-            .arg(dispAddr)
-            .arg(QString::number(itemData.address, 16).toUpper().rightJustified(4, QLatin1Char('0'))));
-        addrItem->setData(Qt::UserRole, itemData.address);
-        addrItem->setFlags(addrItem->flags() & ~Qt::ItemIsEditable);
-        setItem(i, 0, addrItem);
-
-        // 1: Hex
-        auto* hexItem = new QTableWidgetItem(value_formatter::formatHexValue(itemData.rawBytes, itemData.hexString));
-        hexItem->setFlags(addrItem->flags());
-        setItem(i, 1, hexItem);
-
-        // 2: Decimal
-        const NumberDisplayMode decMode = (globalDataType_ == RegisterDataType::Int16)
-            ? NumberDisplayMode::Signed : NumberDisplayMode::Unsigned;
-        auto* decItem = new QTableWidgetItem(value_formatter::formatDecimalValue(itemData.value, decMode));
-        decItem->setFlags(addrItem->flags());
-        setItem(i, 2, decItem);
-
-        // 3: Binary
-        auto* binItem = new QTableWidgetItem(value_formatter::formatBinaryValue(itemData.rawBytes, itemData.binaryString));
-        binItem->setFlags(addrItem->flags());
-        setItem(i, 3, binItem);
-
-        if (subordinateRemaining > 0) {
-            subordinateWordIndex++;
-            subordinateRemaining--;
-
-            // 4: Type
-            const QString typeDesc = (subordinateWordIndex == 2 && registerWordsCount(subordinateParentType) == 2)
-                ? tr("[%1 Low-Word]").arg(registerDataTypeToString(subordinateParentType))
-                : tr("[%1 W%2]").arg(registerDataTypeToString(subordinateParentType)).arg(subordinateWordIndex);
-            auto* typeItem = new QTableWidgetItem(typeDesc);
-            typeItem->setFlags(addrItem->flags());
-            typeItem->setForeground(QColor(128, 128, 128));
-            setItem(i, 4, typeItem);
-
-            // 5: Scale
-            auto* scaleItem = new QTableWidgetItem(QStringLiteral("-"));
-            scaleItem->setFlags(addrItem->flags());
-            scaleItem->setForeground(QColor(128, 128, 128));
-            setItem(i, 5, scaleItem);
-
-            // 6: Value
-            auto* valItem = new QTableWidgetItem(QStringLiteral("-"));
-            valItem->setFlags(addrItem->flags());
-            valItem->setForeground(QColor(128, 128, 128));
-            setItem(i, 6, valItem);
-
-            // 7: Description
-            const QString descText = meta.description.isEmpty()
-                ? tr("(Subordinate word of address %1)").arg(parentAddress)
-                : meta.description;
-            auto* descItem = new QTableWidgetItem(descText);
-            descItem->setFlags(descItem->flags() | Qt::ItemIsEditable);
-            descItem->setForeground(QColor(128, 128, 128));
-            setItem(i, 7, descItem);
-        } else {
-            const bool isBoolType = (itemData.value.typeId() == QMetaType::Bool);
-            const RegisterDataType effectiveType = meta.customType.value_or(globalDataType_);
-            const int wordsNeeded = isBoolType ? 1 : registerWordsCount(effectiveType);
-
-            QByteArray combinedBytes;
-            const int availableWords = qMin(wordsNeeded, result.dataItems.size() - i);
-            for (int w = 0; w < availableWords; ++w) {
-                const auto& wItem = result.dataItems[i + w];
-                if (wItem.rawBytes.size() >= 2) {
-                    combinedBytes.append(wItem.rawBytes.left(2));
-                } else if (wItem.value.isValid()) {
-                    const uint16_t v = static_cast<uint16_t>(wItem.value.toUInt());
-                    combinedBytes.append(static_cast<char>((v >> 8) & 0xFF));
-                    combinedBytes.append(static_cast<char>(v & 0xFF));
-                }
-            }
-
-            QString valText;
-            QString tooltip;
-            if (isBoolType) {
-                valText = itemData.value.toBool() ? QStringLiteral("1") : QStringLiteral("0");
-                tooltip = meta.description;
-            } else if (availableWords < wordsNeeded) {
-                valText = tr("<Incomplete>");
-                tooltip = tr("Incomplete register bytes for %1").arg(registerDataTypeToString(effectiveType));
-            } else {
-                subordinateRemaining = wordsNeeded - 1;
-                subordinateParentType = effectiveType;
-                subordinateWordIndex = 1;
-                parentAddress = itemData.address;
-
-                valText = value_formatter::formatScaledValue(combinedBytes, meta, effectiveType, registerOrder_);
-                tooltip = value_formatter::buildDescriptionTooltip(combinedBytes, meta, effectiveType, registerOrder_);
-            }
-
-            // 4: Type
-            auto* typeItem = new QTableWidgetItem();
-            const QString defaultTypeText = tr("Default (%1)").arg(registerDataTypeToString(globalDataType_));
-            typeItem->setData(Qt::UserRole + 1, defaultTypeText);
-            if (meta.customType.has_value()) {
-                typeItem->setText(registerDataTypeToString(*meta.customType));
-                typeItem->setData(Qt::UserRole, static_cast<int>(*meta.customType));
-            } else {
-                typeItem->setText(defaultTypeText);
-                typeItem->setData(Qt::UserRole, -1);
-            }
-            typeItem->setFlags(typeItem->flags() | Qt::ItemIsEditable);
-            setItem(i, 4, typeItem);
-
-            // 5: Scale
-            auto* scaleItem = new QTableWidgetItem(QString::number(meta.scale, 'g', 12));
-            scaleItem->setFlags(scaleItem->flags() | Qt::ItemIsEditable);
-            setItem(i, 5, scaleItem);
-
-            // 6: Value
-            auto* valItem = new QTableWidgetItem(valText);
-            valItem->setFlags(addrItem->flags());
-            setItem(i, 6, valItem);
-
-            // 7: Description
-            auto* descItem = new QTableWidgetItem(meta.description);
-            descItem->setFlags(descItem->flags() | Qt::ItemIsEditable);
-            if (!tooltip.isEmpty()) {
-                descItem->setToolTip(tooltip);
-            }
-            setItem(i, 7, descItem);
-        }
+    const QColor mutedColor = ui::common::theme_ui::mutedTextColor(palette());
+    setRowCount(rows.size());
+    for (int i = 0; i < rows.size(); ++i) {
+        renderProjectedRow(i, rows[i], mutedColor);
     }
 
     isUpdatingTable_ = false;
@@ -338,45 +285,15 @@ void FrameDecodedTableView::onItemChanged(QTableWidgetItem* itemChanged)
 
 void FrameDecodedTableView::resetSelectedToDefault()
 {
-    const auto selectedRows = getSelectedPrimaryRowsSorted();
+    const QVector<int> selectedRows = getSelectedPrimaryRowsSorted();
     if (selectedRows.isEmpty()) return;
 
-    for (int r : selectedRows) {
-        const uint16_t addr = rowAddress(r);
-        if (metadataByAddress_.contains(addr)) {
-            auto meta = metadataByAddress_.value(addr);
-            meta.customType = std::nullopt;
-            metadataByAddress_.insert(addr, meta);
-        }
-
-        const auto* typeItem = item(r, 4);
-        if (typeItem && !(typeItem->flags() & Qt::ItemIsEditable)) {
-            for (int p = r - 1; p >= 0; --p) {
-                const auto* pItem = item(p, 4);
-                if (pItem && (pItem->flags() & Qt::ItemIsEditable)) {
-                    const uint16_t pAddr = rowAddress(p);
-                    if (metadataByAddress_.contains(pAddr)) {
-                        auto pMeta = metadataByAddress_.value(pAddr);
-                        pMeta.customType = std::nullopt;
-                        metadataByAddress_.insert(pAddr, pMeta);
-                    }
-                    break;
-                }
-            }
-        }
-    }
+    metadataByAddress_ = resetSelectedRegisterTypes(
+        std::move(metadataByAddress_), collectRowAddresses(), selectedRows, collectEditableFlags());
 
     if (currentResult_.isValid) {
         renderData(currentResult_, globalDataType_, registerOrder_, addressBase_);
-        if (selectionModel()) {
-            QItemSelection selection;
-            for (int r : selectedRows) {
-                if (r < rowCount()) {
-                    selection.select(model()->index(r, 0), model()->index(r, columnCount() - 1));
-                }
-            }
-            selectionModel()->select(selection, QItemSelectionModel::ClearAndSelect);
-        }
+        restoreRowSelection(selectedRows);
     }
     emit metadataChanged();
     notifyStateChanged();
@@ -396,53 +313,15 @@ void FrameDecodedTableView::resetAllToDefault()
 
 void FrameDecodedTableView::batchSetSelectedType(RegisterDataType targetType)
 {
-    const auto selectedRows = getSelectedPrimaryRowsSorted();
+    const QVector<int> selectedRows = getSelectedPrimaryRowsSorted();
     if (selectedRows.isEmpty()) return;
 
-    const int wordsNeeded = registerWordsCount(targetType);
-
-    for (int i = 0; i < selectedRows.size(); ) {
-        int curRow = selectedRows[i];
-        uint16_t primaryAddr = rowAddress(curRow);
-
-        DataMetadata meta = metadataByAddress_.value(primaryAddr);
-        meta.customType = targetType;
-        metadataByAddress_.insert(primaryAddr, meta);
-
-        for (int w = 1; w < wordsNeeded; ++w) {
-            if (i + w < selectedRows.size() && selectedRows[i + w] == curRow + w) {
-                uint16_t subAddr = rowAddress(curRow + w);
-                if (metadataByAddress_.contains(subAddr)) {
-                    auto subMeta = metadataByAddress_.value(subAddr);
-                    subMeta.customType = std::nullopt;
-                    metadataByAddress_.insert(subAddr, subMeta);
-                }
-            }
-        }
-
-        if (wordsNeeded > 1 && i + 1 < selectedRows.size() && selectedRows[i + 1] == curRow + 1) {
-            int advance = 0;
-            while (advance < wordsNeeded && (i + advance) < selectedRows.size()
-                   && selectedRows[i + advance] == curRow + advance) {
-                advance++;
-            }
-            i += advance;
-        } else {
-            i++;
-        }
-    }
+    metadataByAddress_ = applyBatchRegisterType(
+        std::move(metadataByAddress_), collectRowAddresses(), selectedRows, targetType);
 
     if (currentResult_.isValid) {
         renderData(currentResult_, globalDataType_, registerOrder_, addressBase_);
-        if (selectionModel()) {
-            QItemSelection selection;
-            for (int r : selectedRows) {
-                if (r < rowCount()) {
-                    selection.select(model()->index(r, 0), model()->index(r, columnCount() - 1));
-                }
-            }
-            selectionModel()->select(selection, QItemSelectionModel::ClearAndSelect);
-        }
+        restoreRowSelection(selectedRows);
     }
     emit metadataChanged();
     notifyStateChanged();
@@ -514,6 +393,24 @@ void FrameDecodedTableView::keyPressEvent(QKeyEvent* event)
     QTableWidget::keyPressEvent(event);
 }
 
+void FrameDecodedTableView::changeEvent(QEvent* event)
+{
+    if (event && event->type() == QEvent::PaletteChange && currentResult_.isValid) {
+        const QColor mutedColor = ui::common::theme_ui::mutedTextColor(palette());
+        for (int r = 0; r < rowCount(); ++r) {
+            const auto* typeItem = item(r, 4);
+            if (typeItem && !(typeItem->flags() & Qt::ItemIsEditable)) {
+                for (int c = 4; c <= 7; ++c) {
+                    if (auto* cell = item(r, c)) {
+                        cell->setForeground(mutedColor);
+                    }
+                }
+            }
+        }
+    }
+    QTableWidget::changeEvent(event);
+}
+
 bool FrameDecodedTableView::exportCsvToFile(const QString& filePath, QString* error) const
 {
     if (!currentResult_.isValid || rowCount() == 0) {
@@ -523,23 +420,24 @@ bool FrameDecodedTableView::exportCsvToFile(const QString& filePath, QString* er
         return false;
     }
 
-    QStringList lines;
     QStringList headers;
     for (int c = 0; c < columnCount(); ++c) {
         const auto* headerItem = horizontalHeaderItem(c);
-        headers << exporter::escapeCsvValue(headerItem ? headerItem->text() : QString());
+        headers << (headerItem ? headerItem->text() : QString());
     }
-    lines << headers.join(QLatin1Char(','));
 
+    QVector<QStringList> cellRows;
+    cellRows.reserve(rowCount());
     for (int r = 0; r < rowCount(); ++r) {
         QStringList row;
         for (int c = 0; c < columnCount(); ++c) {
             const auto* cell = item(r, c);
-            row << exporter::escapeCsvValue(cell ? cell->text() : QString());
+            row << (cell ? cell->text() : QString());
         }
-        lines << row.join(QLatin1Char(','));
+        cellRows.append(std::move(row));
     }
 
+    const QStringList lines = buildDecodedCsvLines(headers, cellRows);
     return exporter::writeCsvChunk(filePath, lines, true, error);
 }
 

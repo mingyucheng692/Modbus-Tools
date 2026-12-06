@@ -101,7 +101,8 @@ void SettingsService::initializeDefaults() {
     defaults_.insert(kModbusAddressBase, 0);
 
     defaults_.insert(kFrameAnalyzerStartAddr, ::config::Modbus::kDefaultStandardStartAddress);
-    defaults_.insert(kFrameAnalyzerDecodeMode, 0);
+    defaults_.insert(kFrameAnalyzerDecodeType, 0);
+    defaults_.insert(kFrameAnalyzerRegisterOrder, 0);
     defaults_.insert(kFrameAnalyzerHistoryCollapsed, false);
 
     defaults_.insert(kModbusTcpIp, QString::fromLatin1(::config::Network::kDefaultDeviceAddress));

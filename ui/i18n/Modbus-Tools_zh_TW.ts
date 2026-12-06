@@ -2546,6 +2546,307 @@ Choose update method:</source>
         <source>Unknown</source>
         <translation>未知</translation>
     </message>
+    <message>
+        <source>Config</source>
+        <translation>設定</translation>
+    </message>
+    <message>
+        <source>Import Register Config (JSON)...</source>
+        <translation>匯入暫存器配置 (JSON)...</translation>
+    </message>
+    <message>
+        <source>Export Register Config (JSON)...</source>
+        <translation>匯出暫存器配置 (JSON)...</translation>
+    </message>
+    <message>
+        <source>Decode Type</source>
+        <translation>解碼類型</translation>
+    </message>
+</context>
+<context>
+    <name>modbus::analyzer::FrameProjection</name>
+    <message>
+        <source>TCP</source>
+        <translation>TCP</translation>
+    </message>
+    <message>
+        <source>RTU</source>
+        <translation>RTU</translation>
+    </message>
+    <message>
+        <source>ASCII</source>
+        <translation>ASCII</translation>
+    </message>
+    <message>
+        <source>Unknown</source>
+        <translation>未知</translation>
+    </message>
+    <message>
+        <source>Request</source>
+        <translation>請求</translation>
+    </message>
+    <message>
+        <source>Response</source>
+        <translation>回應</translation>
+    </message>
+    <message>
+        <source>Exception</source>
+        <translation>異常</translation>
+    </message>
+    <message>
+        <source>MBAP Header</source>
+        <translation>MBAP 標頭</translation>
+    </message>
+    <message>
+        <source>Transaction + Protocol + Length + Unit ID</source>
+        <translation>事務 + 通訊協定 + 長度 + 單元 ID</translation>
+    </message>
+    <message>
+        <source>Transaction ID</source>
+        <translation>事務 ID</translation>
+    </message>
+    <message>
+        <source>Request/response correlation ID</source>
+        <translation>請求/回應關聯 ID</translation>
+    </message>
+    <message>
+        <source>Protocol ID</source>
+        <translation>通訊協定 ID</translation>
+    </message>
+    <message>
+        <source>Modbus TCP protocol identifier</source>
+        <translation>Modbus TCP 通訊協定識別碼</translation>
+    </message>
+    <message>
+        <source>Length</source>
+        <translation>長度</translation>
+    </message>
+    <message>
+        <source>Remaining bytes after this field</source>
+        <translation>此欄位之後的剩餘位元組數</translation>
+    </message>
+    <message>
+        <source>Unit ID</source>
+        <translation>單元 ID</translation>
+    </message>
+    <message>
+        <source>Target slave / unit address</source>
+        <translation>目標從站 / 單元位址</translation>
+    </message>
+    <message>
+        <source>Slave ID</source>
+        <translation>從站 ID</translation>
+    </message>
+    <message>
+        <source>Target slave address</source>
+        <translation>目標從站位址</translation>
+    </message>
+    <message>
+        <source>ASCII Start</source>
+        <translation>ASCII 起始符</translation>
+    </message>
+    <message>
+        <source>Start delimiter &apos;:&apos;</source>
+        <translation>起始分隔符號 &apos;:&apos;</translation>
+    </message>
+    <message>
+        <source>ASCII Payload</source>
+        <translation>ASCII 酬載</translation>
+    </message>
+    <message>
+        <source>ASCII hex payload before CRLF</source>
+        <translation>CRLF 前的 ASCII 十六進位酬載</translation>
+    </message>
+    <message>
+        <source>CRC valid</source>
+        <translation>CRC 有效</translation>
+    </message>
+    <message>
+        <source>CRC invalid</source>
+        <translation>CRC 無效</translation>
+    </message>
+    <message>
+        <source>Expected 0x%1</source>
+        <translation>預期 0x%1</translation>
+    </message>
+    <message>
+        <source>CRC16</source>
+        <translation>CRC16</translation>
+    </message>
+    <message>
+        <source>LRC</source>
+        <translation>LRC</translation>
+    </message>
+    <message>
+        <source>LRC valid</source>
+        <translation>LRC 校驗有效</translation>
+    </message>
+    <message>
+        <source>LRC invalid</source>
+        <translation>LRC 校驗無效</translation>
+    </message>
+    <message>
+        <source>CRLF</source>
+        <translation>CRLF</translation>
+    </message>
+    <message>
+        <source>ASCII frame terminator</source>
+        <translation>ASCII 訊框結束符</translation>
+    </message>
+    <message>
+        <source>PDU</source>
+        <translation>PDU</translation>
+    </message>
+    <message>
+        <source>Function code + payload</source>
+        <translation>功能碼 + 酬載</translation>
+    </message>
+    <message>
+        <source>Function Code</source>
+        <translation>功能碼</translation>
+    </message>
+    <message>
+        <source>Exception response</source>
+        <translation>異常回應</translation>
+    </message>
+    <message>
+        <source>Normal response</source>
+        <translation>正常回應</translation>
+    </message>
+    <message>
+        <source>Payload</source>
+        <translation>酬載</translation>
+    </message>
+    <message>
+        <source>Exception detail payload</source>
+        <translation>異常詳情酬載</translation>
+    </message>
+    <message>
+        <source>Application data payload</source>
+        <translation>應用資料酬載</translation>
+    </message>
+    <message>
+        <source>Exception Code</source>
+        <translation>異常碼</translation>
+    </message>
+    <message>
+        <source>Structure</source>
+        <translation>結構</translation>
+    </message>
+    <message>
+        <source>(Unavailable in Live Mode)</source>
+        <translation>(即時模式下不可用)</translation>
+    </message>
+    <message>
+        <source>Logical parsing is disabled for high-frequency linkage</source>
+        <translation>高頻聯動下已停用邏輯解析</translation>
+    </message>
+    <message>
+        <source>Frame</source>
+        <translation>訊框</translation>
+    </message>
+    <message>
+        <source>%1 bytes</source>
+        <translation>%1 位元組</translation>
+    </message>
+    <message>
+        <source>Frame Bytes</source>
+        <translation>訊框位元組</translation>
+    </message>
+    <message>
+        <source>Complete raw frame</source>
+        <translation>完整原始訊框</translation>
+    </message>
+    <message>
+        <source>Parse Failed: %1</source>
+        <translation>解析失敗：%1</translation>
+    </message>
+    <message>
+        <source>Checksum OK</source>
+        <translation>校驗和正常</translation>
+    </message>
+    <message>
+        <source>Checksum Invalid</source>
+        <translation>校驗和無效</translation>
+    </message>
+    <message>
+        <source>Live Data Received at %1</source>
+        <translation>即時資料接收於 %1</translation>
+    </message>
+    <message>
+        <source>Success (%1)</source>
+        <translation>成功（%1）</translation>
+    </message>
+    <message>
+        <source>Forced Parsing</source>
+        <translation>強制解析</translation>
+    </message>
+    <message>
+        <source>Warnings</source>
+        <translation>警告</translation>
+    </message>
+    <message>
+        <source>Default (%1)</source>
+        <translation>預設 (%1)</translation>
+    </message>
+    <message>
+        <source>[%1 Low-Word]</source>
+        <translation>[%1 低字]</translation>
+    </message>
+    <message>
+        <source>[%1 W%2]</source>
+        <translation>[%1 第 %2 字]</translation>
+    </message>
+    <message>
+        <source>(Subordinate word of address %1)</source>
+        <translation>(位址 %1 的從屬字)</translation>
+    </message>
+    <message>
+        <source>&lt;Incomplete&gt;</source>
+        <translation>&lt;不完整&gt;</translation>
+    </message>
+    <message>
+        <source>Incomplete register bytes for %1</source>
+        <translation>%1 的暫存器位元組不完整</translation>
+    </message>
+</context>
+<context>
+    <name>ui::widgets::FrameStructureTreeWidget</name>
+    <message>
+        <source>Field</source>
+        <translation>欄位</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>值</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>描述</translation>
+    </message>
+</context>
+<context>
+    <name>ui::application::analyzer::FrameAnalyzerPresenter</name>
+    <message>
+        <source>Invalid Address (0-65535): %1</source>
+        <translation>無效位址 (0-65535): %1</translation>
+    </message>
+    <message>
+        <source>Error: Empty input</source>
+        <translation>錯誤：輸入為空</translation>
+    </message>
+    <message>
+        <source>OK</source>
+        <translation>確定</translation>
+    </message>
+    <message>
+        <source>ERR</source>
+        <translation>錯誤</translation>
+    </message>
+    <message>
+        <source>Local time %1</source>
+        <translation>本地時間 %1</translation>
+    </message>
 </context>
 <context>
     <name>ui::views::converter::Ieee754ConverterWidget</name>

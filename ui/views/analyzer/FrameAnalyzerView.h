@@ -2,35 +2,29 @@
 
 #pragma once
 
-#include <QWidget>
-#include <QList>
 #include <QMap>
+#include <QWidget>
 #include <cstdint>
+#include "analyzer/AnalyzerCommon.h"
+#include "modbus/base/ModbusAddressMapping.h"
 #include "modbus/base/ModbusFrame.h"
 #include "modbus/base/ModbusTypes.h"
-#include "modbus/base/ModbusAddressMapping.h"
 #include "modbus/parser/ModbusFrameParser.h"
-#include "analyzer/AnalyzerCommon.h"
 
+class QAction;
 class QComboBox;
 class QGroupBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
+class QMenu;
 class QPlainTextEdit;
 class QPushButton;
 class QSplitter;
 class QTabWidget;
-class QTableWidget;
-class QTreeWidget;
-class QTreeWidgetItem;
 
 namespace infra::config {
 class ISettingsService;
-}
-
-namespace modbus::base {
-struct AsciiAduFields;
 }
 
 namespace ui::application::analyzer {
@@ -39,13 +33,14 @@ class FrameAnalyzerPresenter;
 
 namespace ui::widgets {
 class FrameDecodedTableView;
+class FrameStructureTreeWidget;
 }
 
 namespace ui::views::analyzer {
 
 /**
- * Role: Top-level Modbus frame analyzer navigation view presenting parsed frame structures.
- * Thread-safety: Main/GUI thread only. Worker interaction delegated asynchronously to FrameAnalyzerPresenter.
+ * Role: Top-level Modbus frame analyzer view rendering parsed structure and register tables.
+ * Thread-safety: Main/GUI thread only. Background parsing & persistence delegated to FrameAnalyzerPresenter.
  * Ownership: Owned by MainWindow / stackedWidget via QObject parent tree.
  */
 class FrameAnalyzerView : public QWidget {
@@ -57,6 +52,8 @@ public:
 
     void processLivePdu(const ::modbus::base::Pdu& pdu, ::modbus::parser::ProtocolType protocol, uint16_t addr);
     void loadAndParseHex(const QString& hex);
+    void pasteAndParseFromText(const QString& text);
+    void formatCurrentInput();
 
     void exitLiveMode();
     void setLivePaused(bool paused);
@@ -72,14 +69,16 @@ private slots:
     void onParseClicked();
     void onPasteAndParseClicked();
     void onClearClicked();
-    void onFormatClicked();
-    void onExportJsonClicked();
-    void onImportJsonClicked();
+    void onFormatInputTriggered();
+    void onImportConfigTriggered();
+    void onExportConfigTriggered();
     void onExportCsvClicked();
+    void onHistoryToggled(bool visible);
     void onHistorySelectionChanged(int row);
     void onClearHistoryClicked();
     void onResetTypesClicked();
-
+    void onDecodeTypeChanged(int index);
+    void onRegisterOrderChanged(int index);
     void onParseFinished(const ::modbus::parser::ParseResult& result, quint64 requestId);
 
 protected:
@@ -88,91 +87,83 @@ protected:
 
 private:
     void setupUi();
+    void createInputGroup();
+    void createResultGroup();
+    void createResultToolbar(class QVBoxLayout* groupLayout);
+    void addStatusAndLiveControls(class QHBoxLayout* toolbarLayout);
+    void addDecodeAndOrderControls(class QHBoxLayout* toolbarLayout);
+    void addExportAndHistoryControls(class QHBoxLayout* toolbarLayout);
+    void createConfigMenu();
+    void createHistoryDrawer();
     void retranslateUi();
+    void retranslateInputControls();
+    void retranslateResultControls();
+    void retranslateDynamicStatus();
     void renderResult(const ::modbus::parser::ParseResult& result);
-    void renderOverviewTree(const ::modbus::parser::ParseResult& result,
-                            const QString& protocolText,
-                            const QString& typeText);
-    void renderTransportHeaderNodes(QTreeWidgetItem* root,
-                                    const ::modbus::parser::ParseResult& result,
-                                    const ::modbus::base::AsciiAduFields& asciiFields);
-    void renderPduAndTrailerNodes(QTreeWidgetItem* root,
-                                  const ::modbus::parser::ParseResult& result,
-                                  const QString& typeText,
-                                  const ::modbus::base::AsciiAduFields& asciiFields,
-                                  bool hasAsciiFields);
+    void renderStructureTree(const ::modbus::parser::ParseResult& result, bool liveMode);
     void clearResult();
-
-    [[nodiscard]] QString historyItemText(const ::modbus::parser::ParseResult& result) const;
-    void addToHistory(const ::modbus::parser::ParseResult& result);
     void refreshHistoryList();
-    void setHistoryCollapsed(bool collapsed);
-    void updateHistoryToggleText();
+    void applyHistoryVisibility(bool visible, bool persistPreference);
     void updateAdaptiveLayout();
-    void loadSettings();
-    void saveSettings();
+    void applySettingsFromPresenter();
+    void persistCurrentSettings();
     void updateResetButtonState(int selectedCount, bool hasCustom);
     void updateResetButtonState();
     void setStatusText(const QString& text, const QString& styleSheet = QString());
 
-    void createInputGroup();
-    void createResultGroup();
-
-    infra::config::ISettingsService* settingsService_ = nullptr;
     ui::application::analyzer::FrameAnalyzerPresenter* presenter_ = nullptr;
 
-    QGroupBox* inputGroup = nullptr;
-    QSplitter* mainSplitter = nullptr;
-    QLabel* protocolLabel = nullptr;
-    QLabel* startAddrLabel = nullptr;
-    QLabel* displayModeLabel = nullptr;
-    QPlainTextEdit* inputEditor = nullptr;
-    QComboBox* protocolCombo = nullptr;
-    QComboBox* displayModeCombo = nullptr;
-    QComboBox* registerOrderCombo = nullptr;
-    QPushButton* parseBtn = nullptr;
-    QPushButton* pasteAndParseBtn = nullptr;
-    QPushButton* formatBtn = nullptr;
-    QPushButton* importJsonBtn = nullptr;
-    QPushButton* exportJsonBtn = nullptr;
-    QPushButton* exportCsvBtn = nullptr;
-    QPushButton* toggleHistoryBtn = nullptr;
-    QPushButton* clearBtn = nullptr;
-    QPushButton* resetTypesBtn = nullptr;
-    QLabel* registerOrderLabel = nullptr;
-    QLineEdit* startAddrEdit = nullptr;
+    QGroupBox* inputGroup_ = nullptr;
+    QSplitter* mainSplitter_ = nullptr;
+    QLabel* protocolLabel_ = nullptr;
+    QLabel* startAddrLabel_ = nullptr;
+    QLabel* decodeTypeLabel_ = nullptr;
+    QLabel* registerOrderLabel_ = nullptr;
+    QPlainTextEdit* inputEditor_ = nullptr;
+    QComboBox* protocolCombo_ = nullptr;
+    QComboBox* decodeTypeCombo_ = nullptr;
+    QComboBox* registerOrderCombo_ = nullptr;
+    QLineEdit* startAddrEdit_ = nullptr;
+    QAction* formatInputAction_ = nullptr;
+    QPushButton* clearBtn_ = nullptr;
+    QPushButton* parseBtn_ = nullptr;
+    QPushButton* pasteAndParseBtn_ = nullptr;
 
-    QGroupBox* resultGroup = nullptr;
-    QLabel* statusTitleLabel = nullptr;
-    QLabel* statusLabel = nullptr;
-    QWidget* structureTab = nullptr;
-    QTreeWidget* overviewTree = nullptr;
-    ui::widgets::FrameDecodedTableView* dataTable = nullptr;
-    QTabWidget* resultTabs = nullptr;
-    QSplitter* contentSplitter = nullptr;
-    QGroupBox* historyGroup = nullptr;
-    QListWidget* historyList = nullptr;
-    QPushButton* clearHistoryBtn = nullptr;
+    QGroupBox* resultGroup_ = nullptr;
+    QLabel* statusTitleLabel_ = nullptr;
+    QLabel* statusLabel_ = nullptr;
+    ui::widgets::FrameStructureTreeWidget* structureTree_ = nullptr;
+    ui::widgets::FrameDecodedTableView* dataTable_ = nullptr;
+    QTabWidget* resultTabs_ = nullptr;
+    QSplitter* contentSplitter_ = nullptr;
+    QGroupBox* historyGroup_ = nullptr;
+    QListWidget* historyList_ = nullptr;
+    QPushButton* clearHistoryBtn_ = nullptr;
 
-    QLabel* liveLabel = nullptr;
-    QLabel* linkageTipLabel = nullptr;
-    QPushButton* linkagePauseBtn = nullptr;
-    QPushButton* linkageStopBtn = nullptr;
+    QPushButton* resetTypesBtn_ = nullptr;
+    QPushButton* configMenuBtn_ = nullptr;
+    QMenu* configMenu_ = nullptr;
+    QAction* importConfigAction_ = nullptr;
+    QAction* exportConfigAction_ = nullptr;
+    QPushButton* exportCsvBtn_ = nullptr;
+    QPushButton* historyToggleBtn_ = nullptr;
 
-    bool historyCollapsed = false;
-    bool historyAutoCollapsed = false;
-    int lastHistoryPanelWidth = 0;
-    ::modbus::analyzer::RegisterDataType globalDataType = ::modbus::analyzer::RegisterDataType::UInt16;
-    ::modbus::analyzer::NumberDisplayMode displayMode = ::modbus::analyzer::NumberDisplayMode::Unsigned;
-    QList<::modbus::parser::ParseResult> historyResults;
-    ::modbus::parser::ParseResult currentResult;
-    quint64 latestParseRequestId = 0;
-    bool parseInProgress = false;
-    bool isLiveMode = false;
-    bool isLivePaused = false;
-    ::modbus::parser::ParseResult lastLiveResult;
-    ::modbus::base::RegisterOrder registerOrder = ::modbus::base::RegisterOrder::ABCD;
+    QLabel* liveLabel_ = nullptr;
+    QLabel* linkageTipLabel_ = nullptr;
+    QPushButton* linkagePauseBtn_ = nullptr;
+    QPushButton* linkageStopBtn_ = nullptr;
+
+    bool userHistoryVisible_ = true;
+    bool autoHistoryHidden_ = false;
+    int lastHistoryPanelWidth_ = 0;
+    ::modbus::analyzer::RegisterDataType globalDataType_ = ::modbus::analyzer::RegisterDataType::UInt16;
+    ::modbus::base::RegisterOrder registerOrder_ = ::modbus::base::RegisterOrder::ABCD;
     ::modbus::address::AddressBase addressBase_ = ::modbus::address::AddressBase::Offset0Based;
+    ::modbus::parser::ParseResult currentResult_;
+    ::modbus::parser::ParseResult lastLiveResult_;
+    bool parseInProgress_ = false;
+    bool isLiveMode_ = false;
+    bool isLivePaused_ = false;
 };
 
 } // namespace ui::views::analyzer

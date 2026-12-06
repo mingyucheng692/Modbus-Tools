@@ -345,18 +345,14 @@ TEST(FrameAnalyzerViewBatch4Test, FormatProtectsAsciiAndModeSwitchDoesNotDuplica
     ASSERT_NE(editor, nullptr);
     ASSERT_NE(historyList, nullptr);
 
-    QPushButton* formatBtn = nullptr;
-    QPushButton* parseBtn = nullptr;
-    for (auto* btn : analyzer.findChildren<QPushButton*>()) {
-        if (btn->text() == QStringLiteral("Format")) formatBtn = btn;
-        if (btn->text() == QStringLiteral("Parse")) parseBtn = btn;
-    }
-    ASSERT_NE(formatBtn, nullptr);
+    QAction* formatAction = analyzer.findChild<QAction*>(QStringLiteral("frameAnalyzerFormatAction"));
+    QPushButton* parseBtn = analyzer.findChild<QPushButton*>(QStringLiteral("frameAnalyzerParseBtn"));
+    ASSERT_NE(formatAction, nullptr);
     ASSERT_NE(parseBtn, nullptr);
 
     // Format must preserve Modbus ASCII ':' frame prefix cleanly.
     editor->setPlainText(QStringLiteral(":010300000002fa"));
-    formatBtn->click();
+    formatAction->trigger();
     EXPECT_EQ(editor->toPlainText(), QStringLiteral(":010300000002FA\n"));
 
     auto* presenter = analyzer.findChild<Presenter*>();
@@ -400,14 +396,11 @@ TEST(FrameAnalyzerViewBatch4Test, ClearInLiveModeSyncsLinkageAndCollapsedSetting
     ::modbus::base::Pdu pdu(::modbus::base::FunctionCode::ReadHoldingRegisters, QByteArray::fromHex("02000A"));
     analyzer.processLivePdu(pdu, ::modbus::parser::ProtocolType::Rtu, 0);
 
-    QPushButton* clearBtn = nullptr;
-    QPushButton* historyBtn = nullptr;
-    for (auto* btn : analyzer.findChildren<QPushButton*>()) {
-        if (btn->text() == QStringLiteral("Clear")) clearBtn = btn;
-        if (btn->text().startsWith(QStringLiteral("History"))) historyBtn = btn;
-    }
+    QPushButton* clearBtn = analyzer.findChild<QPushButton*>(QStringLiteral("frameAnalyzerClearBtn"));
+    QPushButton* historyBtn = analyzer.findChild<QPushButton*>(QStringLiteral("frameAnalyzerHistoryToggleBtn"));
     ASSERT_NE(clearBtn, nullptr);
     ASSERT_NE(historyBtn, nullptr);
+    EXPECT_TRUE(historyBtn->isCheckable());
 
     QSignalSpy stopSpy(&analyzer, &Analyzer::linkageStopRequested);
     clearBtn->click();
@@ -424,6 +417,13 @@ TEST(FrameAnalyzerViewBatch4Test, ClearInLiveModeSyncsLinkageAndCollapsedSetting
     QResizeEvent shrinkEvent(QSize(1020, 800), QSize(1200, 800));
     QApplication::sendEvent(&analyzer, &shrinkEvent);
     EXPECT_EQ(historyBtn->text(), QStringLiteral("History"));
+    EXPECT_FALSE(settings.value(QStringLiteral("frame_analyzer/historyCollapsed")).toBool());
+
+    // Restoring width expands drawer back according to persisted user preference.
+    analyzer.resize(1200, 800);
+    QResizeEvent restoreEvent(QSize(1200, 800), QSize(1020, 800));
+    QApplication::sendEvent(&analyzer, &restoreEvent);
+    EXPECT_TRUE(historyBtn->isChecked());
 }
 
 TEST(FrameAnalyzerViewBatch4Test, WriteEchoInLiveModeDoesNotClearDecodedTable) {

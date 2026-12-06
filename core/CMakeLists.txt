@@ -62,6 +62,8 @@ target_sources(core PRIVATE
     analyzer/AnalyzerCommon.h
     analyzer/AnalyzerExporter.h
     analyzer/AnalyzerExporter.cpp
+    analyzer/FrameProjection.h
+    analyzer/FrameProjection.cpp
     analyzer/ValueFormatter.h
     analyzer/ValueFormatter.cpp
     update/PlatformReleaseAssetStrategy.h
