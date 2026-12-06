@@ -13,6 +13,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QTableView>
+#include <QHeaderView>
 #include <QTemporaryDir>
 #include "ui/widgets/modbus/ModbusTelemetryWidget.h"
 
@@ -807,6 +808,55 @@ TEST_F(ModbusTelemetryWidgetTest, PaletteChange_UpdatesMetricsStylesAndModelDark
     EXPECT_TRUE(widget_->txStatsLabel()->styleSheet().contains(QStringLiteral("#58a6ff")));
     EXPECT_TRUE(widget_->rxStatsLabel()->styleSheet().contains(QStringLiteral("#3fb950")));
     EXPECT_TRUE(widget_->rttStatsLabel()->styleSheet().contains(QStringLiteral("#9aa4b2")));
+}
+
+TEST_F(ModbusTelemetryWidgetTest, NarrowWidth_PreventsHeaderAndButtonClippingAndShowsAllColumns) {
+    widget_->resize(324, 520);
+    widget_->show();
+    QCoreApplication::processEvents();
+
+    EXPECT_LE(widget_->width(), 330);
+    EXPECT_TRUE(widget_->isTwoRowToolbar());
+    EXPECT_EQ(widget_->exportButton()->text(), QStringLiteral("Export Log..."));
+    EXPECT_TRUE(widget_->exportButton()->toolTip().contains(QStringLiteral("TX/RX")));
+
+    for (auto* btn : {widget_->pollFramesButton(), widget_->autoScrollButton(),
+                      widget_->clearButton(), widget_->exportButton(),
+                      widget_->liveAnalyzerButton(), widget_->resetStatsButton(),
+                      widget_->inspectInAnalyzerButton()}) {
+        ASSERT_NE(btn, nullptr);
+        EXPECT_TRUE(btn->styleSheet().isEmpty());
+        EXPECT_GE(btn->width(), btn->sizeHint().width()) << btn->objectName().toStdString();
+    }
+
+    auto* decodeCombo = widget_->decodeTypeCombo();
+    auto* orderCombo = widget_->orderCombo();
+    ASSERT_NE(decodeCombo, nullptr);
+    ASSERT_NE(orderCombo, nullptr);
+    EXPECT_GE(decodeCombo->width(), decodeCombo->fontMetrics().horizontalAdvance(QStringLiteral("Float64")) + 32);
+    EXPECT_GE(orderCombo->width(), orderCombo->fontMetrics().horizontalAdvance(QStringLiteral("ABCD")) + 32);
+    EXPECT_LT(decodeCombo->geometry().right(), orderCombo->geometry().left());
+
+    auto* table = widget_->tableView();
+    ASSERT_NE(table, nullptr);
+    EXPECT_TRUE(widget_->tableModel()->compactHeaders());
+    EXPECT_GE(table->columnWidth(TelemetryTableModel::ColPayload),
+              table->fontMetrics().horizontalAdvance(QStringLiteral("HEX / Summary")));
+    EXPECT_LE(table->columnViewportPosition(TelemetryTableModel::ColStatus) + table->columnWidth(TelemetryTableModel::ColStatus),
+              table->viewport()->width() + 2);
+
+    const int narrowTimeWidth = table->columnWidth(TelemetryTableModel::ColTimestamp);
+    const int narrowDirWidth = table->columnWidth(TelemetryTableModel::ColDirection);
+    const int narrowStatusWidth = table->columnWidth(TelemetryTableModel::ColStatus);
+
+    widget_->resize(760, 520);
+    QCoreApplication::processEvents();
+    EXPECT_FALSE(widget_->tableModel()->compactHeaders());
+    EXPECT_GT(table->columnWidth(TelemetryTableModel::ColTimestamp), narrowTimeWidth);
+    EXPECT_GT(table->columnWidth(TelemetryTableModel::ColDirection), narrowDirWidth);
+    EXPECT_GT(table->columnWidth(TelemetryTableModel::ColStatus), narrowStatusWidth);
+    EXPECT_LE(table->columnViewportPosition(TelemetryTableModel::ColStatus) + table->columnWidth(TelemetryTableModel::ColStatus),
+              table->viewport()->width() + 2);
 }
 
 

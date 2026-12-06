@@ -8,8 +8,9 @@
 #include "analyzer/AnalyzerExporter.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
-#include <QGridLayout>
 #include <QResizeEvent>
+#include <QShowEvent>
+#include <algorithm>
 #include <QTableView>
 #include <QHeaderView>
 #include <QScrollBar>
@@ -50,6 +51,76 @@ QString directionLabel(::ui::common::TrafficDirection dir) {
     return QStringLiteral("SYS");
 }
 
+void clearLayoutItems(QLayout* layout) {
+    if (!layout) return;
+    while (QLayoutItem* item = layout->takeAt(0)) {
+        delete item;
+    }
+}
+
+int requiredRowWidth(const std::initializer_list<const QWidget*> widgets, const QHBoxLayout* layout) {
+    int totalWidth = 0;
+    int count = 0;
+    for (const auto* w : widgets) {
+        if (w) {
+            totalWidth += w->sizeHint().width();
+            ++count;
+        }
+    }
+    const int spacing = layout && layout->spacing() > 0 ? layout->spacing() : 4;
+    if (count > 1) {
+        totalWidth += (count - 1) * spacing;
+    }
+    return totalWidth + 20;
+}
+
+class ResponsiveBarWidget final : public QWidget {
+public:
+    using QWidget::QWidget;
+    void setTwoRow(bool twoRow) noexcept { twoRow_ = twoRow; }
+    [[nodiscard]] QSize minimumSizeHint() const override {
+        const QSize base = QWidget::minimumSizeHint();
+        return twoRow_ ? base : QSize(std::min(base.width(), 296), base.height());
+    }
+private:
+    bool twoRow_ = false;
+};
+
+QWidget* makeCompactRow(QWidget* parent, const QString& objName, QHBoxLayout*& layoutOut, bool responsive = false) {
+    QWidget* row = responsive ? static_cast<QWidget*>(new ResponsiveBarWidget(parent))
+                              : new QWidget(parent);
+    if (!objName.isEmpty()) row->setObjectName(objName);
+    layoutOut = new QHBoxLayout(row);
+    layoutOut->setContentsMargins(0, 0, 0, 0);
+    layoutOut->setSpacing(4);
+    return row;
+}
+
+class PaddingSafeComboBox final : public QComboBox {
+public:
+    using QComboBox::QComboBox;
+    [[nodiscard]] QSize sizeHint() const override { return paddedSize(QComboBox::sizeHint()); }
+    [[nodiscard]] QSize minimumSizeHint() const override { return paddedSize(QComboBox::minimumSizeHint()); }
+private:
+    [[nodiscard]] QSize paddedSize(const QSize& base) const {
+        constexpr int kExtraChrome = 38;
+        int maxTextWidth = 0;
+        const QFontMetrics fm = fontMetrics();
+        for (int i = 0; i < count(); ++i) {
+            maxTextWidth = std::max(maxTextWidth, fm.horizontalAdvance(itemText(i)));
+        }
+        return QSize(std::max(base.width(), maxTextWidth + kExtraChrome), base.height());
+    }
+};
+
+QComboBox* makeFixedCombo(QWidget* parent, const QString& objName) {
+    auto* combo = new PaddingSafeComboBox(parent);
+    combo->setObjectName(objName);
+    combo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    combo->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+    return combo;
+}
+
 } // namespace
 
 ModbusTelemetryWidget::ModbusTelemetryWidget(QWidget* parent)
@@ -80,23 +151,14 @@ void ModbusTelemetryWidget::setupUi() {
 }
 
 void ModbusTelemetryWidget::setupToolbar() {
-    toolbarWidget_ = new QWidget(this);
+    toolbarWidget_ = new ResponsiveBarWidget(this);
     toolbarWidget_->setObjectName(QStringLiteral("telemetryToolbar"));
     toolbarLayout_ = new QVBoxLayout(toolbarWidget_);
     toolbarLayout_->setContentsMargins(0, 0, 0, 0);
     toolbarLayout_->setSpacing(4);
 
-    toolbarRow1Widget_ = new QWidget(toolbarWidget_);
-    toolbarRow1Widget_->setObjectName(QStringLiteral("telemetryToolbarRow1"));
-    toolbarRow1Layout_ = new QHBoxLayout(toolbarRow1Widget_);
-    toolbarRow1Layout_->setContentsMargins(0, 0, 0, 0);
-    toolbarRow1Layout_->setSpacing(6);
-
-    toolbarRow2Widget_ = new QWidget(toolbarWidget_);
-    toolbarRow2Widget_->setObjectName(QStringLiteral("telemetryToolbarRow2"));
-    toolbarRow2Layout_ = new QHBoxLayout(toolbarRow2Widget_);
-    toolbarRow2Layout_->setContentsMargins(0, 0, 0, 0);
-    toolbarRow2Layout_->setSpacing(6);
+    toolbarRow1Widget_ = makeCompactRow(toolbarWidget_, QStringLiteral("telemetryToolbarRow1"), toolbarRow1Layout_, true);
+    toolbarRow2Widget_ = makeCompactRow(toolbarWidget_, QStringLiteral("telemetryToolbarRow2"), toolbarRow2Layout_);
 
     toolbarLayout_->addWidget(toolbarRow1Widget_);
     toolbarLayout_->addWidget(toolbarRow2Widget_);
@@ -104,42 +166,42 @@ void ModbusTelemetryWidget::setupToolbar() {
     filterCombo_ = new QComboBox(toolbarWidget_);
     filterCombo_->setObjectName(QStringLiteral("telemetryFilterCombo"));
     filterCombo_->addItems({tr("All"), tr("TX"), tr("RX"), tr("SYS"), tr("Err & Warn"), tr("Errors"), tr("Warnings")});
-    filterCombo_->setToolTip(tr("Filter telemetry log by direction or event severity"));
+    filterCombo_->setToolTip(tr("Filter traffic log by direction or event severity"));
     connect(filterCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &ModbusTelemetryWidget::onFilterChanged);
     filterLabel_ = new QLabel(tr("Filter:"), toolbarWidget_);
     filterLabel_->setObjectName(QStringLiteral("telemetryFilterLabel"));
 
-    pollFramesBtn_ = new QPushButton(tr("Poll Frames"), toolbarWidget_);
-    pollFramesBtn_->setObjectName(QStringLiteral("telemetryPollFramesBtn"));
-    pollFramesBtn_->setCheckable(true);
-    pollFramesBtn_->setChecked(false);
-    pollFramesBtn_->setToolTip(tr("Sample 1 in %1 polling request/response frame pairs in traffic log; manual requests are always logged in full")
-                                   .arg(config::Ui::kPollFrameSampleRate));
+    auto makeBtn = [this](const QString& text, const QString& objName, const QString& tip, bool checkable, bool checked) {
+        auto* btn = new QPushButton(text, toolbarWidget_);
+        btn->setObjectName(objName);
+        btn->setCheckable(checkable);
+        if (checkable) btn->setChecked(checked);
+        btn->setToolTip(tip);
+        return btn;
+    };
+
+    pollFramesBtn_ = makeBtn(
+        tr("Poll Frames"), QStringLiteral("telemetryPollFramesBtn"),
+        tr("Sample 1 in %1 polling request/response frame pairs in traffic log; manual requests are always logged in full")
+            .arg(config::Ui::kPollFrameSampleRate),
+        true, false);
     connect(pollFramesBtn_, &QPushButton::toggled, this, &ModbusTelemetryWidget::pollFramesToggled);
 
-    autoScrollBtn_ = new QPushButton(tr("Auto-Scroll"), toolbarWidget_);
-    autoScrollBtn_->setObjectName(QStringLiteral("telemetryAutoScrollBtn"));
-    autoScrollBtn_->setCheckable(true);
-    autoScrollBtn_->setChecked(true);
-    autoScrollBtn_->setToolTip(tr("Automatically scroll to latest telemetry event"));
+    autoScrollBtn_ = makeBtn(tr("Auto-Scroll"), QStringLiteral("telemetryAutoScrollBtn"),
+                             tr("Automatically scroll to latest traffic log entry"), true, true);
     connect(autoScrollBtn_, &QPushButton::toggled, this, &ModbusTelemetryWidget::setAutoScrollEnabled);
 
-    clearBtn_ = new QPushButton(tr("Clear"), toolbarWidget_);
-    clearBtn_->setObjectName(QStringLiteral("telemetryClearBtn"));
-    clearBtn_->setToolTip(tr("Clear telemetry events (Ctrl+L)"));
+    clearBtn_ = makeBtn(tr("Clear"), QStringLiteral("telemetryClearBtn"),
+                        tr("Clear all captured traffic log entries (Ctrl+L)"), false, false);
     connect(clearBtn_, &QPushButton::clicked, this, &ModbusTelemetryWidget::clear);
 
-    exportBtn_ = new QPushButton(tr("Export..."), toolbarWidget_);
-    exportBtn_->setObjectName(QStringLiteral("telemetryExportBtn"));
-    exportBtn_->setToolTip(tr("Export telemetry table to CSV or JSON"));
+    exportBtn_ = makeBtn(tr("Export Log..."), QStringLiteral("telemetryExportBtn"),
+                         tr("Export all captured TX/RX frames and system log entries to CSV or JSON"), false, false);
     connect(exportBtn_, &QPushButton::clicked, this, &ModbusTelemetryWidget::onExportClicked);
 
-    liveAnalyzerBtn_ = new QPushButton(tr("Live → Analyzer"), toolbarWidget_);
-    liveAnalyzerBtn_->setObjectName(QStringLiteral("telemetryLiveAnalyzerBtn"));
-    liveAnalyzerBtn_->setCheckable(true);
-    liveAnalyzerBtn_->setChecked(false);
-    liveAnalyzerBtn_->setToolTip(tr("Stream received responses directly to Frame Analyzer in real time"));
+    liveAnalyzerBtn_ = makeBtn(tr("Live → Analyzer"), QStringLiteral("telemetryLiveAnalyzerBtn"),
+                               tr("Stream received responses directly to Frame Analyzer in real time"), true, false);
     connect(liveAnalyzerBtn_, &QPushButton::toggled, this, &ModbusTelemetryWidget::linkageToggled);
 
     overflowLabel_ = new QLabel(toolbarWidget_);
@@ -154,15 +216,11 @@ void ModbusTelemetryWidget::applyToolbarLayout(bool twoRow) {
     if (!toolbarRow1Layout_ || !toolbarRow2Layout_) return;
 
     isTwoRowToolbar_ = twoRow;
+    if (auto* bar = static_cast<ResponsiveBarWidget*>(toolbarWidget_)) bar->setTwoRow(twoRow);
+    if (auto* row = static_cast<ResponsiveBarWidget*>(toolbarRow1Widget_)) row->setTwoRow(twoRow);
 
-    auto clearLayout = [](QLayout* layout) {
-        while (QLayoutItem* item = layout->takeAt(0)) {
-            delete item;
-        }
-    };
-
-    clearLayout(toolbarRow1Layout_);
-    clearLayout(toolbarRow2Layout_);
+    clearLayoutItems(toolbarRow1Layout_);
+    clearLayoutItems(toolbarRow2Layout_);
 
     if (twoRow) {
         toolbarRow1Layout_->addWidget(filterLabel_);
@@ -193,27 +251,10 @@ void ModbusTelemetryWidget::applyToolbarLayout(bool twoRow) {
 
 int ModbusTelemetryWidget::singleRowToolbarRequiredWidth() const {
     if (!toolbarRow1Layout_) return 560;
-    const QWidget* widgets[] = {
-        filterLabel_, filterCombo_, pollFramesBtn_, autoScrollBtn_,
-        clearBtn_, exportBtn_, liveAnalyzerBtn_
-    };
-    int totalWidth = 0;
-    int count = 0;
-    for (const auto* w : widgets) {
-        if (w) {
-            totalWidth += w->sizeHint().width();
-            count++;
-        }
-    }
-    if (overflowLabel_ && overflowLabel_->isVisible()) {
-        totalWidth += overflowLabel_->sizeHint().width();
-        count++;
-    }
-    const int spacing = toolbarRow1Layout_->spacing();
-    if (count > 1) {
-        totalWidth += (count - 1) * (spacing > 0 ? spacing : 6);
-    }
-    return totalWidth + 20;
+    const QWidget* extra = (overflowLabel_ && overflowLabel_->isVisible()) ? overflowLabel_ : nullptr;
+    return requiredRowWidth(
+        {filterLabel_, filterCombo_, pollFramesBtn_, autoScrollBtn_, clearBtn_, exportBtn_, liveAnalyzerBtn_, extra},
+        toolbarRow1Layout_);
 }
 
 void ModbusTelemetryWidget::updateResponsiveToolbar(int availableWidth) {
@@ -228,12 +269,33 @@ void ModbusTelemetryWidget::updateResponsiveToolbar(int availableWidth) {
     }
 }
 
+void ModbusTelemetryWidget::showEvent(QShowEvent* event) {
+    QWidget::showEvent(event);
+    updateResponsiveToolbar(width());
+    updateResponsiveInspectorHeader(width());
+    if (tableView_ && tableView_->viewport()) {
+        updateResponsiveTableColumns(tableView_->viewport()->width());
+    }
+}
+
 void ModbusTelemetryWidget::resizeEvent(QResizeEvent* event) {
     QWidget::resizeEvent(event);
     if (event) {
         updateResponsiveToolbar(event->size().width());
         updateResponsiveInspectorHeader(event->size().width());
+        if (tableView_ && tableView_->viewport() && tableView_->viewport()->width() > 0) {
+            updateResponsiveTableColumns(tableView_->viewport()->width());
+        } else {
+            updateResponsiveTableColumns(event->size().width() - 10);
+        }
     }
+}
+
+bool ModbusTelemetryWidget::eventFilter(QObject* watched, QEvent* event) {
+    if (tableView_ && watched == tableView_->viewport() && event && event->type() == QEvent::Resize) {
+        updateResponsiveTableColumns(tableView_->viewport()->width());
+    }
+    return QWidget::eventFilter(watched, event);
 }
 
 void ModbusTelemetryWidget::setupMetricsRibbon() {
@@ -286,11 +348,11 @@ void ModbusTelemetryWidget::setupTableView() {
     tableView_->horizontalHeader()->setStretchLastSection(false);
 
     auto* hHeader = tableView_->horizontalHeader();
-    hHeader->setSectionResizeMode(TelemetryTableModel::ColTimestamp, QHeaderView::ResizeToContents);
-    hHeader->setSectionResizeMode(TelemetryTableModel::ColDirection, QHeaderView::ResizeToContents);
-    hHeader->setSectionResizeMode(TelemetryTableModel::ColLength, QHeaderView::ResizeToContents);
-    hHeader->setSectionResizeMode(TelemetryTableModel::ColPayload, QHeaderView::Stretch);
-    hHeader->setSectionResizeMode(TelemetryTableModel::ColStatus, QHeaderView::ResizeToContents);
+    hHeader->setMinimumSectionSize(32);
+    for (int col = 0; col < TelemetryTableModel::ColumnCount; ++col) {
+        hHeader->setSectionResizeMode(col, QHeaderView::Interactive);
+    }
+    tableView_->viewport()->installEventFilter(this);
 
     tableView_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
 
@@ -318,6 +380,46 @@ void ModbusTelemetryWidget::setupTableView() {
             this, &ModbusTelemetryWidget::onTableContextMenuRequested);
 
     splitter_->addWidget(tableView_);
+    updateResponsiveTableColumns(width() > 0 ? width() - 10 : 320);
+}
+
+void ModbusTelemetryWidget::updateResponsiveTableColumns(int viewportWidth) {
+    if (!tableView_ || !tableModel_ || viewportWidth <= 0) return;
+    auto* hHeader = tableView_->horizontalHeader();
+    if (!hHeader) return;
+
+    const bool compact = (viewportWidth < 460);
+    tableModel_->setCompactHeaders(compact);
+
+    const QFontMetrics fm = hHeader->fontMetrics();
+    auto headerMin = [&](int col, int pad) {
+        const QString title = tableModel_->headerData(col, Qt::Horizontal, Qt::DisplayRole).toString();
+        return std::max(34, fm.horizontalAdvance(title) + pad);
+    };
+
+    const int minTime = std::max(headerMin(TelemetryTableModel::ColTimestamp, 14), compact ? 52 : 96);
+    const int minDir = headerMin(TelemetryTableModel::ColDirection, 14);
+    const int minLen = headerMin(TelemetryTableModel::ColLength, 14);
+    const int minStatus = headerMin(TelemetryTableModel::ColStatus, 14);
+
+    int wTime = std::clamp(qRound(viewportWidth * (compact ? 0.21 : 0.18)), minTime, compact ? 92 : 140);
+    int wDir = std::clamp(qRound(viewportWidth * (compact ? 0.11 : 0.10)), minDir, compact ? 50 : 84);
+    int wLen = std::clamp(qRound(viewportWidth * (compact ? 0.11 : 0.09)), minLen, compact ? 50 : 74);
+    int wStatus = std::clamp(qRound(viewportWidth * (compact ? 0.18 : 0.15)), minStatus, compact ? 84 : 124);
+
+    const int minPayload = compact ? 88 : 160;
+    const int overflow = (wTime + wDir + wLen + wStatus + minPayload) - viewportWidth;
+    if (overflow > 0) {
+        wStatus = std::max(minStatus, wStatus - overflow / 2);
+        wTime = std::max(minTime, wTime - (overflow - overflow / 2));
+    }
+    const int wPayload = std::max(40, viewportWidth - (wTime + wDir + wLen + wStatus));
+
+    tableView_->setColumnWidth(TelemetryTableModel::ColTimestamp, wTime);
+    tableView_->setColumnWidth(TelemetryTableModel::ColDirection, wDir);
+    tableView_->setColumnWidth(TelemetryTableModel::ColLength, wLen);
+    tableView_->setColumnWidth(TelemetryTableModel::ColPayload, wPayload);
+    tableView_->setColumnWidth(TelemetryTableModel::ColStatus, wStatus);
 }
 
 void ModbusTelemetryWidget::setupInspector() {
@@ -326,36 +428,42 @@ void ModbusTelemetryWidget::setupInspector() {
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(2);
 
-    inspectorHeaderWidget_ = new QWidget(container);
+    inspectorHeaderWidget_ = new ResponsiveBarWidget(container);
     inspectorHeaderWidget_->setObjectName(QStringLiteral("inspectorHeaderWidget"));
-    inspectorHeaderLayout_ = new QGridLayout(inspectorHeaderWidget_);
+    inspectorHeaderLayout_ = new QVBoxLayout(inspectorHeaderWidget_);
     inspectorHeaderLayout_->setContentsMargins(2, 2, 2, 2);
     inspectorHeaderLayout_->setSpacing(4);
+
+    inspectorHeaderRow1Widget_ = makeCompactRow(inspectorHeaderWidget_, QString(), inspectorHeaderRow1Layout_, true);
+    inspectorHeaderRow2Widget_ = makeCompactRow(inspectorHeaderWidget_, QString(), inspectorHeaderRow2Layout_);
+
+    inspectorHeaderLayout_->addWidget(inspectorHeaderRow1Widget_);
+    inspectorHeaderLayout_->addWidget(inspectorHeaderRow2Widget_);
 
     inspectorHeaderLabel_ = new QLabel(tr("Frame Details"), inspectorHeaderWidget_);
     inspectorHeaderLabel_->setStyleSheet(QStringLiteral("font-weight: bold; background-color: palette(alternate-base); padding: 2px;"));
 
     decodeLabel_ = new QLabel(tr("Decode:"), inspectorHeaderWidget_);
-    decodeTypeCombo_ = new QComboBox(inspectorHeaderWidget_);
-    decodeTypeCombo_->setObjectName(QStringLiteral("inspectorDecodeTypeCombo"));
-    decodeTypeCombo_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
-    decodeTypeCombo_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-    decodeTypeCombo_->addItem(QStringLiteral("UInt16"), static_cast<int>(::modbus::analyzer::RegisterDataType::UInt16));
-    decodeTypeCombo_->addItem(QStringLiteral("Int16"), static_cast<int>(::modbus::analyzer::RegisterDataType::Int16));
-    decodeTypeCombo_->addItem(QStringLiteral("UInt32"), static_cast<int>(::modbus::analyzer::RegisterDataType::UInt32));
-    decodeTypeCombo_->addItem(QStringLiteral("Int32"), static_cast<int>(::modbus::analyzer::RegisterDataType::Int32));
-    decodeTypeCombo_->addItem(QStringLiteral("Float32"), static_cast<int>(::modbus::analyzer::RegisterDataType::Float32));
-    decodeTypeCombo_->addItem(QStringLiteral("Float64"), static_cast<int>(::modbus::analyzer::RegisterDataType::Float64));
+    decodeTypeCombo_ = makeFixedCombo(inspectorHeaderWidget_, QStringLiteral("inspectorDecodeTypeCombo"));
+    for (const auto& [name, type] : std::initializer_list<std::pair<const char*, ::modbus::analyzer::RegisterDataType>>{
+             {"UInt16", ::modbus::analyzer::RegisterDataType::UInt16},
+             {"Int16", ::modbus::analyzer::RegisterDataType::Int16},
+             {"UInt32", ::modbus::analyzer::RegisterDataType::UInt32},
+             {"Int32", ::modbus::analyzer::RegisterDataType::Int32},
+             {"Float32", ::modbus::analyzer::RegisterDataType::Float32},
+             {"Float64", ::modbus::analyzer::RegisterDataType::Float64}}) {
+        decodeTypeCombo_->addItem(QString::fromLatin1(name), static_cast<int>(type));
+    }
 
     orderLabel_ = new QLabel(tr("Order:"), inspectorHeaderWidget_);
-    orderCombo_ = new QComboBox(inspectorHeaderWidget_);
-    orderCombo_->setObjectName(QStringLiteral("inspectorOrderCombo"));
-    orderCombo_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
-    orderCombo_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-    orderCombo_->addItem(QStringLiteral("ABCD"), static_cast<int>(::modbus::base::RegisterOrder::ABCD));
-    orderCombo_->addItem(QStringLiteral("CDAB"), static_cast<int>(::modbus::base::RegisterOrder::CDAB));
-    orderCombo_->addItem(QStringLiteral("BADC"), static_cast<int>(::modbus::base::RegisterOrder::BADC));
-    orderCombo_->addItem(QStringLiteral("DCBA"), static_cast<int>(::modbus::base::RegisterOrder::DCBA));
+    orderCombo_ = makeFixedCombo(inspectorHeaderWidget_, QStringLiteral("inspectorOrderCombo"));
+    for (const auto& [name, order] : std::initializer_list<std::pair<const char*, ::modbus::base::RegisterOrder>>{
+             {"ABCD", ::modbus::base::RegisterOrder::ABCD},
+             {"CDAB", ::modbus::base::RegisterOrder::CDAB},
+             {"BADC", ::modbus::base::RegisterOrder::BADC},
+             {"DCBA", ::modbus::base::RegisterOrder::DCBA}}) {
+        orderCombo_->addItem(QString::fromLatin1(name), static_cast<int>(order));
+    }
 
     connect(decodeTypeCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &ModbusTelemetryWidget::onDecodeConfigChanged);
@@ -382,67 +490,40 @@ void ModbusTelemetryWidget::setupInspector() {
 }
 
 void ModbusTelemetryWidget::applyInspectorHeaderLayout(bool twoRow) {
-    if (!inspectorHeaderLayout_) return;
-
+    if (!inspectorHeaderRow1Layout_ || !inspectorHeaderRow2Layout_) return;
     isTwoRowInspectorHeader_ = twoRow;
-
-    inspectorHeaderLayout_->removeWidget(inspectorHeaderLabel_);
-    inspectorHeaderLayout_->removeWidget(decodeLabel_);
-    inspectorHeaderLayout_->removeWidget(decodeTypeCombo_);
-    inspectorHeaderLayout_->removeWidget(orderLabel_);
-    inspectorHeaderLayout_->removeWidget(orderCombo_);
-    inspectorHeaderLayout_->removeWidget(inspectInAnalyzerBtn_);
+    if (auto* bar = static_cast<ResponsiveBarWidget*>(inspectorHeaderWidget_)) bar->setTwoRow(twoRow);
+    if (auto* row = static_cast<ResponsiveBarWidget*>(inspectorHeaderRow1Widget_)) row->setTwoRow(twoRow);
+    clearLayoutItems(inspectorHeaderRow1Layout_);
+    clearLayoutItems(inspectorHeaderRow2Layout_);
 
     if (twoRow) {
-        inspectorHeaderLayout_->addWidget(inspectorHeaderLabel_, 0, 0, 1, 4);
-        inspectorHeaderLayout_->addWidget(inspectInAnalyzerBtn_, 0, 5, 1, 1, Qt::AlignRight);
-        inspectorHeaderLayout_->addWidget(decodeLabel_, 1, 0);
-        inspectorHeaderLayout_->addWidget(decodeTypeCombo_, 1, 1);
-        inspectorHeaderLayout_->addWidget(orderLabel_, 1, 2);
-        inspectorHeaderLayout_->addWidget(orderCombo_, 1, 3);
-        inspectorHeaderLayout_->setColumnStretch(0, 0);
-        inspectorHeaderLayout_->setColumnStretch(1, 0);
-        inspectorHeaderLayout_->setColumnStretch(2, 0);
-        inspectorHeaderLayout_->setColumnStretch(3, 0);
-        inspectorHeaderLayout_->setColumnStretch(4, 1);
-        inspectorHeaderLayout_->setColumnStretch(5, 0);
-        inspectorHeaderLayout_->setColumnStretch(6, 0);
+        inspectorHeaderRow1Layout_->addWidget(inspectorHeaderLabel_);
+        inspectorHeaderRow1Layout_->addStretch(1);
+        inspectorHeaderRow1Layout_->addWidget(inspectInAnalyzerBtn_);
+        inspectorHeaderRow2Layout_->addWidget(decodeLabel_);
+        inspectorHeaderRow2Layout_->addWidget(decodeTypeCombo_);
+        inspectorHeaderRow2Layout_->addWidget(orderLabel_);
+        inspectorHeaderRow2Layout_->addWidget(orderCombo_);
+        inspectorHeaderRow2Layout_->addStretch(1);
+        inspectorHeaderRow2Widget_->show();
     } else {
-        inspectorHeaderLayout_->addWidget(inspectorHeaderLabel_, 0, 0);
-        inspectorHeaderLayout_->addWidget(decodeLabel_, 0, 1);
-        inspectorHeaderLayout_->addWidget(decodeTypeCombo_, 0, 2);
-        inspectorHeaderLayout_->addWidget(orderLabel_, 0, 3);
-        inspectorHeaderLayout_->addWidget(orderCombo_, 0, 4);
-        inspectorHeaderLayout_->addWidget(inspectInAnalyzerBtn_, 0, 6, Qt::AlignRight);
-        inspectorHeaderLayout_->setColumnStretch(0, 0);
-        inspectorHeaderLayout_->setColumnStretch(1, 0);
-        inspectorHeaderLayout_->setColumnStretch(2, 0);
-        inspectorHeaderLayout_->setColumnStretch(3, 0);
-        inspectorHeaderLayout_->setColumnStretch(4, 0);
-        inspectorHeaderLayout_->setColumnStretch(5, 1);
-        inspectorHeaderLayout_->setColumnStretch(6, 0);
+        inspectorHeaderRow2Widget_->hide();
+        inspectorHeaderRow1Layout_->addWidget(inspectorHeaderLabel_);
+        inspectorHeaderRow1Layout_->addWidget(decodeLabel_);
+        inspectorHeaderRow1Layout_->addWidget(decodeTypeCombo_);
+        inspectorHeaderRow1Layout_->addWidget(orderLabel_);
+        inspectorHeaderRow1Layout_->addWidget(orderCombo_);
+        inspectorHeaderRow1Layout_->addStretch(1);
+        inspectorHeaderRow1Layout_->addWidget(inspectInAnalyzerBtn_);
     }
 }
 
 int ModbusTelemetryWidget::singleRowInspectorHeaderRequiredWidth() const {
-    if (!inspectorHeaderLayout_) return 480;
-    const QWidget* widgets[] = {
-        inspectorHeaderLabel_, decodeLabel_, decodeTypeCombo_,
-        orderLabel_, orderCombo_, inspectInAnalyzerBtn_
-    };
-    int totalWidth = 0;
-    int count = 0;
-    for (const auto* w : widgets) {
-        if (w) {
-            totalWidth += w->sizeHint().width();
-            count++;
-        }
-    }
-    const int spacing = inspectorHeaderLayout_->horizontalSpacing();
-    if (count > 1) {
-        totalWidth += (count - 1) * (spacing > 0 ? spacing : 4);
-    }
-    return totalWidth + 20;
+    if (!inspectorHeaderRow1Layout_) return 480;
+    return requiredRowWidth(
+        {inspectorHeaderLabel_, decodeLabel_, decodeTypeCombo_, orderLabel_, orderCombo_, inspectInAnalyzerBtn_},
+        inspectorHeaderRow1Layout_);
 }
 
 void ModbusTelemetryWidget::updateResponsiveInspectorHeader(int availableWidth) {
@@ -654,9 +735,7 @@ void ModbusTelemetryWidget::applyThemeStyles() {
     if (rttStatsLabel_) {
         rttStatsLabel_->setStyleSheet(QStringLiteral("color: %1; font-family: monospace;").arg(mutedHex));
     }
-    if (tableModel_) {
-        tableModel_->setDarkMode(ui::common::theme_ui::isDarkPalette(pal));
-    }
+    if (tableModel_) tableModel_->setDarkMode(ui::common::theme_ui::isDarkPalette(pal));
     updateMetricsRibbon();
 }
 
@@ -664,27 +743,19 @@ void ModbusTelemetryWidget::updateMetricsRibbon() {
     const QPalette& pal = palette();
     const QString errHex = ui::common::theme_ui::errorTextColor(pal).name(QColor::HexRgb);
     const QString mutedHex = ui::common::theme_ui::mutedTextColor(pal).name(QColor::HexRgb);
-    if (txStatsLabel_) {
-        txStatsLabel_->setText(tr("TX: %1").arg(txCount_));
-    }
-    if (rxStatsLabel_) {
-        rxStatsLabel_->setText(tr("RX: %1").arg(rxCount_));
-    }
+    if (txStatsLabel_) txStatsLabel_->setText(tr("TX: %1").arg(txCount_));
+    if (rxStatsLabel_) rxStatsLabel_->setText(tr("RX: %1").arg(rxCount_));
     if (errStatsLabel_) {
         errStatsLabel_->setText(tr("ERR: %1").arg(errCount_));
         errStatsLabel_->setStyleSheet(errCount_ > 0
             ? QStringLiteral("color: %1; font-weight: bold; font-family: monospace;").arg(errHex)
             : QStringLiteral("color: %1; font-family: monospace;").arg(mutedHex));
     }
-    if (rttStatsLabel_) {
-        rttStatsLabel_->setText(rttMs_ > 0 ? tr("RTT: %1 ms").arg(rttMs_) : tr("RTT: --"));
-    }
+    if (rttStatsLabel_) rttStatsLabel_->setText(rttMs_ > 0 ? tr("RTT: %1 ms").arg(rttMs_) : tr("RTT: --"));
 }
 
 void ModbusTelemetryWidget::setLinkageState(bool active) {
-    if (liveAnalyzerBtn_ && liveAnalyzerBtn_->isChecked() != active) {
-        liveAnalyzerBtn_->setChecked(active);
-    }
+    if (liveAnalyzerBtn_ && liveAnalyzerBtn_->isChecked() != active) liveAnalyzerBtn_->setChecked(active);
 }
 
 bool ModbusTelemetryWidget::isLinkageActive() const noexcept {
@@ -693,12 +764,8 @@ bool ModbusTelemetryWidget::isLinkageActive() const noexcept {
 
 void ModbusTelemetryWidget::setAutoScrollEnabled(bool enabled) {
     autoScroll_ = enabled;
-    if (autoScrollBtn_ && autoScrollBtn_->isChecked() != enabled) {
-        autoScrollBtn_->setChecked(enabled);
-    }
-    if (enabled && tableView_) {
-        tableView_->scrollToBottom();
-    }
+    if (autoScrollBtn_ && autoScrollBtn_->isChecked() != enabled) autoScrollBtn_->setChecked(enabled);
+    if (enabled && tableView_) tableView_->scrollToBottom();
 }
 
 void ModbusTelemetryWidget::clear() {
@@ -851,34 +918,24 @@ void ModbusTelemetryWidget::updateInspectorContent(const TelemetryRowView* row) 
 }
 
 void ModbusTelemetryWidget::onFilterChanged(int index) {
-    if (index == 0) { // All
-        proxyModel_->setFilterRole(Qt::DisplayRole);
-        proxyModel_->setFilterKeyColumn(-1);
-        proxyModel_->setFilterFixedString(QString());
-    } else if (index == 1) { // TX
-        proxyModel_->setFilterRole(Qt::DisplayRole);
-        proxyModel_->setFilterKeyColumn(TelemetryTableModel::ColDirection);
-        proxyModel_->setFilterFixedString(QStringLiteral("TX"));
-    } else if (index == 2) { // RX
-        proxyModel_->setFilterRole(Qt::DisplayRole);
-        proxyModel_->setFilterKeyColumn(TelemetryTableModel::ColDirection);
-        proxyModel_->setFilterFixedString(QStringLiteral("RX"));
-    } else if (index == 3) { // SYS
-        proxyModel_->setFilterRole(Qt::DisplayRole);
-        proxyModel_->setFilterKeyColumn(TelemetryTableModel::ColDirection);
-        proxyModel_->setFilterFixedString(QStringLiteral("SYS"));
-    } else if (index == 4) { // Err & Warn
-        proxyModel_->setFilterRole(TelemetryTableModel::StatusCategoryRole);
-        proxyModel_->setFilterKeyColumn(TelemetryTableModel::ColStatus);
-        proxyModel_->setFilterRegularExpression(QStringLiteral("^(Error|Warning)$"));
-    } else if (index == 5) { // Errors
-        proxyModel_->setFilterRole(TelemetryTableModel::StatusCategoryRole);
-        proxyModel_->setFilterKeyColumn(TelemetryTableModel::ColStatus);
-        proxyModel_->setFilterFixedString(QStringLiteral("Error"));
-    } else if (index == 6) { // Warnings
-        proxyModel_->setFilterRole(TelemetryTableModel::StatusCategoryRole);
-        proxyModel_->setFilterKeyColumn(TelemetryTableModel::ColStatus);
-        proxyModel_->setFilterFixedString(QStringLiteral("Warning"));
+    struct FilterRule { int role; int col; const char* pattern; bool regex; };
+    static constexpr FilterRule kRules[] = {
+        {Qt::DisplayRole, -1, "", false},
+        {Qt::DisplayRole, TelemetryTableModel::ColDirection, "TX", false},
+        {Qt::DisplayRole, TelemetryTableModel::ColDirection, "RX", false},
+        {Qt::DisplayRole, TelemetryTableModel::ColDirection, "SYS", false},
+        {TelemetryTableModel::StatusCategoryRole, TelemetryTableModel::ColStatus, "^(Error|Warning)$", true},
+        {TelemetryTableModel::StatusCategoryRole, TelemetryTableModel::ColStatus, "Error", false},
+        {TelemetryTableModel::StatusCategoryRole, TelemetryTableModel::ColStatus, "Warning", false},
+    };
+    if (index < 0 || index >= static_cast<int>(std::size(kRules))) return;
+    const auto& r = kRules[index];
+    proxyModel_->setFilterRole(r.role);
+    proxyModel_->setFilterKeyColumn(r.col);
+    if (r.regex) {
+        proxyModel_->setFilterRegularExpression(QString::fromLatin1(r.pattern));
+    } else {
+        proxyModel_->setFilterFixedString(QString::fromLatin1(r.pattern));
     }
 }
 
@@ -950,15 +1007,13 @@ bool ModbusTelemetryWidget::exportToFile(const QString& filePath, QString* error
 
 void ModbusTelemetryWidget::onExportClicked() {
     const QString filePath = QFileDialog::getSaveFileName(
-        this, tr("Export Telemetry"), QString(),
+        this, tr("Export Traffic Log"), QString(),
         tr("CSV Files (*.csv);;JSON Files (*.json)"));
-    if (filePath.isEmpty()) {
-        return;
-    }
+    if (filePath.isEmpty()) return;
     QString errorMsg;
     if (!exportToFile(filePath, &errorMsg)) {
         QMessageBox::warning(this, tr("Export Failed"),
-                             tr("Failed to export telemetry data: %1").arg(errorMsg));
+                             tr("Failed to export traffic log: %1").arg(errorMsg));
     }
 }
 
@@ -1065,71 +1120,47 @@ void ModbusTelemetryWidget::keyPressEvent(QKeyEvent* event) {
     if (event->key() == Qt::Key_L && (event->modifiers() & Qt::ControlModifier)) {
         clear();
         event->accept();
-        return;
-    }
-    if (event->key() == Qt::Key_Space) {
+    } else if (event->key() == Qt::Key_Space) {
         setAutoScrollEnabled(!autoScroll_);
         event->accept();
-        return;
-    }
-    if (event->matches(QKeySequence::Copy)) {
+    } else if (event->matches(QKeySequence::Copy)) {
         onCopySelectedRow();
         event->accept();
-        return;
+    } else {
+        QWidget::keyPressEvent(event);
     }
-    QWidget::keyPressEvent(event);
 }
 
 void ModbusTelemetryWidget::changeEvent(QEvent* event) {
-    if (event->type() == QEvent::LanguageChange) {
-        retranslateUi();
-    } else if (event->type() == QEvent::PaletteChange) {
-        applyThemeStyles();
-    }
+    if (event->type() == QEvent::LanguageChange) retranslateUi();
+    else if (event->type() == QEvent::PaletteChange) applyThemeStyles();
     QWidget::changeEvent(event);
 }
 
 void ModbusTelemetryWidget::retranslateToolbarUi() {
-    if (filterLabel_) {
-        filterLabel_->setText(tr("Filter:"));
-    }
+    auto applyBtn = [](QPushButton* btn, const QString& text, const QString& tip) {
+        if (!btn) return;
+        btn->setText(text);
+        btn->setToolTip(tip);
+    };
+    if (filterLabel_) filterLabel_->setText(tr("Filter:"));
     if (filterCombo_) {
         const int cur = filterCombo_->currentIndex();
-        filterCombo_->setItemText(0, tr("All"));
-        filterCombo_->setItemText(1, tr("TX"));
-        filterCombo_->setItemText(2, tr("RX"));
-        filterCombo_->setItemText(3, tr("SYS"));
-        filterCombo_->setItemText(4, tr("Err & Warn"));
-        filterCombo_->setItemText(5, tr("Errors"));
-        filterCombo_->setItemText(6, tr("Warnings"));
+        const QStringList labels = {tr("All"), tr("TX"), tr("RX"), tr("SYS"), tr("Err & Warn"), tr("Errors"), tr("Warnings")};
+        for (int i = 0; i < labels.size() && i < filterCombo_->count(); ++i) {
+            filterCombo_->setItemText(i, labels.at(i));
+        }
         filterCombo_->setCurrentIndex(cur);
-        filterCombo_->setToolTip(tr("Filter telemetry log by direction or event severity"));
+        filterCombo_->setToolTip(tr("Filter traffic log by direction or event severity"));
     }
-    if (pollFramesBtn_) {
-        pollFramesBtn_->setText(tr("Poll Frames"));
-        pollFramesBtn_->setToolTip(tr("Sample 1 in %1 polling request/response frame pairs in traffic log; manual requests are always logged in full")
-                                       .arg(config::Ui::kPollFrameSampleRate));
-    }
-    if (autoScrollBtn_) {
-        autoScrollBtn_->setText(tr("Auto-Scroll"));
-        autoScrollBtn_->setToolTip(tr("Automatically scroll to latest telemetry event"));
-    }
-    if (clearBtn_) {
-        clearBtn_->setText(tr("Clear"));
-        clearBtn_->setToolTip(tr("Clear telemetry events (Ctrl+L)"));
-    }
-    if (exportBtn_) {
-        exportBtn_->setText(tr("Export..."));
-        exportBtn_->setToolTip(tr("Export telemetry table to CSV or JSON"));
-    }
-    if (liveAnalyzerBtn_) {
-        liveAnalyzerBtn_->setText(tr("Live → Analyzer"));
-        liveAnalyzerBtn_->setToolTip(tr("Stream received responses directly to Frame Analyzer in real time"));
-    }
-    if (resetStatsBtn_) {
-        resetStatsBtn_->setText(tr("Reset Stats"));
-        resetStatsBtn_->setToolTip(tr("Reset communication statistics (TX, RX, Error, RTT)"));
-    }
+    applyBtn(pollFramesBtn_, tr("Poll Frames"),
+             tr("Sample 1 in %1 polling request/response frame pairs in traffic log; manual requests are always logged in full")
+                 .arg(config::Ui::kPollFrameSampleRate));
+    applyBtn(autoScrollBtn_, tr("Auto-Scroll"), tr("Automatically scroll to latest traffic log entry"));
+    applyBtn(clearBtn_, tr("Clear"), tr("Clear all captured traffic log entries (Ctrl+L)"));
+    applyBtn(exportBtn_, tr("Export Log..."), tr("Export all captured TX/RX frames and system log entries to CSV or JSON"));
+    applyBtn(liveAnalyzerBtn_, tr("Live → Analyzer"), tr("Stream received responses directly to Frame Analyzer in real time"));
+    applyBtn(resetStatsBtn_, tr("Reset Stats"), tr("Reset communication statistics (TX, RX, Error, RTT)"));
 }
 
 void ModbusTelemetryWidget::retranslateInspectorUi() {
@@ -1137,38 +1168,30 @@ void ModbusTelemetryWidget::retranslateInspectorUi() {
         inspectInAnalyzerBtn_->setText(tr("Inspect in Analyzer ↗"));
         inspectInAnalyzerBtn_->setToolTip(tr("Send the selected frame payload to Frame Analyzer for deep parsing"));
     }
-    if (decodeLabel_) {
-        decodeLabel_->setText(tr("Decode:"));
-    }
-    if (orderLabel_) {
-        orderLabel_->setText(tr("Order:"));
-    }
+    if (decodeLabel_) decodeLabel_->setText(tr("Decode:"));
+    if (orderLabel_) orderLabel_->setText(tr("Order:"));
     if (inspectorHeaderLabel_) {
         const auto* selModel = tableView_ ? tableView_->selectionModel() : nullptr;
         if (!selModel || !selModel->hasSelection()) {
             inspectorHeaderLabel_->setText(tr("Frame Details"));
-        } else {
-            const auto indexes = selModel->selectedRows();
-            if (!indexes.isEmpty() && proxyModel_ && tableModel_) {
-                const int sourceRow = proxyModel_->mapToSource(indexes.first()).row();
-                updateInspectorContent(tableModel_->rowAt(sourceRow));
-            }
+        } else if (!selModel->selectedRows().isEmpty() && proxyModel_ && tableModel_) {
+            const int sourceRow = proxyModel_->mapToSource(selModel->selectedRows().first()).row();
+            updateInspectorContent(tableModel_->rowAt(sourceRow));
         }
     }
-    if (inspectorDetailsText_) {
-        inspectorDetailsText_->setPlaceholderText(tr("Select a frame to inspect details"));
-    }
+    if (inspectorDetailsText_) inspectorDetailsText_->setPlaceholderText(tr("Select a frame to inspect details"));
 }
 
 void ModbusTelemetryWidget::retranslateUi() {
     retranslateToolbarUi();
     retranslateInspectorUi();
     updateMetricsRibbon();
-    if (tableModel_) {
-        tableModel_->retranslate();
-    }
+    if (tableModel_) tableModel_->retranslate();
     updateResponsiveToolbar(width());
     updateResponsiveInspectorHeader(width());
+    if (tableView_ && tableView_->viewport()) {
+        updateResponsiveTableColumns(tableView_->viewport()->width());
+    }
 }
 
 } // namespace ui::widgets::modbus

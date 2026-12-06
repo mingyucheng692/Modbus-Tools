@@ -48,6 +48,8 @@ public:
     void setMaxRows(int maxRows) noexcept;
     void setProtocolType(::modbus::parser::ProtocolType protocol) noexcept;
     [[nodiscard]] ::modbus::parser::ProtocolType protocolType() const noexcept { return protocolType_; }
+    void setCompactHeaders(bool compact);
+    [[nodiscard]] bool compactHeaders() const noexcept { return compactHeaders_; }
     void setDarkMode(bool dark);
     [[nodiscard]] bool isDarkMode() const noexcept { return darkMode_; }
 
@@ -62,6 +64,7 @@ private:
     int maxRows_ = kDefaultMaxRows;
     uint64_t nextRowId_ = 1;
     ::modbus::parser::ProtocolType protocolType_ = ::modbus::parser::ProtocolType::Tcp;
+    bool compactHeaders_ = true;
     bool darkMode_ = false;
 };
 

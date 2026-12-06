@@ -11,9 +11,10 @@
 #include "modbus/parser/ModbusFrameParser.h"
 
 class QButtonGroup;
-class QCheckBox;
 class QComboBox;
+class QBoxLayout;
 class QFormLayout;
+class QHBoxLayout;
 class QGroupBox;
 class QLabel;
 class QLineEdit;
@@ -47,6 +48,8 @@ public:
     ModbusWorkbenchWidget& operator=(const ModbusWorkbenchWidget&) = delete;
     ModbusWorkbenchWidget(ModbusWorkbenchWidget&&) noexcept = delete;
     ModbusWorkbenchWidget& operator=(ModbusWorkbenchWidget&&) noexcept = delete;
+
+    [[nodiscard]] QSize sizeHint() const override;
 
     // View synchronization API
     void setExecutionGuards(const ::ui::application::modbus::ExecutionGuardState& guards);
@@ -117,7 +120,7 @@ private slots:
     void onQuantityChanged(int val);
     void onFc05Toggled(bool on);
     void onExecuteClicked();
-    void onPollCheckBoxToggled(bool checked);
+    void onPollToggled(bool checked);
     void onPollIntervalChanged(int val);
     void onAddMbapClicked();
     void onAddCrcClicked();
@@ -143,9 +146,10 @@ private:
     void setupFc05Page(QWidget* stackWidget);
     void addWriteLinePage(QWidget* stackWidget, QLabel*& lbl, QLineEdit*& edt,
                           const QString& objName, const QString& initText = {});
-    void setupExecutionSection(QWidget* parent, QVBoxLayout* layout);
+    void setupExecutionSection(QWidget* parent, QBoxLayout* layout);
     void setupPollControls(QVBoxLayout* gl);
     void setupRawButtons(QGroupBox* editGroup, QVBoxLayout* el);
+    void syncScrollbarRightMargin();
     void updateExecuteButtonAppearance();
     void updateModeSwitchAvailability();
     void updateRawHelperButtonsState();
@@ -174,6 +178,7 @@ private:
     void retranslateExecutionUi();
     void changeEvent(QEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
     infra::config::ISettingsService* settingsService_ = nullptr;
     ::ui::application::modbus::ExecutionGuardState guardState_;
@@ -192,6 +197,7 @@ private:
     bool writePayloadDirty_ = false;
     bool fc05IsOn_ = true;
     bool lastAddressValid_ = true;
+    bool syncingGutter_ = false;
 
     // UI Widgets
     QButtonGroup* modeGroup_ = nullptr;
@@ -244,7 +250,7 @@ private:
     QGroupBox* executionGroup_ = nullptr;
     QPushButton* executeBtn_ = nullptr;
     QShortcut* stopPollShortcut_ = nullptr;
-    QCheckBox* pollCheckBox_ = nullptr;
+    QPushButton* pollToggleBtn_ = nullptr;
     QLabel* pollIntervalLabel_ = nullptr;
     QSpinBox* pollIntervalSpin_ = nullptr;
     QLabel* writePollWarningBadge_ = nullptr;
@@ -253,6 +259,9 @@ private:
 
     // Layout structure
     QVBoxLayout* outerLayout_ = nullptr;
+    QHBoxLayout* topBarLayout_ = nullptr;
+    QVBoxLayout* scrollContainerLayout_ = nullptr;
+    QHBoxLayout* execRowLayout_ = nullptr;
     QScrollArea* scrollArea_ = nullptr;
 
     // Raw mode widgets

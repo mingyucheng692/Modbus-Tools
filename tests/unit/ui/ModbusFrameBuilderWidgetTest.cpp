@@ -325,7 +325,7 @@ TEST_P(BuilderTranslationTest, LanguageChange_UpdatesControlsAndKeepsFrame) {
     QApplication::sendEvent(&tools, &event);
     QApplication::sendEvent(widget, &event);
     EXPECT_NE(tools.findChild<QTabWidget*>()->tabText(1), QStringLiteral("Frame Builder"));
-    EXPECT_NE(button(*widget, "builderInspect")->text(), QStringLiteral("Inspect in Frame Analyzer"));
+    EXPECT_NE(button(*widget, "builderInspect")->text(), QStringLiteral("Inspect in Analyzer"));
     bool translatedFunctionLabel = false;
     for (auto* label : widget->findChildren<QLabel*>()) {
         if (label->text() == QStringLiteral("功能码:") || label->text() == QStringLiteral("功能碼:")) translatedFunctionLabel = true;

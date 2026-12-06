@@ -285,7 +285,7 @@ void ModbusFrameBuilderWidget::setupActionsBar(QVBoxLayout* mainLayout) {
     copyFlow->addWidget(copyCompactBtn_);
     copyFlow->addWidget(copyCArrayBtn_);
 
-    inspectAnalyzerBtn_ = new QPushButton(tr("Inspect in Frame Analyzer"), this);
+    inspectAnalyzerBtn_ = new QPushButton(tr("Inspect in Analyzer"), this);
     inspectAnalyzerBtn_->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
     inspectAnalyzerBtn_->setMinimumHeight(28);
 
@@ -465,7 +465,7 @@ void ModbusFrameBuilderWidget::retranslateUi() {
     if (copySpacedBtn_) copySpacedBtn_->setText(tr("Copy Hex (spaced)"));
     if (copyCompactBtn_) copyCompactBtn_->setText(tr("Copy Hex (compact)"));
     if (copyCArrayBtn_) copyCArrayBtn_->setText(tr("Copy C array"));
-    if (inspectAnalyzerBtn_) inspectAnalyzerBtn_->setText(tr("Inspect in Frame Analyzer"));
+    if (inspectAnalyzerBtn_) inspectAnalyzerBtn_->setText(tr("Inspect in Analyzer"));
     if (breakdownTable_) breakdownTable_->setHorizontalHeaderLabels({tr("Field"), tr("Hex"), tr("Description")});
 
     if (addressBaseCombo_) {

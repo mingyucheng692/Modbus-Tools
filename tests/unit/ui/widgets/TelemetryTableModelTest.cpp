@@ -11,11 +11,23 @@ TEST(TelemetryTableModelTest, InitialStateAndHeaders) {
     EXPECT_EQ(model.rowCount(), 0);
     EXPECT_EQ(model.columnCount(), TelemetryTableModel::ColumnCount);
 
+    EXPECT_EQ(model.headerData(TelemetryTableModel::ColTimestamp, Qt::Horizontal).toString(), "Time");
+    EXPECT_EQ(model.headerData(TelemetryTableModel::ColDirection, Qt::Horizontal).toString(), "Dir");
+    EXPECT_EQ(model.headerData(TelemetryTableModel::ColLength, Qt::Horizontal).toString(), "Len");
+    EXPECT_EQ(model.headerData(TelemetryTableModel::ColPayload, Qt::Horizontal).toString(), "HEX / Summary");
+    EXPECT_EQ(model.headerData(TelemetryTableModel::ColStatus, Qt::Horizontal).toString(), "Status");
+    EXPECT_EQ(model.headerData(TelemetryTableModel::ColPayload, Qt::Horizontal, Qt::TextAlignmentRole).toInt(),
+              static_cast<int>(Qt::AlignLeft | Qt::AlignVCenter));
+    EXPECT_EQ(model.headerData(TelemetryTableModel::ColTimestamp, Qt::Horizontal, Qt::ToolTipRole).toString(), "Timestamp (ms)");
+    EXPECT_EQ(model.headerData(TelemetryTableModel::ColDirection, Qt::Horizontal, Qt::ToolTipRole).toString(), "Direction (TX / RX / SYS)");
+    EXPECT_EQ(model.headerData(TelemetryTableModel::ColLength, Qt::Horizontal, Qt::ToolTipRole).toString(), "Length (bytes)");
+    EXPECT_EQ(model.headerData(TelemetryTableModel::ColPayload, Qt::Horizontal, Qt::ToolTipRole).toString(), "Message HEX / Summary");
+
+    model.setCompactHeaders(false);
     EXPECT_EQ(model.headerData(TelemetryTableModel::ColTimestamp, Qt::Horizontal).toString(), "Timestamp (ms)");
     EXPECT_EQ(model.headerData(TelemetryTableModel::ColDirection, Qt::Horizontal).toString(), "Direction");
     EXPECT_EQ(model.headerData(TelemetryTableModel::ColLength, Qt::Horizontal).toString(), "Length");
     EXPECT_EQ(model.headerData(TelemetryTableModel::ColPayload, Qt::Horizontal).toString(), "Message HEX / Summary");
-    EXPECT_EQ(model.headerData(TelemetryTableModel::ColStatus, Qt::Horizontal).toString(), "Status");
 }
 
 TEST(TelemetryTableModelTest, AppendAndReadData) {
@@ -120,6 +132,8 @@ TEST(TelemetryTableModelTest, AsciiProtocol_FormatsWireTextAndLocalTimestamp) {
     TelemetryTableModel model;
     model.setProtocolType(::modbus::parser::ProtocolType::Ascii);
     EXPECT_EQ(model.headerData(TelemetryTableModel::ColPayload, Qt::Horizontal).toString(),
+              QStringLiteral("ASCII / Summary"));
+    EXPECT_EQ(model.headerData(TelemetryTableModel::ColPayload, Qt::Horizontal, Qt::ToolTipRole).toString(),
               QStringLiteral("Message ASCII / Summary"));
 
     TelemetryRowView row;

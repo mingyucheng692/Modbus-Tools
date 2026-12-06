@@ -27,8 +27,8 @@ class QTextEdit;
 class QSplitter;
 class QVBoxLayout;
 class QHBoxLayout;
-class QGridLayout;
 class QResizeEvent;
+class QShowEvent;
 
 namespace ui::widgets::modbus {
 
@@ -107,7 +107,9 @@ signals:
 protected:
     void keyPressEvent(QKeyEvent* event) override;
     void changeEvent(QEvent* event) override;
+    void showEvent(QShowEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
 
 private slots:
     void processBatchTimeout();
@@ -127,6 +129,7 @@ private:
     void setupToolbar();
     void applyToolbarLayout(bool twoRow);
     void setupTableView();
+    void updateResponsiveTableColumns(int viewportWidth);
     void setupInspector();
     void applyInspectorHeaderLayout(bool twoRow);
     void setupMetricsRibbon();
@@ -171,7 +174,11 @@ private:
 
     // Inspector controls
     QWidget* inspectorHeaderWidget_ = nullptr;
-    QGridLayout* inspectorHeaderLayout_ = nullptr;
+    QVBoxLayout* inspectorHeaderLayout_ = nullptr;
+    QWidget* inspectorHeaderRow1Widget_ = nullptr;
+    QHBoxLayout* inspectorHeaderRow1Layout_ = nullptr;
+    QWidget* inspectorHeaderRow2Widget_ = nullptr;
+    QHBoxLayout* inspectorHeaderRow2Layout_ = nullptr;
     bool isTwoRowInspectorHeader_ = false;
     QLabel* inspectorHeaderLabel_ = nullptr;
     QLabel* decodeLabel_ = nullptr;

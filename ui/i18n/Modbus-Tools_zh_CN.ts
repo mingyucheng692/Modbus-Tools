@@ -3549,7 +3549,7 @@ Choose update method:</source>
     <message>
         <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="347"/>
         <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="424"/>
-        <source>Inspect in Frame Analyzer</source>
+        <source>Inspect in Analyzer</source>
         <translation>在报文分析器中验证</translation>
     </message>
     <message>
@@ -4955,8 +4955,8 @@ You are solely responsible for all operations.</source>
     <message>
         <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="133"/>
         <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="1122"/>
-        <source>Export...</source>
-        <translation>导出...</translation>
+        <source>Export Log...</source>
+        <translation>导出日志...</translation>
     </message>
     <message>
         <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="335"/>
@@ -5024,19 +5024,19 @@ You are solely responsible for all operations.</source>
     </message>
     <message>
         <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="961"/>
-        <source>Failed to export telemetry data: %1</source>
-        <translation>导出遥测数据失败：%1</translation>
+        <source>Failed to export traffic log: %1</source>
+        <translation>导出通信日志失败：%1</translation>
     </message>
     <message>
         <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="953"/>
-        <source>Export Telemetry</source>
-        <translation>导出遥测记录</translation>
+        <source>Export Traffic Log</source>
+        <translation>导出通信日志</translation>
     </message>
     <message>
         <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="107"/>
         <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="1106"/>
-        <source>Filter telemetry log by direction or event severity</source>
-        <translation>按方向或事件级别过滤遥测日志</translation>
+        <source>Filter traffic log by direction or event severity</source>
+        <translation>按方向或级别筛选通信日志</translation>
     </message>
     <message>
         <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="117"/>
@@ -5053,8 +5053,8 @@ You are solely responsible for all operations.</source>
     <message>
         <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="125"/>
         <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="1115"/>
-        <source>Automatically scroll to latest telemetry event</source>
-        <translation>自动滚动到最新遥测事件</translation>
+        <source>Automatically scroll to latest traffic log entry</source>
+        <translation>自动滚动到最新通信日志</translation>
     </message>
     <message>
         <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="128"/>
@@ -5065,14 +5065,14 @@ You are solely responsible for all operations.</source>
     <message>
         <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="130"/>
         <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="1119"/>
-        <source>Clear telemetry events (Ctrl+L)</source>
-        <translation>清空遥测记录 (Ctrl+L)</translation>
+        <source>Clear all captured traffic log entries (Ctrl+L)</source>
+        <translation>清空已捕获的通信日志 (Ctrl+L)</translation>
     </message>
     <message>
         <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="135"/>
         <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="1123"/>
-        <source>Export telemetry table to CSV or JSON</source>
-        <translation>导出遥测记录至 CSV 或 JSON</translation>
+        <source>Export all captured TX/RX frames and system log entries to CSV or JSON</source>
+        <translation>导出全部已捕获的收发报文与系统日志为 CSV 或 JSON</translation>
     </message>
     <message>
         <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="138"/>
@@ -5393,7 +5393,7 @@ You are solely responsible for all operations.</source>
     </message>
     <message>
         <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="1289"/>
-        <source>Periodic Polling</source>
+        <source>Auto Poll</source>
         <translation>周期轮询</translation>
     </message>
     <message>
@@ -5616,13 +5616,13 @@ You are solely responsible for all operations.</source>
     </message>
     <message>
         <location filename="../widgets/modbus/TelemetryTableModel.cpp" line="63"/>
-        <source>Direction</source>
-        <translation>方向</translation>
+        <source>Direction (TX / RX / SYS)</source>
+        <translation>方向 (TX / RX / SYS)</translation>
     </message>
     <message>
         <location filename="../widgets/modbus/TelemetryTableModel.cpp" line="64"/>
-        <source>Length</source>
-        <translation>长度</translation>
+        <source>Length (bytes)</source>
+        <translation>长度 (字节)</translation>
     </message>
     <message>
         <location filename="../widgets/modbus/TelemetryTableModel.cpp" line="67"/>
@@ -5635,7 +5635,42 @@ You are solely responsible for all operations.</source>
         <translation>报文 HEX / 摘要</translation>
     </message>
     <message>
-        <location filename="../widgets/modbus/TelemetryTableModel.cpp" line="69"/>
+        <location filename="../widgets/modbus/TelemetryTableModel.cpp" line="79"/>
+        <source>Time</source>
+        <translation>时间</translation>
+    </message>
+    <message>
+        <location filename="../widgets/modbus/TelemetryTableModel.cpp" line="80"/>
+        <source>Dir</source>
+        <translation>方向</translation>
+    </message>
+    <message>
+        <location filename="../widgets/modbus/TelemetryTableModel.cpp" line="81"/>
+        <source>Len</source>
+        <translation>长度</translation>
+    </message>
+    <message>
+        <location filename="../widgets/modbus/TelemetryTableModel.cpp" line="83"/>
+        <source>ASCII / Summary</source>
+        <translation>ASCII / 摘要</translation>
+    </message>
+    <message>
+        <location filename="../widgets/modbus/TelemetryTableModel.cpp" line="84"/>
+        <source>HEX / Summary</source>
+        <translation>HEX / 摘要</translation>
+    </message>
+    <message>
+        <location filename="../widgets/modbus/TelemetryTableModel.cpp" line="85"/>
+        <source>Direction</source>
+        <translation>方向</translation>
+    </message>
+    <message>
+        <location filename="../widgets/modbus/TelemetryTableModel.cpp" line="86"/>
+        <source>Length</source>
+        <translation>长度</translation>
+    </message>
+    <message>
+        <location filename="../widgets/modbus/TelemetryTableModel.cpp" line="85"/>
         <source>Status</source>
         <translation>状态</translation>
     </message>

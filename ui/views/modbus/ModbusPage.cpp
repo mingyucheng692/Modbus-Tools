@@ -220,6 +220,8 @@ void ModbusPage::setupSplitterBody() {
 
     splitter_->setStretchFactor(0, 0);
     splitter_->setStretchFactor(1, 1);
+    const int defaultWorkbenchWidth = std::max(workbenchWidget_->minimumWidth(), workbenchWidget_->sizeHint().width());
+    splitter_->setSizes({defaultWorkbenchWidth, std::max(600, telemetryWidget_->sizeHint().width())});
 
     connect(workbenchWidget_, &widgets::modbus::ModbusWorkbenchWidget::addressBaseChanged,
             this, [this](::modbus::address::AddressBase base) {

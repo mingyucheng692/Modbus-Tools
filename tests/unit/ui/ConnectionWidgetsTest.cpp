@@ -373,6 +373,24 @@ TEST(ConnectionWidgets, ModbusPage_SplitterZeroOverlapInNarrowWindow) {
     EXPECT_EQ(workbench->geometry().bottom(), telemetry->geometry().bottom());
 }
 
+TEST(ConnectionWidgets, ModbusPage_DefaultWorkbenchWidthWidenedAndSplitterShiftedRight) {
+    tests::mocks::FakeSettingsService settings;
+    ui::views::modbus::ModbusPage page(&settings);
+    page.resize(1140, 720);
+    page.show();
+    QCoreApplication::processEvents();
+
+    auto* workbench = page.findChild<ui::widgets::modbus::ModbusWorkbenchWidget*>();
+    auto* telemetry = page.findChild<ui::widgets::modbus::ModbusTelemetryWidget*>();
+    ASSERT_NE(workbench, nullptr);
+    ASSERT_NE(telemetry, nullptr);
+
+    EXPECT_GE(workbench->width(), 308);
+    EXPECT_LE(workbench->width(), 336);
+    EXPECT_LE(workbench->geometry().right(), telemetry->geometry().left());
+    EXPECT_GE(telemetry->width(), 600);
+}
+
 TEST(ConnectionWidgets, ModbusPage_GeometryInvariants_AcrossMatrix) {
     tests::mocks::FakeSettingsService settings;
     ui::views::modbus::ModbusPage page(&settings);

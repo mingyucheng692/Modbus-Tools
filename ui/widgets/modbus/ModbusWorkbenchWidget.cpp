@@ -2,7 +2,6 @@
 
 #include "ModbusWorkbenchWidget.h"
 #include <QButtonGroup>
-#include <QCheckBox>
 #include <QComboBox>
 #include <QEvent>
 #include <QFontDatabase>
@@ -15,7 +14,9 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QShortcut>
+#include <algorithm>
 #include <QSpinBox>
 #include <QStackedLayout>
 #include <QVBoxLayout>
@@ -135,12 +136,19 @@ ModbusWorkbenchWidget::~ModbusWorkbenchWidget() noexcept {
     saveSettings();
 }
 
+QSize ModbusWorkbenchWidget::sizeHint() const {
+    constexpr int kPreferredDefaultWidth = 312;
+    QSize hint = QWidget::sizeHint();
+    hint.setWidth(std::max(hint.width(), kPreferredDefaultWidth));
+    return hint;
+}
+
 void ModbusWorkbenchWidget::setExecutionGuards(const ::ui::application::modbus::ExecutionGuardState& guards) {
     guardState_ = guards;
     isPolling_ = guards.pollingActive;
-    if (pollCheckBox_->isChecked() != isPolling_) {
-        const QSignalBlocker blocker(pollCheckBox_);
-        pollCheckBox_->setChecked(isPolling_);
+    if (pollToggleBtn_->isChecked() != isPolling_) {
+        const QSignalBlocker blocker(pollToggleBtn_);
+        pollToggleBtn_->setChecked(isPolling_);
     }
     if (!isPolling_) {
         writePollWarningBadge_->hide();
@@ -281,11 +289,12 @@ void ModbusWorkbenchWidget::setRawText(const QString& text) {
 
 void ModbusWorkbenchWidget::setPollingChecked(bool checked) {
     if (checked && slaveId() == 0) { stopPollingInternal(false); return; }
-    pollCheckBox_->setChecked(checked);
+    pollToggleBtn_->setChecked(checked);
 }
 
 void ModbusWorkbenchWidget::setupModeToggle(QWidget* container, QVBoxLayout* rootLayout) {
-    auto* topBarLayout = new QHBoxLayout();
+    topBarLayout_ = new QHBoxLayout();
+    topBarLayout_->setContentsMargins(0, 0, 0, 0);
     modeGroup_ = new QButtonGroup(this);
     standardModeBtn_ = new QPushButton(container);
     standardModeBtn_->setObjectName(QStringLiteral("workbenchStandardModeBtn"));
@@ -297,9 +306,9 @@ void ModbusWorkbenchWidget::setupModeToggle(QWidget* container, QVBoxLayout* roo
     modeGroup_->addButton(standardModeBtn_, 0);
     modeGroup_->addButton(rawModeBtn_, 1);
     connect(modeGroup_, &QButtonGroup::idClicked, this, &ModbusWorkbenchWidget::onModeChanged);
-    topBarLayout->addWidget(standardModeBtn_);
-    topBarLayout->addWidget(rawModeBtn_);
-    rootLayout->addLayout(topBarLayout);
+    topBarLayout_->addWidget(standardModeBtn_);
+    topBarLayout_->addWidget(rawModeBtn_);
+    rootLayout->addLayout(topBarLayout_);
 }
 
 void ModbusWorkbenchWidget::setupUi() {
@@ -316,23 +325,30 @@ void ModbusWorkbenchWidget::setupUi() {
     scrollArea_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scrollArea_->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     scrollArea_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    if (scrollArea_->viewport()) {
+        scrollArea_->viewport()->installEventFilter(this);
+    }
 
     auto* container = new QWidget(scrollArea_);
     container->setObjectName(QStringLiteral("workbenchContainer"));
     container->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
-    auto* containerLayout = new QVBoxLayout(container);
-    containerLayout->setContentsMargins(0, 0, 0, 0);
-    containerLayout->setSpacing(6);
+    scrollContainerLayout_ = new QVBoxLayout(container);
+    scrollContainerLayout_->setContentsMargins(0, 0, 14, 0);
+    scrollContainerLayout_->setSpacing(4);
 
     auto* stackWidget = new QWidget(container);
     stackWidget->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     mainStackedLayout_ = new DynamicStackedLayout(stackWidget);
     mainStackedLayout_->addWidget(createStandardWidget());
     mainStackedLayout_->addWidget(createRawWidget());
-    containerLayout->addWidget(stackWidget, 1);
+    scrollContainerLayout_->addWidget(stackWidget, 1);
     scrollArea_->setWidget(container);
     outerLayout_->addWidget(scrollArea_, 1);
-    setupExecutionSection(this, outerLayout_);
+
+    execRowLayout_ = new QHBoxLayout();
+    execRowLayout_->setContentsMargins(0, 0, 0, 0);
+    setupExecutionSection(this, execRowLayout_);
+    outerLayout_->addLayout(execRowLayout_);
 
     stopPollShortcut_ = new QShortcut(QKeySequence(Qt::Key_Escape), this);
     stopPollShortcut_->setObjectName(QStringLiteral("workbenchStopPollShortcut"));
@@ -341,6 +357,7 @@ void ModbusWorkbenchWidget::setupUi() {
     updateRequestDataState(functionCode());
     retranslateUi();
     applyThemeStyles();
+    syncScrollbarRightMargin();
 }
 
 QWidget* ModbusWorkbenchWidget::createStandardWidget() {
@@ -357,9 +374,10 @@ QWidget* ModbusWorkbenchWidget::createStandardWidget() {
 void ModbusWorkbenchWidget::setupAddressingSection(QWidget* parent, QVBoxLayout* layout) {
     addressingGroup_ = new QGroupBox(parent);
     addressingGroup_->setObjectName(QStringLiteral("workbenchAddressingGroup"));
-    addressingGroup_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+    addressingGroup_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     auto* gl = new QVBoxLayout(addressingGroup_);
-    gl->setSpacing(4);
+    gl->setContentsMargins(8, 4, 8, 6);
+    gl->setSpacing(3);
 
     setupFunctionCodeSelector(addressingGroup_, gl);
     setupAddressingForm(addressingGroup_, gl);
@@ -396,7 +414,7 @@ void ModbusWorkbenchWidget::setupAddressingForm(QGroupBox* group, QVBoxLayout* g
     form->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     form->setHorizontalSpacing(8);
-    form->setVerticalSpacing(4);
+    form->setVerticalSpacing(3);
 
     setupRadixRow(group, form);
     setupAddressBaseRow(group, form);
@@ -451,6 +469,7 @@ void ModbusWorkbenchWidget::setupSlaveIdRow(QGroupBox* group, QFormLayout* form)
     slaveIdLabel_ = new QLabel(group);
     slaveIdSpin_ = new QSpinBox(group);
     slaveIdSpin_->setObjectName(QStringLiteral("workbenchSlaveIdSpin"));
+    slaveIdSpin_->setButtonSymbols(QAbstractSpinBox::NoButtons);
     slaveIdSpin_->setRange(0, 247);
     slaveIdSpin_->setValue(1);
     connect(slaveIdSpin_, QOverload<int>::of(&QSpinBox::valueChanged),
@@ -479,6 +498,7 @@ void ModbusWorkbenchWidget::setupAddressAndQuantityRows(QGroupBox* group, QFormL
     quantityLabel_ = new QLabel(group);
     quantitySpin_ = new QSpinBox(group);
     quantitySpin_->setObjectName(QStringLiteral("workbenchQuantitySpin"));
+    quantitySpin_->setButtonSymbols(QAbstractSpinBox::NoButtons);
     quantitySpin_->setRange(1, 125);
     quantitySpin_->setValue(10);
     connect(quantitySpin_, QOverload<int>::of(&QSpinBox::valueChanged),
@@ -491,7 +511,8 @@ void ModbusWorkbenchWidget::setupWriteSection(QWidget* parent, QVBoxLayout* layo
     requestDataGroup_->setObjectName(QStringLiteral("workbenchWriteGroup"));
     requestDataGroup_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     auto* wl = new QVBoxLayout(requestDataGroup_);
-    wl->setSpacing(4);
+    wl->setContentsMargins(8, 4, 8, 6);
+    wl->setSpacing(3);
 
     setupDataRadixRow(requestDataGroup_, wl);
 
@@ -620,30 +641,42 @@ void ModbusWorkbenchWidget::setupWriteStackPages(QWidget* stackWidget) {
 
 void ModbusWorkbenchWidget::setupPollControls(QVBoxLayout* gl) {
     auto* pollLayout = new QHBoxLayout();
-    pollCheckBox_ = new QCheckBox(executionGroup_);
-    pollCheckBox_->setObjectName(QStringLiteral("workbenchPollCheck"));
-    connect(pollCheckBox_, &QCheckBox::toggled, this, &ModbusWorkbenchWidget::onPollCheckBoxToggled);
-    pollLayout->addWidget(pollCheckBox_);
+    pollLayout->setContentsMargins(0, 0, 0, 0);
+    pollLayout->setSpacing(4);
+    pollToggleBtn_ = new QPushButton(executionGroup_);
+    pollToggleBtn_->setObjectName(QStringLiteral("workbenchPollCheck"));
+    pollToggleBtn_->setCheckable(true);
+    pollToggleBtn_->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Fixed);
+    connect(pollToggleBtn_, &QPushButton::toggled, this, &ModbusWorkbenchWidget::onPollToggled);
+    pollLayout->addWidget(pollToggleBtn_);
 
     pollIntervalLabel_ = new QLabel(executionGroup_);
+    pollIntervalLabel_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     pollLayout->addWidget(pollIntervalLabel_);
     pollIntervalSpin_ = new QSpinBox(executionGroup_);
     pollIntervalSpin_->setObjectName(QStringLiteral("workbenchPollIntervalSpin"));
+    pollIntervalSpin_->setButtonSymbols(QAbstractSpinBox::NoButtons);
     pollIntervalSpin_->setRange(config::Polling::kMinIntervalMs, config::Polling::kMaxIntervalMs);
     pollIntervalSpin_->setSingleStep(config::Polling::kIntervalStepMs);
     pollIntervalSpin_->setValue(config::Polling::kDefaultIntervalMs);
     pollIntervalSpin_->setSuffix(QStringLiteral(" ms"));
+    pollIntervalSpin_->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Fixed);
+    pollIntervalSpin_->setMinimumWidth(
+        qMax(64, pollIntervalSpin_->fontMetrics().horizontalAdvance(QStringLiteral("60000 ms")) + 16));
+    pollIntervalSpin_->setMaximumWidth(96);
+    pollToggleBtn_->setMaximumHeight(std::max(24, pollIntervalSpin_->sizeHint().height()));
     connect(pollIntervalSpin_, QOverload<int>::of(&QSpinBox::valueChanged),
             this, &ModbusWorkbenchWidget::onPollIntervalChanged);
     pollLayout->addWidget(pollIntervalSpin_);
     gl->addLayout(pollLayout);
 }
 
-void ModbusWorkbenchWidget::setupExecutionSection(QWidget* parent, QVBoxLayout* layout) {
+void ModbusWorkbenchWidget::setupExecutionSection(QWidget* parent, QBoxLayout* layout) {
     executionGroup_ = new QGroupBox(parent);
     executionGroup_->setObjectName(QStringLiteral("workbenchExecutionGroup"));
     auto* gl = new QVBoxLayout(executionGroup_);
-    gl->setSpacing(6);
+    gl->setContentsMargins(6, 4, 6, 4);
+    gl->setSpacing(4);
 
     executeBtn_ = new QPushButton(executionGroup_);
     executeBtn_->setObjectName(QStringLiteral("workbenchExecuteBtn"));
@@ -693,6 +726,7 @@ QWidget* ModbusWorkbenchWidget::createRawWidget() {
 
 void ModbusWorkbenchWidget::setupRawButtons(QGroupBox* editGroup, QVBoxLayout* el) {
     auto* btnLayout = new QHBoxLayout();
+    btnLayout->setSpacing(4);
     auto makeBtn = [editGroup, btnLayout](const QString& name, auto slot, auto* receiver) {
         auto* btn = new QPushButton(editGroup);
         btn->setObjectName(name);
@@ -718,7 +752,7 @@ void ModbusWorkbenchWidget::onModeChanged(int id) {
     isRawMode_ = (id == 1);
     mainStackedLayout_->setCurrentIndex(isRawMode_ ? 1 : 0);
     const bool showPolling = !isRawMode_;
-    if (pollCheckBox_) pollCheckBox_->setVisible(showPolling);
+    if (pollToggleBtn_) pollToggleBtn_->setVisible(showPolling);
     if (pollIntervalLabel_) pollIntervalLabel_->setVisible(showPolling);
     if (pollIntervalSpin_) pollIntervalSpin_->setVisible(showPolling);
     if (writePollWarningBadge_) {
@@ -856,13 +890,13 @@ void ModbusWorkbenchWidget::onFc05Toggled(bool on) {
 }
 
 void ModbusWorkbenchWidget::onExecuteClicked() {
-    if (isPolling_) { onPollCheckBoxToggled(false); return; }
+    if (isPolling_) { onPollToggled(false); return; }
     writePayloadDirty_ = true;
     validateInputs();
     if (executeBtn_->isEnabled()) emit executeRequested(currentSpec());
 }
 
-void ModbusWorkbenchWidget::onPollCheckBoxToggled(bool checked) {
+void ModbusWorkbenchWidget::onPollToggled(bool checked) {
     if (!checked) { stopPollingInternal(true); return; }
     if (slaveId() == 0) { stopPollingInternal(false); return; }
     writePayloadDirty_ = true;
@@ -887,8 +921,8 @@ void ModbusWorkbenchWidget::stopPollingInternal(bool emitSignal) {
     updateExecuteButtonAppearance();
     updateModeSwitchAvailability();
     {
-        const QSignalBlocker blocker(pollCheckBox_);
-        pollCheckBox_->setChecked(false);
+        const QSignalBlocker blocker(pollToggleBtn_);
+        pollToggleBtn_->setChecked(false);
     }
     validateInputs();
     if (emitSignal) emit pollToggleRequested(false, currentSpec(), false);
@@ -1083,17 +1117,17 @@ void ModbusWorkbenchWidget::updateWarningAndActionState(
     executeBtn_->setEnabled(isPolling_ || (overallValid && guardState_.executeEnabled));
 
     if (sid == 0) {
-        pollCheckBox_->setEnabled(false);
+        pollToggleBtn_->setEnabled(false);
         if (isPolling_) {
             stopPollingInternal(true);
         } else {
-            const QSignalBlocker blocker(pollCheckBox_);
-            pollCheckBox_->setChecked(false);
+            const QSignalBlocker blocker(pollToggleBtn_);
+            pollToggleBtn_->setChecked(false);
         }
-        pollCheckBox_->setToolTip(tr("Broadcast (Slave ID 0) does not support periodic polling"));
+        pollToggleBtn_->setToolTip(tr("Broadcast (Slave ID 0) does not support periodic polling"));
     } else {
-        pollCheckBox_->setEnabled(overallValid && guardState_.pollingEnabled);
-        pollCheckBox_->setToolTip(!guardState_.pollingEnabled ? guardState_.tooltipMessage : QString());
+        pollToggleBtn_->setEnabled(overallValid && guardState_.pollingEnabled);
+        pollToggleBtn_->setToolTip(!guardState_.pollingEnabled ? guardState_.tooltipMessage : QString());
     }
     updateGuardAppearance();
 }
@@ -1286,7 +1320,7 @@ void ModbusWorkbenchWidget::retranslateExecutionUi() {
     executionGroup_->setTitle(tr("Execution & Polling").replace(QLatin1Char('&'), QStringLiteral("&&")));
     updateExecuteButtonAppearance();
     updateModeSwitchAvailability();
-    pollCheckBox_->setText(tr("Periodic Polling"));
+    pollToggleBtn_->setText(tr("Auto Poll"));
     pollIntervalLabel_->setText(tr("Interval:"));
     if (writePollWarningBadge_) writePollWarningBadge_->setText(tr("[!] Write Polling Active"));
     updateGuardAppearance();
@@ -1329,8 +1363,8 @@ void ModbusWorkbenchWidget::updateGuardAppearance() {
         if (!tip.isEmpty()) guardHintLabel_->setText(tip);
     }
     if (executeBtn_) executeBtn_->setToolTip(tip);
-    if (pollCheckBox_ && slaveId() != 0) {
-        pollCheckBox_->setToolTip((!guardState_.pollingEnabled) ? guardState_.tooltipMessage : QString());
+    if (pollToggleBtn_ && slaveId() != 0) {
+        pollToggleBtn_->setToolTip((!guardState_.pollingEnabled) ? guardState_.tooltipMessage : QString());
     }
 }
 
@@ -1351,9 +1385,46 @@ void ModbusWorkbenchWidget::changeEvent(QEvent* event) {
     QWidget::changeEvent(event);
 }
 
+void ModbusWorkbenchWidget::syncScrollbarRightMargin() {
+    if (syncingGutter_ || !scrollArea_ || !scrollArea_->viewport()
+        || !topBarLayout_ || !scrollContainerLayout_ || !execRowLayout_) {
+        return;
+    }
+    const auto* vBar = scrollArea_->verticalScrollBar();
+    const int sbHint = vBar ? vBar->sizeHint().width() : 0;
+    const int actualSbWidth = std::max(0, scrollArea_->width() - scrollArea_->viewport()->width());
+    const int targetGutter = std::max({14, sbHint, actualSbWidth});
+    const int containerRight = std::max(0, targetGutter - actualSbWidth);
+
+    if (topBarLayout_->contentsMargins().right() == targetGutter
+        && execRowLayout_->contentsMargins().right() == targetGutter
+        && scrollContainerLayout_->contentsMargins().right() == containerRight) {
+        return;
+    }
+    syncingGutter_ = true;
+    topBarLayout_->setContentsMargins(0, 0, targetGutter, 0);
+    execRowLayout_->setContentsMargins(0, 0, targetGutter, 0);
+    scrollContainerLayout_->setContentsMargins(0, 0, containerRight, 0);
+    scrollContainerLayout_->invalidate();
+    scrollContainerLayout_->activate();
+    if (outerLayout_) {
+        outerLayout_->invalidate();
+        outerLayout_->activate();
+    }
+    syncingGutter_ = false;
+}
+
+bool ModbusWorkbenchWidget::eventFilter(QObject* watched, QEvent* event) {
+    if (scrollArea_ && watched == scrollArea_->viewport() && event && event->type() == QEvent::Resize) {
+        syncScrollbarRightMargin();
+    }
+    return QWidget::eventFilter(watched, event);
+}
+
 void ModbusWorkbenchWidget::resizeEvent(QResizeEvent* event) {
     QWidget::resizeEvent(event);
     if (scrollArea_) scrollArea_->updateGeometry();
+    syncScrollbarRightMargin();
 }
 
 } // namespace ui::widgets::modbus

@@ -2,8 +2,8 @@
 
 #include <gtest/gtest.h>
 #include <QSignalSpy>
+#include <QAbstractButton>
 #include <QApplication>
-#include <QCheckBox>
 #include <QComboBox>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -387,7 +387,7 @@ TEST_F(ModbusWorkbenchWidgetTest, OperatorPokaYoke_GuardHintAndTooltips) {
     ASSERT_NE(hint, nullptr);
     auto* execBtn = widget_->executeButton();
     ASSERT_NE(execBtn, nullptr);
-    auto* pollCheck = widget_->findChild<QCheckBox*>(QStringLiteral("workbenchPollCheck"));
+    auto* pollCheck = widget_->findChild<QAbstractButton*>(QStringLiteral("workbenchPollCheck"));
     ASSERT_NE(pollCheck, nullptr);
 
     // Initially when guards are unset/empty, hint is hidden
@@ -706,7 +706,7 @@ TEST_F(ModbusWorkbenchWidgetTest, StickyExecutionFooter_DockedAtBottomAcrossWind
 
     auto* execBtn = widget_->executeButton();
     auto* execGroup = widget_->findChild<QGroupBox*>(QStringLiteral("workbenchExecutionGroup"));
-    auto* pollCheck = widget_->findChild<QCheckBox*>(QStringLiteral("workbenchPollCheck"));
+    auto* pollCheck = widget_->findChild<QAbstractButton*>(QStringLiteral("workbenchPollCheck"));
     auto* rawText = widget_->findChild<QPlainTextEdit*>(QStringLiteral("workbenchRawTextEdit"));
     ASSERT_NE(execBtn, nullptr);
     ASSERT_NE(execGroup, nullptr);
@@ -877,7 +877,7 @@ TEST_F(ModbusWorkbenchWidgetTest, PresenterRejection_RollsBackPollingStateAndBut
     auto* execBtn = widget_->findChild<QPushButton*>(QStringLiteral("workbenchExecuteBtn"));
     ASSERT_NE(execBtn, nullptr);
     EXPECT_EQ(execBtn->text(), QStringLiteral("Execute (F5)"));
-    auto* pollCheck = widget_->findChild<QCheckBox*>(QStringLiteral("workbenchPollCheck"));
+    auto* pollCheck = widget_->findChild<QAbstractButton*>(QStringLiteral("workbenchPollCheck"));
     ASSERT_NE(pollCheck, nullptr);
     EXPECT_FALSE(pollCheck->isChecked());
 }
@@ -955,6 +955,66 @@ TEST_F(ModbusWorkbenchWidgetTest, PaletteChange_AdaptsColorsForDarkAndLightModes
     EXPECT_TRUE(widget_->executeButton()->styleSheet().contains(QStringLiteral("#ffb74d")));
     EXPECT_TRUE(widget_->addressPreviewLabel()->styleSheet().contains(QStringLiteral("#9aa4b2")));
     EXPECT_TRUE(widget_->addressWarningLabel()->styleSheet().contains(QStringLiteral("#f28b82")));
+}
+
+TEST_F(ModbusWorkbenchWidgetTest, SpinBoxesHideArrowsAndNarrowPollRowNeverOverlapsOrClips) {
+    auto* slaveSpin = widget_->findChild<QSpinBox*>(QStringLiteral("workbenchSlaveIdSpin"));
+    auto* qtySpin = widget_->findChild<QSpinBox*>(QStringLiteral("workbenchQuantitySpin"));
+    auto* pollSpin = widget_->findChild<QSpinBox*>(QStringLiteral("workbenchPollIntervalSpin"));
+    auto* pollCheck = widget_->findChild<QAbstractButton*>(QStringLiteral("workbenchPollCheck"));
+    ASSERT_NE(slaveSpin, nullptr);
+    ASSERT_NE(qtySpin, nullptr);
+    ASSERT_NE(pollSpin, nullptr);
+    ASSERT_NE(pollCheck, nullptr);
+
+    EXPECT_EQ(slaveSpin->buttonSymbols(), QAbstractSpinBox::NoButtons);
+    EXPECT_EQ(qtySpin->buttonSymbols(), QAbstractSpinBox::NoButtons);
+    EXPECT_EQ(pollSpin->buttonSymbols(), QAbstractSpinBox::NoButtons);
+
+    widget_->resize(280, 640);
+    widget_->show();
+    QCoreApplication::processEvents();
+
+    EXPECT_GE(pollCheck->width(), pollCheck->sizeHint().width());
+    EXPECT_GE(pollSpin->width(), pollSpin->sizeHint().width());
+    EXPECT_LT(pollCheck->geometry().right(), pollSpin->geometry().left());
+}
+
+TEST_F(ModbusWorkbenchWidgetTest, RightEdgesAlignAcrossSectionsWithAndWithoutVerticalScrollbar) {
+    auto* scroll = widget_->scrollArea();
+    auto* addrGroup = widget_->addressingGroup();
+    auto* writeGroup = widget_->writeGroup();
+    auto* execGroup = widget_->executionGroup();
+    auto* rawBtn = widget_->findChild<QPushButton*>(QStringLiteral("workbenchRawModeBtn"));
+    ASSERT_NE(scroll, nullptr);
+    ASSERT_NE(addrGroup, nullptr);
+    ASSERT_NE(writeGroup, nullptr);
+    ASSERT_NE(execGroup, nullptr);
+    ASSERT_NE(rawBtn, nullptr);
+
+    widget_->resize(340, 720);
+    widget_->show();
+    QCoreApplication::processEvents();
+    EXPECT_FALSE(scroll->verticalScrollBar()->isVisible());
+
+    auto rightInWidget = [this](const QWidget* w) {
+        return w->mapTo(widget_.get(), QPoint(w->width(), 0)).x();
+    };
+    const int tallExecRight = rightInWidget(execGroup);
+    EXPECT_NEAR(rightInWidget(addrGroup), rightInWidget(writeGroup), 1);
+    EXPECT_NEAR(rightInWidget(writeGroup), tallExecRight, 1);
+    EXPECT_NEAR(tallExecRight, rightInWidget(rawBtn), 1);
+
+    widget_->resize(340, 420);
+    QCoreApplication::processEvents();
+    EXPECT_TRUE(scroll->verticalScrollBar()->isVisible());
+    const int shortExecRight = rightInWidget(execGroup);
+    EXPECT_NEAR(shortExecRight, tallExecRight, 1);
+    EXPECT_NEAR(rightInWidget(addrGroup), rightInWidget(writeGroup), 1);
+    EXPECT_NEAR(rightInWidget(writeGroup), shortExecRight, 1);
+    EXPECT_NEAR(shortExecRight, rightInWidget(rawBtn), 1);
+    EXPECT_GE(widget_->sizeHint().width(), 312);
+    EXPECT_EQ(widget_->minimumWidth(), 280);
 }
 
 

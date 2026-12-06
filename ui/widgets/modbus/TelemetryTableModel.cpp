@@ -54,18 +54,41 @@ int TelemetryTableModel::columnCount(const QModelIndex& parent) const {
 }
 
 QVariant TelemetryTableModel::headerData(int section, Qt::Orientation orientation, int role) const {
-    if (orientation != Qt::Horizontal || role != Qt::DisplayRole) {
+    if (orientation != Qt::Horizontal) {
+        return QAbstractTableModel::headerData(section, orientation, role);
+    }
+
+    if (role == Qt::TextAlignmentRole && section == ColPayload) {
+        return static_cast<int>(Qt::AlignLeft | Qt::AlignVCenter);
+    }
+
+    if (role == Qt::ToolTipRole) {
+        switch (section) {
+        case ColTimestamp: return tr("Timestamp (ms)");
+        case ColDirection: return tr("Direction (TX / RX / SYS)");
+        case ColLength:    return tr("Length (bytes)");
+        case ColPayload:
+            return protocolType_ == ::modbus::parser::ProtocolType::Ascii
+                ? tr("Message ASCII / Summary")
+                : tr("Message HEX / Summary");
+        case ColStatus:    return tr("Status");
+        default:           return QVariant();
+        }
+    }
+
+    if (role != Qt::DisplayRole) {
         return QAbstractTableModel::headerData(section, orientation, role);
     }
 
     switch (section) {
-    case ColTimestamp: return tr("Timestamp (ms)");
-    case ColDirection: return tr("Direction");
-    case ColLength:    return tr("Length");
+    case ColTimestamp: return compactHeaders_ ? tr("Time") : tr("Timestamp (ms)");
+    case ColDirection: return compactHeaders_ ? tr("Dir") : tr("Direction");
+    case ColLength:    return compactHeaders_ ? tr("Len") : tr("Length");
     case ColPayload:
-        return protocolType_ == ::modbus::parser::ProtocolType::Ascii
-            ? tr("Message ASCII / Summary")
-            : tr("Message HEX / Summary");
+        if (protocolType_ == ::modbus::parser::ProtocolType::Ascii) {
+            return compactHeaders_ ? tr("ASCII / Summary") : tr("Message ASCII / Summary");
+        }
+        return compactHeaders_ ? tr("HEX / Summary") : tr("Message HEX / Summary");
     case ColStatus:    return tr("Status");
     default:           return QVariant();
     }
@@ -222,6 +245,14 @@ void TelemetryTableModel::setProtocolType(::modbus::parser::ProtocolType protoco
     if (!rows_.empty()) {
         emit dataChanged(index(0, ColPayload), index(rowCount() - 1, ColPayload), {Qt::DisplayRole});
     }
+}
+
+void TelemetryTableModel::setCompactHeaders(bool compact) {
+    if (compactHeaders_ == compact) {
+        return;
+    }
+    compactHeaders_ = compact;
+    emit headerDataChanged(Qt::Horizontal, 0, ColumnCount - 1);
 }
 
 void TelemetryTableModel::setDarkMode(bool dark) {
