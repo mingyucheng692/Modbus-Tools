@@ -142,7 +142,7 @@ std::optional<QByteArray> resolveWritePayload(const FrameBuildRequest& req, QStr
         }
         const auto bytes = parseBuilderRegisters(rawText, req.dataFormatIndex, 1);
         if (bytes && (*bytes == QByteArray::fromHex("FF00") || *bytes == QByteArray::fromHex("0000"))) {
-            return *bytes;
+            return bytes;
         }
         if (errorMsg) *errorMsg = trBld("Invalid coil value. Use ON/OFF, 1/0, or FF00/0000 in the selected format.");
         return std::nullopt;
@@ -157,7 +157,7 @@ std::optional<QByteArray> resolveWritePayload(const FrameBuildRequest& req, QStr
         return bytes;
     }
     if (req.functionCode == base::FunctionCode::WriteMultipleCoils) {
-        const QByteArray payload = parseWriteMultipleCoilsPayload(rawText, req.dataFormatIndex, req.quantity);
+        QByteArray payload = parseWriteMultipleCoilsPayload(rawText, req.dataFormatIndex, req.quantity);
         if (payload.isEmpty()) {
             if (errorMsg) *errorMsg = trBld("Invalid coil data or count. Use packed Hex bytes or one Decimal/Binary 0 or 1 per coil.");
             return std::nullopt;
