@@ -8,12 +8,12 @@
 #include "widgets/GenericInputWidget.h"
 #include "widgets/CollapsibleSection.h"
 
-#include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QListView>
+#include <QPushButton>
 #include <QScrollArea>
 #include <QSignalSpy>
 #include <QSplitter>
@@ -23,10 +23,10 @@ namespace ui::views::serial {
 
 namespace {
 
-QCheckBox* findCheckBoxByText(QWidget& root, const QString& text) {
-    for (auto* box : root.findChildren<QCheckBox*>()) {
-        if (box->text() == text) {
-            return box;
+QPushButton* findButtonByText(QWidget& root, const QString& text) {
+    for (auto* btn : root.findChildren<QPushButton*>()) {
+        if (btn->text() == text) {
+            return btn;
         }
     }
     return nullptr;
@@ -81,14 +81,14 @@ TEST(SerialPageTest, LoadsAndSavesDtrRtsWithCanonicalKeys) {
     settings.setValue(core::common::settings_keys::kSerialRts, false);
 
     SerialPage view(&settings);
-    QCheckBox* dtrCheck = findCheckBoxByText(view, QStringLiteral("DTR"));
-    QCheckBox* rtsCheck = findCheckBoxByText(view, QStringLiteral("RTS"));
-    ASSERT_NE(dtrCheck, nullptr);
-    ASSERT_NE(rtsCheck, nullptr);
-    EXPECT_TRUE(dtrCheck->isChecked());
-    EXPECT_FALSE(rtsCheck->isChecked());
+    auto* dtrBtn = findButtonByText(view, QStringLiteral("DTR"));
+    auto* rtsBtn = findButtonByText(view, QStringLiteral("RTS"));
+    ASSERT_NE(dtrBtn, nullptr);
+    ASSERT_NE(rtsBtn, nullptr);
+    EXPECT_TRUE(dtrBtn->isChecked());
+    EXPECT_FALSE(rtsBtn->isChecked());
 
-    rtsCheck->setChecked(true);
+    rtsBtn->setChecked(true);
     EXPECT_TRUE(settings.value(core::common::settings_keys::kSerialRts).toBool());
 }
 
@@ -251,11 +251,11 @@ TEST(SerialPageTest, HardwareFlowControlDisablesRtsCheckboxAndSkipsSetRtsOnOpen)
     settings.setValue(core::common::settings_keys::kSerialRts, true);
 
     SerialPage view(&settings);
-    QCheckBox* dtrCheck = findCheckBoxByText(view, QStringLiteral("DTR"));
-    QCheckBox* rtsCheck = findCheckBoxByText(view, QStringLiteral("RTS"));
-    ASSERT_NE(dtrCheck, nullptr);
-    ASSERT_NE(rtsCheck, nullptr);
-    EXPECT_FALSE(rtsCheck->isEnabled());
+    auto* dtrBtn = findButtonByText(view, QStringLiteral("DTR"));
+    auto* rtsBtn = findButtonByText(view, QStringLiteral("RTS"));
+    ASSERT_NE(dtrBtn, nullptr);
+    ASSERT_NE(rtsBtn, nullptr);
+    EXPECT_FALSE(rtsBtn->isEnabled());
 
     QSignalSpy controlSpy(&view, &SerialPage::serialControlLinesApplied);
     ASSERT_TRUE(QMetaObject::invokeMethod(
@@ -263,8 +263,8 @@ TEST(SerialPageTest, HardwareFlowControlDisablesRtsCheckboxAndSkipsSetRtsOnOpen)
         Q_ARG(io::ChannelState, io::ChannelState::Open),
         Q_ARG(quint64, quint64(0))));
 
-    EXPECT_TRUE(dtrCheck->isEnabled());
-    EXPECT_FALSE(rtsCheck->isEnabled());
+    EXPECT_TRUE(dtrBtn->isEnabled());
+    EXPECT_FALSE(rtsBtn->isEnabled());
     ASSERT_EQ(controlSpy.count(), 1);
     EXPECT_TRUE(controlSpy.at(0).at(0).toBool());
     EXPECT_FALSE(controlSpy.at(0).at(1).toBool());
@@ -278,7 +278,7 @@ TEST(SerialPageTest, HardwareFlowControlDisablesRtsCheckboxAndSkipsSetRtsOnOpen)
             break;
         }
     }
-    EXPECT_TRUE(rtsCheck->isEnabled());
+    EXPECT_TRUE(rtsBtn->isEnabled());
 }
 
 } // namespace ui::views::serial

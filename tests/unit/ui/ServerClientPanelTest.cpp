@@ -27,7 +27,7 @@ TEST(ServerClientPanel, TracksClientsAndSelectionState)
     auto* list = panel.findChild<QListWidget*>(QStringLiteral("serverClientList"));
     auto* summaryLabel = panel.findChild<QLabel*>(QStringLiteral("serverClientSummaryLabel"));
     auto* emptyLabel = panel.findChild<QLabel*>(QStringLiteral("serverClientEmptyLabel"));
-    auto* broadcastCheck = panel.findChild<QCheckBox*>(QStringLiteral("serverBroadcastCheck"));
+    auto* broadcastBtn = panel.findChild<QPushButton*>(QStringLiteral("serverBroadcastBtn"));
     auto* disconnectSelectedButton =
         panel.findChild<QPushButton*>(QStringLiteral("serverDisconnectSelectedButton"));
     auto* disconnectAllButton =
@@ -36,7 +36,7 @@ TEST(ServerClientPanel, TracksClientsAndSelectionState)
     ASSERT_NE(list, nullptr);
     ASSERT_NE(summaryLabel, nullptr);
     ASSERT_NE(emptyLabel, nullptr);
-    ASSERT_NE(broadcastCheck, nullptr);
+    ASSERT_NE(broadcastBtn, nullptr);
     ASSERT_NE(disconnectSelectedButton, nullptr);
     ASSERT_NE(disconnectAllButton, nullptr);
     EXPECT_EQ(panel.findChild<QLabel*>(QStringLiteral("serverClientSelectionHintLabel")), nullptr);
@@ -56,14 +56,14 @@ TEST(ServerClientPanel, TracksClientsAndSelectionState)
     list->setCurrentRow(1, QItemSelectionModel::ClearAndSelect);
     EXPECT_EQ(panel.selectedClientIds(), QList<int>({2}));
 
-    broadcastCheck->setChecked(true);
+    broadcastBtn->setChecked(true);
     EXPECT_TRUE(panel.broadcastEnabled());
     EXPECT_FALSE(list->isEnabled());
     EXPECT_FALSE(disconnectSelectedButton->isEnabled());
     EXPECT_TRUE(disconnectAllButton->isEnabled());
     EXPECT_TRUE(summaryLabel->text().contains(QStringLiteral("all clients")));
 
-    broadcastCheck->setChecked(false);
+    broadcastBtn->setChecked(false);
     EXPECT_TRUE(disconnectSelectedButton->isEnabled());
 
     EXPECT_TRUE(panel.removeClient(1));
@@ -125,16 +125,16 @@ TEST(ServerClientPanel, TargetSelectionChangedAndQuery)
     EXPECT_EQ(targetSpy.last().at(1).toBool(), false);
 
     auto* list = panel.findChild<QListWidget*>(QStringLiteral("serverClientList"));
-    auto* broadcastCheck = panel.findChild<QCheckBox*>(QStringLiteral("serverBroadcastCheck"));
+    auto* broadcastBtn = panel.findChild<QPushButton*>(QStringLiteral("serverBroadcastBtn"));
     ASSERT_NE(list, nullptr);
-    ASSERT_NE(broadcastCheck, nullptr);
+    ASSERT_NE(broadcastBtn, nullptr);
 
     list->clearSelection();
     EXPECT_FALSE(panel.hasTargetClients());
     EXPECT_EQ(targetSpy.last().at(0).toBool(), false);
     EXPECT_EQ(targetSpy.last().at(1).toBool(), false);
 
-    broadcastCheck->setChecked(true);
+    broadcastBtn->setChecked(true);
     EXPECT_TRUE(panel.hasTargetClients());
     EXPECT_EQ(targetSpy.last().at(0).toBool(), true);
     EXPECT_EQ(targetSpy.last().at(1).toBool(), true);

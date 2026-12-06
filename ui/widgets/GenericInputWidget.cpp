@@ -6,7 +6,6 @@
 #include "common/ThemeUi.h"
 #include "infra/config/ISettingsService.h"
 #include <QButtonGroup>
-#include <QCheckBox>
 #include <QComboBox>
 #include <QEvent>
 #include <QHBoxLayout>
@@ -119,9 +118,10 @@ void GenericInputWidget::setupUi() {
     encodingCombo_->addItem(QStringLiteral("ASCII"), QVariant(3));
     controlLayout->addWidget(encodingCombo_);
 
-    autoSendCheck_ = new QCheckBox(this);
-    autoSendCheck_->setObjectName(QStringLiteral("genericInputAutoSendCheck"));
-    controlLayout->addWidget(autoSendCheck_);
+    autoSendBtn_ = new QPushButton(this);
+    autoSendBtn_->setObjectName(QStringLiteral("genericInputAutoSendBtn"));
+    autoSendBtn_->setCheckable(true);
+    controlLayout->addWidget(autoSendBtn_);
 
     intervalSpin_ = new QSpinBox(this);
     intervalSpin_->setObjectName(QStringLiteral("genericInputIntervalSpin"));
@@ -150,6 +150,7 @@ void GenericInputWidget::setupUi() {
 
     clearBtn_ = new QPushButton(this);
     clearBtn_->setObjectName(QStringLiteral("genericInputClearBtn"));
+    clearBtn_->setFlat(true);
     controlLayout->addWidget(clearBtn_);
 
     sendBtn_ = new QPushButton(this);
@@ -176,10 +177,10 @@ void GenericInputWidget::setupConnections() {
     });
     connect(formatGroup_, &QButtonGroup::idClicked, this, &GenericInputWidget::onModeToggled);
     connect(formatBtn_, &QPushButton::clicked, this, &GenericInputWidget::onFormatClicked);
-    connect(autoSendCheck_, &QCheckBox::toggled, this, &GenericInputWidget::onAutoSendToggled);
-    connect(autoSendCheck_, &QCheckBox::toggled, this, &GenericInputWidget::saveSettings);
+    connect(autoSendBtn_, &QPushButton::toggled, this, &GenericInputWidget::onAutoSendToggled);
+    connect(autoSendBtn_, &QPushButton::toggled, this, &GenericInputWidget::saveSettings);
     connect(intervalSpin_, qOverload<int>(&QSpinBox::valueChanged), this, [this](int val) {
-        if (autoSendCheck_ && autoSendCheck_->isChecked()) {
+        if (autoSendBtn_ && autoSendBtn_->isChecked()) {
             emit autoSendIntervalChanged(val);
         }
         saveSettings();
@@ -214,6 +215,11 @@ void GenericInputWidget::applyThemeStyles() {
             ? ui::common::theme_ui::inputErrorBorderStyleSheet(pal, QStringLiteral("QTextEdit"))
             : QString());
     }
+    const QString infoToggle = ui::common::theme_ui::checkableToggleStyleSheet(
+        pal, ui::common::theme_ui::ToggleTone::Info);
+    if (hexBtn_) hexBtn_->setStyleSheet(infoToggle);
+    if (asciiBtn_) asciiBtn_->setStyleSheet(infoToggle);
+    if (autoSendBtn_) autoSendBtn_->setStyleSheet(infoToggle);
     updateSendButtonState();
     updateStatusHint();
 }
@@ -241,13 +247,15 @@ void GenericInputWidget::updateSendButtonState() {
         sendBtn_->setText(tr("Stop (Esc)"));
         sendBtn_->setToolTip(tr("Stop auto-send (Esc)"));
         sendBtn_->setEnabled(true);
-        sendBtn_->setStyleSheet(ui::common::theme_ui::colorTextStyleSheet(
-            ui::common::theme_ui::errorTextColor(palette()), true));
+        const QString errHex = ui::common::theme_ui::errorTextColor(palette()).name(QColor::HexRgb);
+        sendBtn_->setStyleSheet(QStringLiteral(
+            "QPushButton { border: 1px solid %1; color: %1; font-weight: 600; border-radius: 3px; padding: 3px 10px; }")
+            .arg(errHex));
     } else {
         sendBtn_->setText(tr("Send"));
         sendBtn_->setToolTip(sendControlsEnabled_ ? tr("Send data (Ctrl+Enter)") : disabledTooltip_);
         sendBtn_->setEnabled(sendControlsEnabled_);
-        sendBtn_->setStyleSheet(QString());
+        sendBtn_->setStyleSheet(ui::common::theme_ui::primaryActionStyleSheet(palette()));
     }
     if (stopShortcut_) {
         stopShortcut_->setEnabled(autoSendRunning_);
@@ -344,7 +352,7 @@ void GenericInputWidget::loadSettings() {
     {
         QSignalBlocker b1(hexBtn_);
         QSignalBlocker b2(asciiBtn_);
-        QSignalBlocker b3(autoSendCheck_);
+        QSignalBlocker b3(autoSendBtn_);
         QSignalBlocker b4(intervalSpin_);
         QSignalBlocker b5(lineEndingCombo_);
         QSignalBlocker b6(encodingCombo_);
@@ -354,7 +362,7 @@ void GenericInputWidget::loadSettings() {
             hexBtn_->setChecked(true);
         }
         // Poka-Yoke: auto-send is never auto-enabled on load for safety
-        autoSendCheck_->setChecked(false);
+        autoSendBtn_->setChecked(false);
         autoSendRunning_ = false;
         intervalSpin_->setValue(intervalMs);
         intervalSpin_->setEnabled(false);
@@ -376,7 +384,7 @@ void GenericInputWidget::saveSettings() {
     const QString format = (hexBtn_ && hexBtn_->isChecked())
         ? QStringLiteral("hex") : QStringLiteral("ascii");
     settingsService_->setValue(settingsGroup_ + "/format", format);
-    settingsService_->setValue(settingsGroup_ + "/autoSend", autoSendCheck_->isChecked());
+    settingsService_->setValue(settingsGroup_ + "/autoSend", autoSendBtn_->isChecked());
     settingsService_->setValue(settingsGroup_ + "/intervalMs", intervalSpin_->value());
     settingsService_->setValue(settingsGroup_ + "/lineEnding", lineEndingCombo_->currentData().toInt());
     settingsService_->setValue(settingsGroup_ + "/encoding", encodingCombo_->currentData().toInt());
@@ -452,14 +460,14 @@ void GenericInputWidget::fillPayload(const QByteArray& data, bool asHex) {
 void GenericInputWidget::setSendControlsEnabled(bool enabled, const QString& disabledTooltip) {
     sendControlsEnabled_ = enabled;
     disabledTooltip_ = disabledTooltip;
-    if (autoSendCheck_) {
-        autoSendCheck_->setEnabled(enabled);
-        if (!enabled && autoSendCheck_->isChecked()) {
-            autoSendCheck_->setChecked(false);
+    if (autoSendBtn_) {
+        autoSendBtn_->setEnabled(enabled);
+        if (!enabled && autoSendBtn_->isChecked()) {
+            autoSendBtn_->setChecked(false);
         }
     }
     if (intervalSpin_) {
-        intervalSpin_->setEnabled(enabled && autoSendCheck_ && autoSendCheck_->isChecked());
+        intervalSpin_->setEnabled(enabled && autoSendBtn_ && autoSendBtn_->isChecked());
     }
     updateSendButtonState();
     updateStatusHint();
@@ -505,8 +513,8 @@ void GenericInputWidget::onStopAutoSendTriggered() {
     if (!autoSendRunning_) {
         return;
     }
-    if (autoSendCheck_ && autoSendCheck_->isChecked()) {
-        autoSendCheck_->setChecked(false);
+    if (autoSendBtn_ && autoSendBtn_->isChecked()) {
+        autoSendBtn_->setChecked(false);
         return;
     }
     setAutoSendEnabled(false);
@@ -515,9 +523,9 @@ void GenericInputWidget::onStopAutoSendTriggered() {
 
 void GenericInputWidget::setAutoSendEnabled(bool enabled) {
     autoSendRunning_ = enabled && sendControlsEnabled_;
-    if (autoSendCheck_) {
-        QSignalBlocker blocker(autoSendCheck_);
-        autoSendCheck_->setChecked(enabled);
+    if (autoSendBtn_) {
+        QSignalBlocker blocker(autoSendBtn_);
+        autoSendBtn_->setChecked(enabled);
     }
     if (intervalSpin_) {
         intervalSpin_->setEnabled(autoSendRunning_);
@@ -526,7 +534,7 @@ void GenericInputWidget::setAutoSendEnabled(bool enabled) {
 }
 
 bool GenericInputWidget::isAutoSendEnabled() const {
-    return autoSendCheck_ && autoSendCheck_->isChecked();
+    return autoSendBtn_ && autoSendBtn_->isChecked();
 }
 
 void GenericInputWidget::applyHistoryEntry(const HistoryEntry& entry) {
@@ -649,9 +657,9 @@ void GenericInputWidget::retranslateUi() {
         formatBtn_->setText(tr("Format"));
         formatBtn_->setToolTip(tr("Format HEX bytes with uppercase space-separated pairs"));
     }
-    if (autoSendCheck_) {
-        autoSendCheck_->setText(tr("Auto Send"));
-        autoSendCheck_->setToolTip(tr("Send repeatedly at fixed interval"));
+    if (autoSendBtn_) {
+        autoSendBtn_->setText(tr("Auto"));
+        autoSendBtn_->setToolTip(tr("Send repeatedly at fixed interval"));
     }
     if (intervalSpin_) {
         intervalSpin_->setSuffix(tr(" ms"));

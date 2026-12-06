@@ -2410,7 +2410,7 @@ Choose update method:</source>
     <message>
         <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="823"/>
         <source>Start delimiter &apos;:&apos;</source>
-        <translation>起始分隔符 ':'</translation>
+        <translation>起始分隔符 &apos;:&apos;</translation>
     </message>
     <message>
         <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="824"/>
@@ -3522,27 +3522,27 @@ Choose update method:</source>
 <context>
     <name>ui::views::serial::SerialPage</name>
     <message>
-        <location filename="../views/serial/SerialPage.cpp" line="56"/>
+        <location filename="../views/serial/SerialPage.cpp" line="57"/>
         <source>Connection lost unexpectedly</source>
         <translation>连接意外断开</translation>
     </message>
     <message>
-        <location filename="../views/serial/SerialPage.cpp" line="188"/>
+        <location filename="../views/serial/SerialPage.cpp" line="194"/>
         <source>Connected: %1</source>
         <translation>已连接: %1</translation>
     </message>
     <message>
-        <location filename="../views/serial/SerialPage.cpp" line="215"/>
+        <location filename="../views/serial/SerialPage.cpp" line="232"/>
         <source>RTS is managed automatically when Hardware Flow Control (RTS/CTS) is active</source>
         <translation>启用硬件流控 (RTS/CTS) 时由系统自动管理 RTS</translation>
     </message>
     <message>
-        <location filename="../views/serial/SerialPage.cpp" line="216"/>
+        <location filename="../views/serial/SerialPage.cpp" line="233"/>
         <source>Request To Send (available while serial port is open)</source>
         <translation>请求发送 (串口打开时可用)</translation>
     </message>
     <message>
-        <location filename="../views/serial/SerialPage.cpp" line="250"/>
+        <location filename="../views/serial/SerialPage.cpp" line="267"/>
         <source>Data Terminal Ready (available while serial port is open)</source>
         <translation>数据终端就绪 (串口打开时可用)</translation>
     </message>
@@ -3573,204 +3573,229 @@ Choose update method:</source>
 <context>
     <name>ui::widgets::ByteMonitorWidget</name>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="588"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="652"/>
         <source>Copy</source>
         <translation>复制</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="550"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="614"/>
         <source>Cannot write file: %1 (%2)</source>
         <translation>无法写入文件：%1 (%2)</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="534"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="598"/>
         <source>Log model unavailable</source>
         <translation>日志模型不可用</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="591"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="655"/>
         <source>Copy Payload</source>
         <translation>复制载荷</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="600"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="664"/>
         <source>Fill to Send</source>
         <translation>回填到发送区</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="605"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="669"/>
         <source>Resend</source>
         <translation>重新发送</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="612"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="676"/>
         <source>Reply to Peer</source>
         <translation>回复该对端</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="648"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="712"/>
         <source>[%1] [TX] %2</source>
         <translation>[%1] [TX] %2</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="654"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="718"/>
         <source>[%1] [RX] %2</source>
         <translation>[%1] [RX] %2</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="659"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="723"/>
         <source>[INFO] %1</source>
         <translation>[INFO] %1</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="659"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="723"/>
         <source>[%1] [INFO] %2</source>
         <translation>[%1] [信息] %2</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="667"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="731"/>
         <source>[ERROR] %1</source>
         <translation>[ERROR] %1</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="667"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="731"/>
         <source>[%1] [ERROR] %2</source>
         <translation>[%1] [ERROR] %2</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="879"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="966"/>
+        <source>[PAUSED]</source>
+        <translation>[已暂停]</translation>
+    </message>
+    <message>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="969"/>
         <source>Reset</source>
         <translation>重置</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="663"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="727"/>
         <source>[WARN] %1</source>
         <translation>[WARN] %1</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="663"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="727"/>
         <source>[%1] [WARN] %2</source>
         <translation>[%1] [警告] %2</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="544"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="608"/>
         <source>Text Files (*.txt);;All Files (*)</source>
         <translation>文本文件 (*.txt);;所有文件 (*)</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="543"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="607"/>
         <source>Save Log</source>
         <translation>保存日志</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="648"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="712"/>
         <source>[TX] %1</source>
         <translation>[TX] %1</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="654"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="718"/>
         <source>[RX] %1</source>
         <translation>[RX] %1</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="702"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="766"/>
         <source>Paused overflow: dropped %1 buffered log entries</source>
         <translation>暂停缓冲溢出：已丢弃 %1 条缓冲日志</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="856"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="935"/>
         <source>HEX</source>
         <translation>十六进制 (HEX)</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="857"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="936"/>
         <source>ASCII</source>
         <translation>ASCII</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="858"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="937"/>
         <source>HEX+ASCII</source>
         <translation>HEX+ASCII</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="863"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="942"/>
         <source>Absolute</source>
         <translation>绝对时间</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="864"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="943"/>
         <source>Relative</source>
         <translation>相对时间</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="865"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="944"/>
         <source>None</source>
         <translation>无</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="869"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="948"/>
         <source>Receive text decoding</source>
         <translation>接收文本解码</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="871"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="953"/>
+        <source>All</source>
+        <translation>全部</translation>
+    </message>
+    <message>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="954"/>
         <source>TX</source>
         <translation>发送</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="872"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="955"/>
         <source>RX</source>
         <translation>接收</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="873"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="956"/>
+        <source>TX + RX</source>
+        <translation>TX + RX</translation>
+    </message>
+    <message>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="957"/>
         <source>SYS</source>
         <translation>SYS</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="874"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="958"/>
+        <source>Warn &amp; Err</source>
+        <translation>警告与错误</translation>
+    </message>
+    <message>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="961"/>
+        <source>Filter log entries by direction or severity</source>
+        <translation>按方向或级别过滤日志条目</translation>
+    </message>
+    <message>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="963"/>
         <source>Filter...</source>
         <translation>过滤...</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="875"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="964"/>
         <source>Auto Scroll</source>
         <translation>自动滚动</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="512"/>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="876"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="573"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="965"/>
         <source>Resume</source>
         <translation>继续</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="512"/>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="876"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="573"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="965"/>
         <source>Pause</source>
         <translation>暂停</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="759"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="846"/>
         <source>TX: %1 (%2)</source>
         <translation>TX: %1 (%2)</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="763"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="850"/>
         <source>RX: %1 (%2)</source>
         <translation>RX: %1 (%2)</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="768"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="855"/>
         <source>Dropped: %1</source>
         <translation>丢弃: %1</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="877"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="967"/>
         <source>Clear</source>
         <translation>清除</translation>
     </message>
     <message>
-        <location filename="../widgets/ByteMonitorWidget.cpp" line="878"/>
+        <location filename="../widgets/ByteMonitorWidget.cpp" line="968"/>
         <source>Save</source>
         <translation>保存</translation>
     </message>
@@ -3976,163 +4001,163 @@ You are solely responsible for all operations.</source>
 <context>
     <name>ui::widgets::GenericInputWidget</name>
     <message>
-        <location filename="../widgets/GenericInputWidget.cpp" line="645"/>
+        <location filename="../widgets/GenericInputWidget.cpp" line="653"/>
         <source>Enter data to send...</source>
         <translation>输入要发送的数据...</translation>
     </message>
     <message>
-        <location filename="../widgets/GenericInputWidget.cpp" line="646"/>
+        <location filename="../widgets/GenericInputWidget.cpp" line="654"/>
         <source>HEX</source>
         <translation>十六进制 (HEX)</translation>
     </message>
     <message>
-        <location filename="../widgets/GenericInputWidget.cpp" line="647"/>
-        <location filename="../widgets/GenericInputWidget.cpp" line="681"/>
+        <location filename="../widgets/GenericInputWidget.cpp" line="655"/>
+        <location filename="../widgets/GenericInputWidget.cpp" line="689"/>
         <source>ASCII</source>
         <translation>ASCII</translation>
     </message>
     <message>
-        <location filename="../widgets/GenericInputWidget.cpp" line="653"/>
-        <source>Auto Send</source>
-        <translation>自动发送</translation>
-    </message>
-    <message>
-        <location filename="../widgets/GenericInputWidget.cpp" line="654"/>
+        <location filename="../widgets/GenericInputWidget.cpp" line="662"/>
         <source>Send repeatedly at fixed interval</source>
         <translation>按固定时间间隔循环发送</translation>
     </message>
     <message>
-        <location filename="../widgets/GenericInputWidget.cpp" line="657"/>
+        <location filename="../widgets/GenericInputWidget.cpp" line="665"/>
         <source> ms</source>
         <translation> 毫秒</translation>
     </message>
     <message>
-        <location filename="../widgets/GenericInputWidget.cpp" line="658"/>
+        <location filename="../widgets/GenericInputWidget.cpp" line="666"/>
         <source>Auto-send interval (ms)</source>
         <translation>自动发送间隔 (ms)</translation>
     </message>
     <message>
-        <location filename="../widgets/GenericInputWidget.cpp" line="247"/>
+        <location filename="../widgets/GenericInputWidget.cpp" line="255"/>
         <source>Send</source>
         <translation>发送</translation>
     </message>
     <message>
-        <location filename="../widgets/GenericInputWidget.cpp" line="35"/>
-        <location filename="../widgets/GenericInputWidget.cpp" line="392"/>
+        <location filename="../widgets/GenericInputWidget.cpp" line="34"/>
+        <location filename="../widgets/GenericInputWidget.cpp" line="400"/>
         <source>Payload cannot be empty</source>
         <translation>发送载荷不能为空</translation>
     </message>
     <message>
-        <location filename="../widgets/GenericInputWidget.cpp" line="37"/>
+        <location filename="../widgets/GenericInputWidget.cpp" line="36"/>
         <source>Invalid HEX character &apos;%1&apos; detected</source>
-        <translation>检测到无效的 HEX 字符 '%1'</translation>
+        <translation>检测到无效的 HEX 字符 &apos;%1&apos;</translation>
     </message>
     <message>
-        <location filename="../widgets/GenericInputWidget.cpp" line="39"/>
+        <location filename="../widgets/GenericInputWidget.cpp" line="38"/>
         <source>HEX payload must contain an even number of digits</source>
         <translation>HEX 载荷必须包含偶数个十六进制字符</translation>
     </message>
     <message>
-        <location filename="../widgets/GenericInputWidget.cpp" line="241"/>
+        <location filename="../widgets/GenericInputWidget.cpp" line="247"/>
         <source>Stop (Esc)</source>
         <translation>停止 (Esc)</translation>
     </message>
     <message>
-        <location filename="../widgets/GenericInputWidget.cpp" line="242"/>
+        <location filename="../widgets/GenericInputWidget.cpp" line="248"/>
         <source>Stop auto-send (Esc)</source>
         <translation>停止自动发送 (Esc)</translation>
     </message>
     <message>
-        <location filename="../widgets/GenericInputWidget.cpp" line="248"/>
+        <location filename="../widgets/GenericInputWidget.cpp" line="256"/>
         <source>Send data (Ctrl+Enter)</source>
         <translation>发送数据 (Ctrl+Enter)</translation>
     </message>
     <message>
-        <location filename="../widgets/GenericInputWidget.cpp" line="269"/>
+        <location filename="../widgets/GenericInputWidget.cpp" line="277"/>
         <source>Disconnected</source>
         <translation>未连接</translation>
     </message>
     <message>
-        <location filename="../widgets/GenericInputWidget.cpp" line="276"/>
+        <location filename="../widgets/GenericInputWidget.cpp" line="284"/>
         <source>0 B | Ready</source>
         <translation>0 B | 就绪</translation>
     </message>
     <message>
-        <location filename="../widgets/GenericInputWidget.cpp" line="289"/>
+        <location filename="../widgets/GenericInputWidget.cpp" line="297"/>
         <source>%1 B | Ready</source>
         <translation>%1 B | 就緒</translation>
     </message>
     <message>
-        <location filename="../widgets/GenericInputWidget.cpp" line="387"/>
+        <location filename="../widgets/GenericInputWidget.cpp" line="395"/>
         <source>Internal error: input editor missing</source>
         <translation>内部错误：输入编辑器缺失</translation>
     </message>
     <message>
-        <location filename="../widgets/GenericInputWidget.cpp" line="649"/>
+        <location filename="../widgets/GenericInputWidget.cpp" line="657"/>
         <source>Format</source>
         <translation>格式化</translation>
     </message>
     <message>
-        <location filename="../widgets/GenericInputWidget.cpp" line="650"/>
+        <location filename="../widgets/GenericInputWidget.cpp" line="658"/>
         <source>Format HEX bytes with uppercase space-separated pairs</source>
         <translation>将 HEX 字节格式化为大写空格分隔</translation>
     </message>
     <message>
         <location filename="../widgets/GenericInputWidget.cpp" line="661"/>
+        <source>Auto</source>
+        <translation>自动</translation>
+    </message>
+    <message>
+        <location filename="../widgets/GenericInputWidget.cpp" line="669"/>
         <source>History</source>
         <translation>历史</translation>
     </message>
     <message>
-        <location filename="../widgets/GenericInputWidget.cpp" line="664"/>
+        <location filename="../widgets/GenericInputWidget.cpp" line="672"/>
         <source>Clear</source>
         <translation>清空</translation>
     </message>
     <message>
-        <location filename="../widgets/GenericInputWidget.cpp" line="674"/>
+        <location filename="../widgets/GenericInputWidget.cpp" line="682"/>
         <source>Line ending appended on send</source>
         <translation>发送时追加的行尾结束符</translation>
     </message>
     <message>
-        <location filename="../widgets/GenericInputWidget.cpp" line="679"/>
+        <location filename="../widgets/GenericInputWidget.cpp" line="687"/>
         <source>UTF-8</source>
         <translation>UTF-8</translation>
     </message>
     <message>
-        <location filename="../widgets/GenericInputWidget.cpp" line="680"/>
+        <location filename="../widgets/GenericInputWidget.cpp" line="688"/>
         <source>Latin-1</source>
         <translation>Latin-1</translation>
     </message>
     <message>
-        <location filename="../widgets/GenericInputWidget.cpp" line="683"/>
+        <location filename="../widgets/GenericInputWidget.cpp" line="691"/>
         <source>Text character encoding</source>
         <translation>文本字符编码</translation>
     </message>
     <message>
-        <location filename="../widgets/GenericInputWidget.cpp" line="662"/>
+        <location filename="../widgets/GenericInputWidget.cpp" line="670"/>
         <source>Recent sent messages</source>
         <translation>最近发送的报文记录</translation>
     </message>
     <message>
-        <location filename="../widgets/GenericInputWidget.cpp" line="109"/>
-        <location filename="../widgets/GenericInputWidget.cpp" line="669"/>
+        <location filename="../widgets/GenericInputWidget.cpp" line="108"/>
+        <location filename="../widgets/GenericInputWidget.cpp" line="677"/>
         <source>No LF</source>
         <translation>无换行</translation>
     </message>
     <message>
-        <location filename="../widgets/GenericInputWidget.cpp" line="110"/>
-        <location filename="../widgets/GenericInputWidget.cpp" line="670"/>
+        <location filename="../widgets/GenericInputWidget.cpp" line="109"/>
+        <location filename="../widgets/GenericInputWidget.cpp" line="678"/>
         <source>CR (\r)</source>
         <translation>CR (\r)</translation>
     </message>
     <message>
-        <location filename="../widgets/GenericInputWidget.cpp" line="111"/>
-        <location filename="../widgets/GenericInputWidget.cpp" line="671"/>
+        <location filename="../widgets/GenericInputWidget.cpp" line="110"/>
+        <location filename="../widgets/GenericInputWidget.cpp" line="679"/>
         <source>LF (\n)</source>
         <translation>LF (\n)</translation>
     </message>
     <message>
-        <location filename="../widgets/GenericInputWidget.cpp" line="112"/>
-        <location filename="../widgets/GenericInputWidget.cpp" line="672"/>
+        <location filename="../widgets/GenericInputWidget.cpp" line="111"/>
+        <location filename="../widgets/GenericInputWidget.cpp" line="680"/>
         <source>CRLF (\r\n)</source>
         <translation>CRLF (\r\n)</translation>
     </message>
@@ -4303,7 +4328,7 @@ You are solely responsible for all operations.</source>
         <translation>已连接客户端: %1 | 发送目标: %2</translation>
     </message>
     <message>
-        <location filename="../widgets/ServerClientPanel.cpp" line="307"/>
+        <location filename="../widgets/ServerClientPanel.cpp" line="311"/>
         <source>Client #%1 - %2</source>
         <translation>客户端 #%1 - %2</translation>
     </message>

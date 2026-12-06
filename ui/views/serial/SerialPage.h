@@ -7,8 +7,8 @@
 #include "../../application/ChannelSessionController.h"
 #include "../../../infra/io/IChannel.h"
 
-class QCheckBox;
 class QEvent;
+class QPushButton;
 
 namespace infra::config {
 class ISettingsService;
@@ -49,12 +49,13 @@ public slots:
     void onWorkerError(const QString& deviceHint, io::ChannelErrorCode code, const QString& error);
 
 private slots:
-    void onDtrChanged(bool checked);
-    void onRtsChanged(bool checked);
+    void onDtrToggled(bool enabled);
+    void onRtsToggled(bool enabled);
 
 private:
     void setupUi();
     void setupConnections();
+    void applyThemeStyles();
     void updateSerialControlLinesEnabled(bool serialControlLinesEnabled);
     [[nodiscard]] bool isHardwareFlowControl() const noexcept;
     void retranslateUi();
@@ -68,8 +69,8 @@ private:
     // UI Components
     widgets::SerialConnectionWidget* connectionWidget_ = nullptr;
     QWidget* controlStrip_ = nullptr;
-    QCheckBox* dtrCheck_ = nullptr;
-    QCheckBox* rtsCheck_ = nullptr;
+    QPushButton* dtrBtn_ = nullptr;
+    QPushButton* rtsBtn_ = nullptr;
 
     widgets::ByteMonitorWidget* monitor_ = nullptr;
     widgets::GenericInputWidget* inputWidget_ = nullptr;

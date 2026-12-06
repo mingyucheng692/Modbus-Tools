@@ -7,7 +7,6 @@
 #include <QWidget>
 
 class QButtonGroup;
-class QCheckBox;
 class QComboBox;
 class QEvent;
 class QLabel;
@@ -85,7 +84,7 @@ private:
     QPushButton* formatBtn_ = nullptr;
     QComboBox* lineEndingCombo_ = nullptr;
     QComboBox* encodingCombo_ = nullptr;
-    QCheckBox* autoSendCheck_ = nullptr;
+    QPushButton* autoSendBtn_ = nullptr;
     QSpinBox* intervalSpin_ = nullptr;
     QToolButton* historyBtn_ = nullptr;
     QMenu* historyMenu_ = nullptr;

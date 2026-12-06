@@ -374,7 +374,7 @@ TEST(NetworkDebuggerLoopback, TcpServer_SendReceiveAndStop) {
     auto* panel = view.findChild<ui::widgets::ServerClientPanel*>();
     ASSERT_NE(panel, nullptr);
     ASSERT_TRUE(await([&]() { return panel->hasClients() && peer.state() == QAbstractSocket::ConnectedState; }));
-    panel->findChild<QCheckBox*>()->setChecked(true);
+    panel->findChild<QPushButton*>(QStringLiteral("serverBroadcastBtn"))->setChecked(true);
     view.findChild<ui::widgets::GenericInputWidget*>()->sendRequested(QByteArray::fromHex("12345678"));
     ASSERT_TRUE(await([&]() { return peer.bytesAvailable() >= 4; }));
     EXPECT_EQ(peer.readAll(), QByteArray::fromHex("12345678"));

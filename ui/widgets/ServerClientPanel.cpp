@@ -3,7 +3,6 @@
 #include "ServerClientPanel.h"
 #include "common/ThemeUi.h"
 
-#include <QCheckBox>
 #include <QEvent>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -64,8 +63,8 @@ bool ServerClientPanel::removeClient(int clientId)
         }
     }
 
-    if (clientList_->count() == 0 && broadcastCheck_) {
-        broadcastCheck_->setChecked(false);
+    if (clientList_->count() == 0 && broadcastBtn_) {
+        broadcastBtn_->setChecked(false);
     }
 
     refreshSummary();
@@ -76,8 +75,8 @@ bool ServerClientPanel::removeClient(int clientId)
 void ServerClientPanel::clearClients()
 {
     clientList_->clear();
-    if (broadcastCheck_) {
-        broadcastCheck_->setChecked(false);
+    if (broadcastBtn_) {
+        broadcastBtn_->setChecked(false);
     }
     refreshSummary();
     updateActionState();
@@ -108,7 +107,7 @@ QList<int> ServerClientPanel::allClientIds() const
 
 bool ServerClientPanel::broadcastEnabled() const
 {
-    return broadcastCheck_ && broadcastCheck_->isChecked();
+    return broadcastBtn_ && broadcastBtn_->isChecked();
 }
 
 bool ServerClientPanel::hasClients() const
@@ -127,10 +126,10 @@ void ServerClientPanel::onSelectionChanged()
     updateActionState();
 }
 
-void ServerClientPanel::onBroadcastToggled(bool checked)
+void ServerClientPanel::onBroadcastToggled(bool enabled)
 {
     if (clientList_) {
-        clientList_->setEnabled(!checked && clientList_->count() > 0);
+        clientList_->setEnabled(!enabled && clientList_->count() > 0);
     }
     refreshSummary();
     updateActionState();
@@ -162,10 +161,11 @@ void ServerClientPanel::setupUi()
     summaryLabel_->setWordWrap(true);
     mainLayout->addWidget(summaryLabel_);
 
-    broadcastCheck_ = new QCheckBox(this);
-    broadcastCheck_->setObjectName(QStringLiteral("serverBroadcastCheck"));
-    connect(broadcastCheck_, &QCheckBox::toggled, this, &ServerClientPanel::onBroadcastToggled);
-    mainLayout->addWidget(broadcastCheck_);
+    broadcastBtn_ = new QPushButton(this);
+    broadcastBtn_->setObjectName(QStringLiteral("serverBroadcastBtn"));
+    broadcastBtn_->setCheckable(true);
+    connect(broadcastBtn_, &QPushButton::toggled, this, &ServerClientPanel::onBroadcastToggled);
+    mainLayout->addWidget(broadcastBtn_);
 
     clientList_ = new QListWidget(this);
     clientList_->setObjectName(QStringLiteral("serverClientList"));
@@ -218,8 +218,8 @@ void ServerClientPanel::retranslateUi()
     if (emptyStateLabel_) {
         emptyStateLabel_->setText(tr("Waiting for TCP clients to connect..."));
     }
-    if (broadcastCheck_) {
-        broadcastCheck_->setText(tr("Broadcast To All Clients"));
+    if (broadcastBtn_) {
+        broadcastBtn_->setText(tr("Broadcast To All Clients"));
     }
     if (disconnectSelectedButton_) {
         disconnectSelectedButton_->setText(tr("Disconnect Selected"));
@@ -256,8 +256,8 @@ void ServerClientPanel::updateActionState()
     const bool hasSelection = !selectedClientIds().isEmpty();
     const bool broadcast = broadcastEnabled();
 
-    if (broadcastCheck_) {
-        broadcastCheck_->setEnabled(hasAnyClients);
+    if (broadcastBtn_) {
+        broadcastBtn_->setEnabled(hasAnyClients);
     }
     if (clientList_) {
         clientList_->setEnabled(hasAnyClients && !broadcast);
@@ -280,6 +280,10 @@ void ServerClientPanel::updateActionState()
 
 void ServerClientPanel::applyThemeStyles()
 {
+    if (broadcastBtn_) {
+        broadcastBtn_->setStyleSheet(ui::common::theme_ui::checkableToggleStyleSheet(
+            palette(), ui::common::theme_ui::ToggleTone::Warning));
+    }
     if (emptyStateLabel_) {
         emptyStateLabel_->setStyleSheet(ui::common::theme_ui::colorTextStyleSheet(
             ui::common::theme_ui::mutedTextColor(palette())));

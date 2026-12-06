@@ -7,7 +7,6 @@
 #include "widgets/GenericInputWidget.h"
 
 #include <QApplication>
-#include <QCheckBox>
 #include <QComboBox>
 #include <QDir>
 #include <QEvent>
@@ -136,17 +135,17 @@ TEST(GenericInputWidgetTest, PokaYokeDisablesSendControlsWhileKeepingEditorEdita
 
     auto* inputEdit = widget.findChild<QTextEdit*>(QStringLiteral("genericInputEdit"));
     auto* sendBtn = widget.findChild<QPushButton*>(QStringLiteral("genericInputSendBtn"));
-    auto* autoSendCheck = widget.findChild<QCheckBox*>(QStringLiteral("genericInputAutoSendCheck"));
+    auto* autoSendBtn = widget.findChild<QPushButton*>(QStringLiteral("genericInputAutoSendBtn"));
     ASSERT_NE(inputEdit, nullptr);
     ASSERT_NE(sendBtn, nullptr);
-    ASSERT_NE(autoSendCheck, nullptr);
+    ASSERT_NE(autoSendBtn, nullptr);
 
     widget.setSendControlsEnabled(false, QStringLiteral("Channel not connected"));
     EXPECT_FALSE(sendBtn->isEnabled());
-    EXPECT_FALSE(autoSendCheck->isEnabled());
+    EXPECT_FALSE(autoSendBtn->isEnabled());
     EXPECT_FALSE(inputEdit->isReadOnly());
 
-    autoSendCheck->setChecked(true);
+    autoSendBtn->setChecked(true);
     EXPECT_FALSE(sendBtn->isEnabled());
 }
 
@@ -157,9 +156,9 @@ TEST(GenericInputWidgetTest, LoadSettingsNeverRestoresAutoSendChecked) {
     GenericInputWidget widget(&settings);
     widget.setSettingsGroup(QStringLiteral("testGroup"));
 
-    auto* autoSendCheck = widget.findChild<QCheckBox*>(QStringLiteral("genericInputAutoSendCheck"));
-    ASSERT_NE(autoSendCheck, nullptr);
-    EXPECT_FALSE(autoSendCheck->isChecked());
+    auto* autoSendBtn = widget.findChild<QPushButton*>(QStringLiteral("genericInputAutoSendBtn"));
+    ASSERT_NE(autoSendBtn, nullptr);
+    EXPECT_FALSE(autoSendBtn->isChecked());
 }
 
 TEST(GenericInputWidgetTest, InvalidInputErrorBorderAdaptsToPaletteChange) {
@@ -240,22 +239,22 @@ TEST(GenericInputWidgetTest, AutoSendDualStateButtonAndEscShortcut) {
     GenericInputWidget widget(&settings);
 
     auto* sendBtn = widget.findChild<QPushButton*>(QStringLiteral("genericInputSendBtn"));
-    auto* autoSendCheck = widget.findChild<QCheckBox*>(QStringLiteral("genericInputAutoSendCheck"));
+    auto* autoSendBtn = widget.findChild<QPushButton*>(QStringLiteral("genericInputAutoSendBtn"));
     auto* stopShortcut = widget.findChild<QShortcut*>();
     ASSERT_NE(sendBtn, nullptr);
-    ASSERT_NE(autoSendCheck, nullptr);
+    ASSERT_NE(autoSendBtn, nullptr);
     ASSERT_NE(stopShortcut, nullptr);
 
     EXPECT_EQ(sendBtn->text(), QStringLiteral("Send"));
     EXPECT_FALSE(stopShortcut->isEnabled());
 
-    autoSendCheck->setChecked(true);
+    autoSendBtn->setChecked(true);
     EXPECT_TRUE(sendBtn->text().contains(QStringLiteral("Stop")));
     EXPECT_TRUE(stopShortcut->isEnabled());
 
     // Clicking dual-state Stop button stops auto-send and restores Send state.
     sendBtn->click();
-    EXPECT_FALSE(autoSendCheck->isChecked());
+    EXPECT_FALSE(autoSendBtn->isChecked());
     EXPECT_EQ(sendBtn->text(), QStringLiteral("Send"));
     EXPECT_FALSE(stopShortcut->isEnabled());
 }

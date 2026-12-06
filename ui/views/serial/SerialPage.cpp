@@ -7,10 +7,11 @@
 #include "../../widgets/ByteMonitorWidget.h"
 #include "../../widgets/GenericInputWidget.h"
 #include "../../common/ChannelSessionViewBinding.h"
+#include "../../common/ThemeUi.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
-#include <QCheckBox>
 #include <QEvent>
+#include <QPushButton>
 #include <QSignalBlocker>
 #include <QSplitter>
 
@@ -93,10 +94,16 @@ void SerialPage::setupUi() {
     controlLayout->setContentsMargins(2, 2, 2, 2);
     controlLayout->setSpacing(2);
 
-    dtrCheck_ = new QCheckBox(controlStrip_);
-    rtsCheck_ = new QCheckBox(controlStrip_);
-    controlLayout->addWidget(dtrCheck_);
-    controlLayout->addWidget(rtsCheck_);
+    dtrBtn_ = new QPushButton(controlStrip_);
+    dtrBtn_->setObjectName(QStringLiteral("serialDtrBtn"));
+    dtrBtn_->setCheckable(true);
+    dtrBtn_->setFixedWidth(48);
+    rtsBtn_ = new QPushButton(controlStrip_);
+    rtsBtn_->setObjectName(QStringLiteral("serialRtsBtn"));
+    rtsBtn_->setCheckable(true);
+    rtsBtn_->setFixedWidth(48);
+    controlLayout->addWidget(dtrBtn_);
+    controlLayout->addWidget(rtsBtn_);
     topLayout->addWidget(controlStrip_, 0, Qt::AlignTop);
     mainLayout->addLayout(topLayout);
 
@@ -113,6 +120,7 @@ void SerialPage::setupUi() {
     mainLayout->addWidget(splitter, 1);
 
     setupConnections();
+    applyThemeStyles();
     retranslateUi();
 }
 
@@ -153,14 +161,14 @@ void SerialPage::setupConnections() {
     connect(&sessionCtrl_, &application::ChannelSessionController::errorOccurred,
             this, &SerialPage::onWorkerError);
 
-    connect(dtrCheck_, &QCheckBox::toggled, this, &SerialPage::onDtrChanged);
-    connect(rtsCheck_, &QCheckBox::toggled, this, &SerialPage::onRtsChanged);
+    connect(dtrBtn_, &QPushButton::toggled, this, &SerialPage::onDtrToggled);
+    connect(rtsBtn_, &QPushButton::toggled, this, &SerialPage::onRtsToggled);
 
     if (settingsService_) {
-        const QSignalBlocker dtrBlocker(dtrCheck_);
-        const QSignalBlocker rtsBlocker(rtsCheck_);
-        dtrCheck_->setChecked(settingsService_->value(core::common::settings_keys::kSerialDtr).toBool());
-        rtsCheck_->setChecked(settingsService_->value(core::common::settings_keys::kSerialRts).toBool());
+        const QSignalBlocker dtrBlocker(dtrBtn_);
+        const QSignalBlocker rtsBlocker(rtsBtn_);
+        dtrBtn_->setChecked(settingsService_->value(core::common::settings_keys::kSerialDtr).toBool());
+        rtsBtn_->setChecked(settingsService_->value(core::common::settings_keys::kSerialRts).toBool());
     }
 }
 
@@ -193,10 +201,10 @@ void SerialPage::onSessionSnapshotChanged(const application::SessionUiSnapshot& 
     ui::common::applyCommonSessionSnapshot(snap, inputWidget_, monitor_, milestoneText);
 
     if (snap.state == io::ChannelState::Open) {
-        const bool dtr = dtrCheck_ && dtrCheck_->isChecked();
+        const bool dtr = dtrBtn_ && dtrBtn_->isChecked();
         sessionCtrl_.setDtr(dtr);
         const bool hwFlow = isHardwareFlowControl();
-        const bool rts = !hwFlow && rtsCheck_ && rtsCheck_->isChecked();
+        const bool rts = !hwFlow && rtsBtn_ && rtsBtn_->isChecked();
         if (!hwFlow) {
             sessionCtrl_.setRts(rts);
         }
@@ -204,14 +212,25 @@ void SerialPage::onSessionSnapshotChanged(const application::SessionUiSnapshot& 
     }
 }
 
+void SerialPage::applyThemeStyles() {
+    const QString successToggle = ui::common::theme_ui::checkableToggleStyleSheet(
+        palette(), ui::common::theme_ui::ToggleTone::Success);
+    if (dtrBtn_) {
+        dtrBtn_->setStyleSheet(successToggle);
+    }
+    if (rtsBtn_) {
+        rtsBtn_->setStyleSheet(successToggle);
+    }
+}
+
 void SerialPage::updateSerialControlLinesEnabled(bool serialControlLinesEnabled) {
     const bool hwFlow = isHardwareFlowControl();
-    if (dtrCheck_) {
-        dtrCheck_->setEnabled(serialControlLinesEnabled);
+    if (dtrBtn_) {
+        dtrBtn_->setEnabled(serialControlLinesEnabled);
     }
-    if (rtsCheck_) {
-        rtsCheck_->setEnabled(serialControlLinesEnabled && !hwFlow);
-        rtsCheck_->setToolTip(hwFlow
+    if (rtsBtn_) {
+        rtsBtn_->setEnabled(serialControlLinesEnabled && !hwFlow);
+        rtsBtn_->setToolTip(hwFlow
             ? tr("RTS is managed automatically when Hardware Flow Control (RTS/CTS) is active")
             : tr("Request To Send (available while serial port is open)"));
     }
@@ -222,21 +241,21 @@ bool SerialPage::isHardwareFlowControl() const noexcept {
         && connectionWidget_->getConfig().flowControl == QSerialPort::HardwareControl;
 }
 
-void SerialPage::onDtrChanged(bool checked) {
+void SerialPage::onDtrToggled(bool enabled) {
     if (settingsService_) {
-        settingsService_->setValue(core::common::settings_keys::kSerialDtr, checked);
+        settingsService_->setValue(core::common::settings_keys::kSerialDtr, enabled);
     }
-    sessionCtrl_.setDtr(checked);
+    sessionCtrl_.setDtr(enabled);
 }
 
-void SerialPage::onRtsChanged(bool checked) {
+void SerialPage::onRtsToggled(bool enabled) {
     if (isHardwareFlowControl()) {
         return;
     }
     if (settingsService_) {
-        settingsService_->setValue(core::common::settings_keys::kSerialRts, checked);
+        settingsService_->setValue(core::common::settings_keys::kSerialRts, enabled);
     }
-    sessionCtrl_.setRts(checked);
+    sessionCtrl_.setRts(enabled);
 }
 
 void SerialPage::onWorkerError(const QString& deviceHint, io::ChannelErrorCode code, const QString& error) {
@@ -245,12 +264,12 @@ void SerialPage::onWorkerError(const QString& deviceHint, io::ChannelErrorCode c
 }
 
 void SerialPage::retranslateUi() {
-    if (dtrCheck_) {
-        dtrCheck_->setText(QStringLiteral("DTR"));
-        dtrCheck_->setToolTip(tr("Data Terminal Ready (available while serial port is open)"));
+    if (dtrBtn_) {
+        dtrBtn_->setText(QStringLiteral("DTR"));
+        dtrBtn_->setToolTip(tr("Data Terminal Ready (available while serial port is open)"));
     }
-    if (rtsCheck_) {
-        rtsCheck_->setText(QStringLiteral("RTS"));
+    if (rtsBtn_) {
+        rtsBtn_->setText(QStringLiteral("RTS"));
     }
     updateSerialControlLinesEnabled(sessionCtrl_.currentSnapshot().serialControlLinesEnabled);
 }
@@ -259,6 +278,8 @@ void SerialPage::changeEvent(QEvent* event) {
     if (event->type() == QEvent::LanguageChange) {
         retranslateUi();
         sessionCtrl_.refreshSnapshot();
+    } else if (event->type() == QEvent::PaletteChange) {
+        applyThemeStyles();
     }
     QWidget::changeEvent(event);
 }

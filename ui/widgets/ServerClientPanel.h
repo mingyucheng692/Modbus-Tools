@@ -5,7 +5,6 @@
 #include <QWidget>
 #include <QList>
 
-class QCheckBox;
 class QLabel;
 class QListWidget;
 class QListWidgetItem;
@@ -41,7 +40,7 @@ signals:
 
 private slots:
     void onSelectionChanged();
-    void onBroadcastToggled(bool checked);
+    void onBroadcastToggled(bool enabled);
     void onDisconnectSelectedClicked();
     void onDisconnectAllClicked();
 
@@ -58,7 +57,7 @@ private:
     void changeEvent(QEvent* event) override;
 
     QLabel* summaryLabel_ = nullptr;
-    QCheckBox* broadcastCheck_ = nullptr;
+    QPushButton* broadcastBtn_ = nullptr;
     QListWidget* clientList_ = nullptr;
     QLabel* emptyStateLabel_ = nullptr;
     QPushButton* disconnectSelectedButton_ = nullptr;
