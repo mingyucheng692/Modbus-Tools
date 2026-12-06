@@ -8,11 +8,13 @@
 #include <QButtonGroup>
 #include <QComboBox>
 #include <QEvent>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QMenu>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QShortcut>
 #include <QSignalBlocker>
 #include <QSpinBox>
@@ -26,6 +28,9 @@ namespace ui::widgets {
 namespace {
 
 constexpr int kMaxHistoryEntries = 20;
+constexpr int kControlHexCollapseWidth = 580;
+constexpr int kControlHexExpandWidth = 605;
+constexpr int kControlAsciiExtraWidth = 140;
 
 QString formatHexParseError(const ui::common::byte_codec::HexParseFailure& failure) {
     switch (failure.error) {
@@ -80,49 +85,67 @@ void GenericInputWidget::setupUi() {
     inputEdit_->installEventFilter(this);
     mainLayout->addWidget(inputEdit_, 1);
 
-    auto* controlLayout = new QHBoxLayout();
-    controlLayout->setContentsMargins(0, 0, 0, 0);
-    controlLayout->setSpacing(4);
+    setupControlBar(mainLayout);
 
-    hexBtn_ = new QPushButton(this);
+    stopShortcut_ = new QShortcut(QKeySequence(Qt::Key_Escape), this);
+    stopShortcut_->setContext(Qt::WidgetWithChildrenShortcut);
+    stopShortcut_->setEnabled(false);
+}
+
+void GenericInputWidget::setupControlBar(QVBoxLayout* mainLayout) {
+    controlGrid_ = new QGridLayout();
+    controlGrid_->setContentsMargins(0, 0, 0, 0);
+    controlGrid_->setHorizontalSpacing(4);
+    controlGrid_->setVerticalSpacing(2);
+
+    controlLeft_ = new QWidget(this);
+    auto* leftLayout = new QHBoxLayout(controlLeft_);
+    leftLayout->setContentsMargins(0, 0, 0, 0);
+    leftLayout->setSpacing(4);
+
+    hexBtn_ = new QPushButton(controlLeft_);
     hexBtn_->setObjectName(QStringLiteral("genericInputHexBtn"));
     hexBtn_->setCheckable(true);
     hexBtn_->setChecked(true);
-    asciiBtn_ = new QPushButton(this);
+    asciiBtn_ = new QPushButton(controlLeft_);
     asciiBtn_->setObjectName(QStringLiteral("genericInputAsciiBtn"));
     asciiBtn_->setCheckable(true);
 
     formatGroup_ = new QButtonGroup(this);
     formatGroup_->addButton(hexBtn_, 0);
     formatGroup_->addButton(asciiBtn_, 1);
-    controlLayout->addWidget(hexBtn_);
-    controlLayout->addWidget(asciiBtn_);
+    leftLayout->addWidget(hexBtn_);
+    leftLayout->addWidget(asciiBtn_);
 
-    formatBtn_ = new QPushButton(this);
+    formatBtn_ = new QPushButton(controlLeft_);
     formatBtn_->setObjectName(QStringLiteral("genericInputFormatBtn"));
-    controlLayout->addWidget(formatBtn_);
+    leftLayout->addWidget(formatBtn_);
 
-    lineEndingCombo_ = new QComboBox(this);
+    lineEndingCombo_ = new QComboBox(controlLeft_);
     lineEndingCombo_->setObjectName(QStringLiteral("genericInputLineEndingCombo"));
+    lineEndingCombo_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    lineEndingCombo_->setMinimumWidth(86);
     lineEndingCombo_->addItem(tr("No LF"), QVariant(0));
     lineEndingCombo_->addItem(tr("CR (\\r)"), QVariant(1));
     lineEndingCombo_->addItem(tr("LF (\\n)"), QVariant(2));
     lineEndingCombo_->addItem(tr("CRLF (\\r\\n)"), QVariant(3));
-    controlLayout->addWidget(lineEndingCombo_);
+    leftLayout->addWidget(lineEndingCombo_);
 
-    encodingCombo_ = new QComboBox(this);
+    encodingCombo_ = new QComboBox(controlLeft_);
     encodingCombo_->setObjectName(QStringLiteral("genericInputEncodingCombo"));
+    encodingCombo_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    encodingCombo_->setMinimumWidth(82);
     encodingCombo_->addItem(QStringLiteral("UTF-8"), QVariant(0));
     encodingCombo_->addItem(QStringLiteral("Latin-1"), QVariant(1));
     encodingCombo_->addItem(QStringLiteral("ASCII"), QVariant(3));
-    controlLayout->addWidget(encodingCombo_);
+    leftLayout->addWidget(encodingCombo_);
 
-    autoSendBtn_ = new QPushButton(this);
+    autoSendBtn_ = new QPushButton(controlLeft_);
     autoSendBtn_->setObjectName(QStringLiteral("genericInputAutoSendBtn"));
     autoSendBtn_->setCheckable(true);
-    controlLayout->addWidget(autoSendBtn_);
+    leftLayout->addWidget(autoSendBtn_);
 
-    intervalSpin_ = new QSpinBox(this);
+    intervalSpin_ = new QSpinBox(controlLeft_);
     intervalSpin_->setObjectName(QStringLiteral("genericInputIntervalSpin"));
     intervalSpin_->setRange(config::GenericIo::kMinInputIntervalMs,
                             config::GenericIo::kMaxInputIntervalMs);
@@ -131,37 +154,70 @@ void GenericInputWidget::setupUi() {
     intervalSpin_->setAlignment(Qt::AlignCenter);
     intervalSpin_->setFixedWidth(64);
     intervalSpin_->setEnabled(false);
-    controlLayout->addWidget(intervalSpin_);
+    leftLayout->addWidget(intervalSpin_);
 
-    historyBtn_ = new QPushButton(this);
+    historyBtn_ = new QPushButton(controlLeft_);
     historyBtn_->setObjectName(QStringLiteral("genericInputHistoryBtn"));
     historyMenu_ = new QMenu(historyBtn_);
     historyBtn_->setMenu(historyMenu_);
     historyBtn_->setEnabled(false);
-    controlLayout->addWidget(historyBtn_);
-    controlLayout->addSpacing(4);
+    leftLayout->addWidget(historyBtn_);
 
-    statusHintLabel_ = new QLabel(this);
+    controlRight_ = new QWidget(this);
+    auto* rightLayout = new QHBoxLayout(controlRight_);
+    rightLayout->setContentsMargins(0, 0, 0, 0);
+    rightLayout->setSpacing(4);
+
+    statusHintLabel_ = new QLabel(controlRight_);
     statusHintLabel_->setObjectName(QStringLiteral("genericInputStatusHintLabel"));
     statusHintLabel_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
     statusHintLabel_->setMinimumWidth(48);
-    controlLayout->addWidget(statusHintLabel_, 1);
+    rightLayout->addWidget(statusHintLabel_, 1);
 
-    clearBtn_ = new QPushButton(this);
+    clearBtn_ = new QPushButton(controlRight_);
     clearBtn_->setObjectName(QStringLiteral("genericInputClearBtn"));
-    clearBtn_->setFlat(true);
-    controlLayout->addWidget(clearBtn_);
+    rightLayout->addWidget(clearBtn_);
 
-    sendBtn_ = new QPushButton(this);
+    sendBtn_ = new QPushButton(controlRight_);
     sendBtn_->setObjectName(QStringLiteral("genericInputSendBtn"));
     sendBtn_->setMinimumWidth(68);
-    controlLayout->addWidget(sendBtn_);
+    rightLayout->addWidget(sendBtn_);
 
-    mainLayout->addLayout(controlLayout);
+    applyControlLayout(false);
+    mainLayout->addLayout(controlGrid_);
+}
 
-    stopShortcut_ = new QShortcut(QKeySequence(Qt::Key_Escape), this);
-    stopShortcut_->setContext(Qt::WidgetWithChildrenShortcut);
-    stopShortcut_->setEnabled(false);
+void GenericInputWidget::applyControlLayout(bool twoRow) {
+    controlTwoRow_ = twoRow;
+    if (!controlGrid_ || !controlLeft_ || !controlRight_) {
+        return;
+    }
+    controlGrid_->removeWidget(controlLeft_);
+    controlGrid_->removeWidget(controlRight_);
+    if (twoRow) {
+        controlGrid_->addWidget(controlLeft_, 0, 0, Qt::AlignLeft);
+        controlGrid_->addWidget(controlRight_, 1, 0);
+        controlGrid_->setColumnStretch(0, 1);
+        controlGrid_->setColumnStretch(1, 0);
+    } else {
+        controlGrid_->addWidget(controlLeft_, 0, 0);
+        controlGrid_->addWidget(controlRight_, 0, 1);
+        controlGrid_->setColumnStretch(0, 0);
+        controlGrid_->setColumnStretch(1, 1);
+    }
+}
+
+void GenericInputWidget::updateControlLayout(int availableWidth) {
+    if (availableWidth <= 0) {
+        return;
+    }
+    const bool isAscii = asciiBtn_ && asciiBtn_->isChecked();
+    const int extra = isAscii ? kControlAsciiExtraWidth : 0;
+    if (!controlTwoRow_ && availableWidth < (kControlHexCollapseWidth + extra)) {
+        applyControlLayout(true);
+    } else if (controlTwoRow_ && availableWidth >= (kControlHexExpandWidth + extra)) {
+        applyControlLayout(false);
+    }
 }
 
 void GenericInputWidget::setupConnections() {
@@ -216,9 +272,15 @@ void GenericInputWidget::applyThemeStyles() {
     }
     const QString infoToggle = ui::common::theme_ui::checkableToggleStyleSheet(
         pal, ui::common::theme_ui::ToggleTone::Info);
+    const QString neutralBtn = ui::common::theme_ui::neutralActionStyleSheet(pal);
     if (hexBtn_) hexBtn_->setStyleSheet(infoToggle);
     if (asciiBtn_) asciiBtn_->setStyleSheet(infoToggle);
     if (autoSendBtn_) autoSendBtn_->setStyleSheet(infoToggle);
+    if (formatBtn_) formatBtn_->setStyleSheet(neutralBtn);
+    if (historyBtn_) {
+        historyBtn_->setStyleSheet(neutralBtn + QStringLiteral(" QPushButton { padding-right: 18px; }"));
+    }
+    if (clearBtn_) clearBtn_->setStyleSheet(neutralBtn);
     updateSendButtonState();
     updateStatusHint();
 }
@@ -235,6 +297,9 @@ void GenericInputWidget::updateFormatControlState() {
     if (encodingCombo_) {
         encodingCombo_->setVisible(!isHex);
         encodingCombo_->setEnabled(!isHex);
+    }
+    if (isVisible()) {
+        updateControlLayout(width());
     }
 }
 
@@ -652,12 +717,24 @@ void GenericInputWidget::retranslateUi() {
     if (inputEdit_) inputEdit_->setPlaceholderText(tr("Enter data to send..."));
     if (hexBtn_) hexBtn_->setText(tr("HEX"));
     if (asciiBtn_) asciiBtn_->setText(tr("ASCII"));
+    if (hexBtn_ && asciiBtn_) {
+        QFont boldFont = hexBtn_->font();
+        boldFont.setWeight(QFont::DemiBold);
+        const QFontMetrics boldFm(boldFont);
+        const int minToggleW = qMax(54, qMax(boldFm.horizontalAdvance(hexBtn_->text()),
+                                             boldFm.horizontalAdvance(asciiBtn_->text())) + 18);
+        hexBtn_->setMinimumWidth(minToggleW);
+        asciiBtn_->setMinimumWidth(minToggleW);
+    }
     if (formatBtn_) {
         formatBtn_->setText(tr("Format"));
         formatBtn_->setToolTip(tr("Format HEX bytes with uppercase space-separated pairs"));
     }
     if (autoSendBtn_) {
         autoSendBtn_->setText(tr("Auto"));
+        QFont boldFont = autoSendBtn_->font();
+        boldFont.setWeight(QFont::DemiBold);
+        autoSendBtn_->setMinimumWidth(QFontMetrics(boldFont).horizontalAdvance(autoSendBtn_->text()) + 18);
         autoSendBtn_->setToolTip(tr("Send repeatedly at fixed interval"));
     }
     if (intervalSpin_) {
@@ -700,6 +777,13 @@ void GenericInputWidget::changeEvent(QEvent* event) {
         applyThemeStyles();
     }
     QWidget::changeEvent(event);
+}
+
+void GenericInputWidget::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    if (event) {
+        updateControlLayout(event->size().width());
+    }
 }
 
 bool GenericInputWidget::eventFilter(QObject* watched, QEvent* event) {

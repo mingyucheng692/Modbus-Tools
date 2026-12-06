@@ -104,7 +104,7 @@ void ModbusPage::setupUi() {
 void ModbusPage::setupConnectionBar() {
     auto* connRow = new QWidget(this);
     auto* connLayout = new QHBoxLayout(connRow);
-    connLayout->setContentsMargins(0, 0, 0, 6);
+    connLayout->setContentsMargins(0, 0, 0, 2);
     connLayout->setSpacing(4);
     connLayout->setAlignment(Qt::AlignTop);
 

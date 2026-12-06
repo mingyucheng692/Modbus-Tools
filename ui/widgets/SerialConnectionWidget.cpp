@@ -393,8 +393,8 @@ void SerialConnectionWidget::applyLayoutMode(bool twoRow) {
 
 void SerialConnectionWidget::updateResponsiveLayout(int availableWidth) {
     if (availableWidth <= 0) return;
-    static constexpr int kCollapseThreshold = 705;
-    static constexpr int kExpandThreshold = 730;
+    static constexpr int kCollapseThreshold = 860;
+    static constexpr int kExpandThreshold = 890;
 
     if (isTwoRow_ && availableWidth >= kExpandThreshold) {
         applyLayoutMode(false);
@@ -427,7 +427,7 @@ void SerialConnectionWidget::setupUi() {
     portCombo_ = new PortComboBox([this]() { startAsyncPortScan(); }, this);
     portCombo_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     portCombo_->setMinimumContentsLength(5);
-    portCombo_->setMinimumWidth(84);
+    portCombo_->setMinimumWidth(92);
     connect(portCombo_, &QComboBox::currentTextChanged, portCombo_, &QWidget::setToolTip);
 
     refreshBtn_ = new QPushButton(QStringLiteral("R"), this);
@@ -441,6 +441,7 @@ void SerialConnectionWidget::setupUi() {
     baudCombo_ = new QComboBox(this);
     baudCombo_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     baudCombo_->setMinimumContentsLength(6);
+    baudCombo_->setMinimumWidth(76);
     baudCombo_->addItems({QString::fromLatin1(config::Serial::kDefaultBaudRateText),
                           QStringLiteral("19200"),
                           QStringLiteral("38400"),
@@ -455,14 +456,14 @@ void SerialConnectionWidget::setupUi() {
     dataBitsCombo_->setMinimumContentsLength(2);
     dataBitsCombo_->addItems({QString::fromLatin1(config::Serial::kDefaultDataBitsText), QStringLiteral("7")});
     dataBitsCombo_->setCurrentText(QString::fromLatin1(config::Serial::kDefaultDataBitsText));
-    dataBitsCombo_->setMinimumWidth(40);
+    dataBitsCombo_->setMinimumWidth(54);
 
     // Parity
     parityLabel_ = new QLabel(this);
     parityCombo_ = new QComboBox(this);
     parityCombo_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     parityCombo_->setMinimumContentsLength(4);
-    parityCombo_->setMinimumWidth(54);
+    parityCombo_->setMinimumWidth(68);
 
     // Stop Bits
     stopBitsLabel_ = new QLabel(this);
@@ -472,14 +473,14 @@ void SerialConnectionWidget::setupUi() {
     stopBitsCombo_->addItems({QString::fromLatin1(config::Serial::kDefaultStopBitsText),
                               QStringLiteral("1.5"),
                               QStringLiteral("2")});
-    stopBitsCombo_->setMinimumWidth(40);
+    stopBitsCombo_->setMinimumWidth(54);
 
     // Flow Control
     flowControlLabel_ = new QLabel(this);
     flowControlCombo_ = new QComboBox(this);
     flowControlCombo_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     flowControlCombo_->setMinimumContentsLength(4);
-    flowControlCombo_->setMinimumWidth(62);
+    flowControlCombo_->setMinimumWidth(74);
 
     // Create common widgets (connectBtn_, statusLabel_)
     createCommonWidgets(section_->contentWidget());

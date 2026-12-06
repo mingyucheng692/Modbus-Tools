@@ -259,4 +259,57 @@ TEST(GenericInputWidgetTest, AutoSendDualStateButtonAndEscShortcut) {
     EXPECT_FALSE(stopShortcut->isEnabled());
 }
 
+TEST(GenericInputWidgetTest, ToggleButtonsKeepConsistentGeometryAndCombosStayReadable) {
+    tests::mocks::FakeSettingsService settings;
+    GenericInputWidget widget(&settings);
+    widget.resize(760, 140);
+    widget.show();
+    QCoreApplication::processEvents();
+
+    auto* hexBtn = widget.findChild<QPushButton*>(QStringLiteral("genericInputHexBtn"));
+    auto* asciiBtn = widget.findChild<QPushButton*>(QStringLiteral("genericInputAsciiBtn"));
+    auto* lineEndingCombo = widget.findChild<QComboBox*>(QStringLiteral("genericInputLineEndingCombo"));
+    auto* encodingCombo = widget.findChild<QComboBox*>(QStringLiteral("genericInputEncodingCombo"));
+    ASSERT_NE(hexBtn, nullptr);
+    ASSERT_NE(asciiBtn, nullptr);
+    ASSERT_NE(lineEndingCombo, nullptr);
+    ASSERT_NE(encodingCombo, nullptr);
+
+    const QSize initialHexSize = hexBtn->size();
+    const QSize initialAsciiSize = asciiBtn->size();
+    EXPECT_EQ(initialHexSize, initialAsciiSize);
+
+    asciiBtn->click();
+    QCoreApplication::processEvents();
+    EXPECT_EQ(hexBtn->size(), initialHexSize);
+    EXPECT_EQ(asciiBtn->size(), initialAsciiSize);
+    EXPECT_GE(lineEndingCombo->width(), 86);
+    EXPECT_GE(encodingCombo->width(), 82);
+
+    auto* sendBtn = widget.findChild<QPushButton*>(QStringLiteral("genericInputSendBtn"));
+    auto* autoSendBtn = widget.findChild<QPushButton*>(QStringLiteral("genericInputAutoSendBtn"));
+    auto* historyBtn = widget.findChild<QPushButton*>(QStringLiteral("genericInputHistoryBtn"));
+    ASSERT_NE(sendBtn, nullptr);
+    ASSERT_NE(autoSendBtn, nullptr);
+    ASSERT_NE(historyBtn, nullptr);
+    EXPECT_LE(std::abs(sendBtn->mapTo(&widget, QPoint(0, 0)).y()
+                       - hexBtn->mapTo(&widget, QPoint(0, 0)).y()), 4);
+
+    // Narrow ASCII width (< 720px): control bar wraps cleanly to 2 rows without combo clipping
+    widget.resize(652, 140);
+    QCoreApplication::processEvents();
+    EXPECT_GT(sendBtn->mapTo(&widget, QPoint(0, 0)).y(),
+              hexBtn->mapTo(&widget, QPoint(0, 0)).y());
+    EXPECT_GE(lineEndingCombo->width(), 86);
+    EXPECT_GE(encodingCombo->width(), 82);
+    const std::vector<QWidget*> leftWidgets = {
+        hexBtn, asciiBtn, lineEndingCombo, encodingCombo, autoSendBtn, historyBtn
+    };
+    for (size_t i = 0; i + 1 < leftWidgets.size(); ++i) {
+        const QRect r1(leftWidgets[i]->mapTo(&widget, QPoint(0, 0)), leftWidgets[i]->size());
+        const QRect r2(leftWidgets[i + 1]->mapTo(&widget, QPoint(0, 0)), leftWidgets[i + 1]->size());
+        EXPECT_FALSE(r1.intersects(r2));
+    }
+}
+
 } // namespace ui::widgets

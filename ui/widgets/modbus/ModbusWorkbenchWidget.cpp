@@ -347,7 +347,7 @@ QWidget* ModbusWorkbenchWidget::createStandardWidget() {
     auto* w = new QWidget(this);
     auto* l = new QVBoxLayout(w);
     l->setContentsMargins(0, 0, 0, 0);
-    l->setSpacing(8);
+    l->setSpacing(4);
 
     setupAddressingSection(w, l);
     setupWriteSection(w, l);
@@ -359,7 +359,7 @@ void ModbusWorkbenchWidget::setupAddressingSection(QWidget* parent, QVBoxLayout*
     addressingGroup_->setObjectName(QStringLiteral("workbenchAddressingGroup"));
     addressingGroup_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
     auto* gl = new QVBoxLayout(addressingGroup_);
-    gl->setSpacing(6);
+    gl->setSpacing(4);
 
     setupFunctionCodeSelector(addressingGroup_, gl);
     setupAddressingForm(addressingGroup_, gl);
@@ -396,7 +396,7 @@ void ModbusWorkbenchWidget::setupAddressingForm(QGroupBox* group, QVBoxLayout* g
     form->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     form->setHorizontalSpacing(8);
-    form->setVerticalSpacing(6);
+    form->setVerticalSpacing(4);
 
     setupRadixRow(group, form);
     setupAddressBaseRow(group, form);
@@ -491,7 +491,7 @@ void ModbusWorkbenchWidget::setupWriteSection(QWidget* parent, QVBoxLayout* layo
     requestDataGroup_->setObjectName(QStringLiteral("workbenchWriteGroup"));
     requestDataGroup_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     auto* wl = new QVBoxLayout(requestDataGroup_);
-    wl->setSpacing(6);
+    wl->setSpacing(4);
 
     setupDataRadixRow(requestDataGroup_, wl);
 

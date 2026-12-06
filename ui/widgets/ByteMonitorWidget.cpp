@@ -39,8 +39,8 @@ constexpr int kUiFlushIntervalMs = 120;
 constexpr int kBacklogFlushIntervalMs = 16;
 constexpr int kFilterDebounceMs = 120;
 constexpr int kMaxBatchSize = 200;
-constexpr int kToolbarCollapseWidth = 580;
-constexpr int kToolbarExpandWidth = 610;
+constexpr int kToolbarCollapseWidth = 630;
+constexpr int kToolbarExpandWidth = 655;
 
 bool isTextInputFocused() {
     QWidget* focus = QApplication::focusWidget();
@@ -151,12 +151,14 @@ void ByteMonitorWidget::setupToolbar(QVBoxLayout* mainLayout) {
 
     displayModeCombo_ = new QComboBox(toolbarLeft_);
     displayModeCombo_->setObjectName(QStringLiteral("byteMonitorDisplayModeCombo"));
-    displayModeCombo_->setMinimumWidth(84);
+    displayModeCombo_->setMinimumWidth(86);
+    displayModeCombo_->setMaximumWidth(112);
     leftLayout->addWidget(displayModeCombo_);
 
     timestampCombo_ = new QComboBox(toolbarLeft_);
     timestampCombo_->setObjectName(QStringLiteral("byteMonitorTimestampCombo"));
-    timestampCombo_->setMinimumWidth(84);
+    timestampCombo_->setMinimumWidth(94);
+    timestampCombo_->setMaximumWidth(116);
     leftLayout->addWidget(timestampCombo_);
 
     rxEncodingCombo_ = new QComboBox(toolbarLeft_);
@@ -164,20 +166,23 @@ void ByteMonitorWidget::setupToolbar(QVBoxLayout* mainLayout) {
     rxEncodingCombo_->addItem(QStringLiteral("UTF-8"), static_cast<int>(ui::common::byte_codec::TextEncoding::Utf8));
     rxEncodingCombo_->addItem(QStringLiteral("Latin-1"), static_cast<int>(ui::common::byte_codec::TextEncoding::Latin1));
     rxEncodingCombo_->addItem(QStringLiteral("ASCII"), static_cast<int>(ui::common::byte_codec::TextEncoding::Ascii));
-    rxEncodingCombo_->setMinimumWidth(68);
+    rxEncodingCombo_->setMinimumWidth(74);
+    rxEncodingCombo_->setMaximumWidth(96);
     leftLayout->addWidget(rxEncodingCombo_);
 
     filterCombo_ = new QComboBox(toolbarLeft_);
     filterCombo_->setObjectName(QStringLiteral("byteMonitorFilterCombo"));
-    filterCombo_->setMinimumWidth(76);
+    filterCombo_->setMinimumWidth(74);
+    filterCombo_->setMaximumWidth(112);
     leftLayout->addWidget(filterCombo_);
 
     filterEdit_ = new QLineEdit(toolbarLeft_);
     filterEdit_->setObjectName(QStringLiteral("byteMonitorFilterEdit"));
     filterEdit_->setClearButtonEnabled(true);
-    filterEdit_->setMinimumWidth(72);
-    filterEdit_->setMaximumWidth(180);
+    filterEdit_->setMinimumWidth(64);
+    filterEdit_->setMaximumWidth(200);
     leftLayout->addWidget(filterEdit_, 1);
+    leftLayout->addStretch(1);
 
     toolbarRight_ = new QWidget(this);
     auto* rightLayout = new QHBoxLayout(toolbarRight_);
@@ -300,9 +305,10 @@ void ByteMonitorWidget::updateToolbarLayout(int availableWidth) {
     if (availableWidth <= 0) {
         return;
     }
-    if (!toolbarTwoRow_ && availableWidth < kToolbarCollapseWidth) {
+    const int encodingReserve = (displayMode_ != DisplayMode::Hex) ? 76 : 0;
+    if (!toolbarTwoRow_ && availableWidth < (kToolbarCollapseWidth + encodingReserve)) {
         applyToolbarLayout(true);
-    } else if (toolbarTwoRow_ && availableWidth >= kToolbarExpandWidth) {
+    } else if (toolbarTwoRow_ && availableWidth >= (kToolbarExpandWidth + encodingReserve)) {
         applyToolbarLayout(false);
     }
 }
@@ -310,6 +316,9 @@ void ByteMonitorWidget::updateToolbarLayout(int availableWidth) {
 void ByteMonitorWidget::updateRxEncodingVisibility() {
     if (rxEncodingCombo_) {
         rxEncodingCombo_->setVisible(displayMode_ != DisplayMode::Hex);
+    }
+    if (isVisible()) {
+        updateToolbarLayout(width());
     }
 }
 
@@ -794,12 +803,19 @@ void ByteMonitorWidget::applyThemeStyles() {
     const QPalette& pal = palette();
     const QString infoToggle = ui::common::theme_ui::checkableToggleStyleSheet(
         pal, ui::common::theme_ui::ToggleTone::Info);
+    const QString neutralBtn = ui::common::theme_ui::neutralActionStyleSheet(pal);
     if (autoScrollBtn_) {
         autoScrollBtn_->setStyleSheet(infoToggle);
     }
     if (pauseBtn_) {
         pauseBtn_->setStyleSheet(ui::common::theme_ui::checkableToggleStyleSheet(
             pal, ui::common::theme_ui::ToggleTone::Warning));
+    }
+    if (clearBtn_) {
+        clearBtn_->setStyleSheet(neutralBtn);
+    }
+    if (saveBtn_) {
+        saveBtn_->setStyleSheet(neutralBtn);
     }
     updateStatsStyles();
 }

@@ -171,6 +171,21 @@ QString ui::common::theme_ui::statusBannerStyleSheet(const QPalette& palette, bo
                          "QFrame#modbusStatusBannerWidget QLabel, QFrame#modbusStatusBannerWidget QToolButton { color: #5d4037; background: transparent; border: none; }");
 }
 
+QString ui::common::theme_ui::neutralActionStyleSheet(const QPalette& palette) {
+    const bool dark = isDarkPalette(palette);
+    const QString textHex = palette.color(QPalette::ButtonText).name(QColor::HexRgb);
+    const QString mutedHex = mutedTextColor(palette).name(QColor::HexRgb);
+    const QString baseBg = dark ? QStringLiteral("#2b3036") : QStringLiteral("#ffffff");
+    const QString baseBorder = dark ? QStringLiteral("#454c54") : QStringLiteral("#cfd5dc");
+    const QString baseHoverBg = dark ? QStringLiteral("#343a42") : QStringLiteral("#f3f5f7");
+    return QStringLiteral(
+        "QPushButton { background-color: %1; border: 1px solid %2; color: %3; "
+        "font-weight: normal; border-radius: 3px; padding: 3px 8px; } "
+        "QPushButton:hover { background-color: %4; } "
+        "QPushButton:disabled { background-color: transparent; border: 1px solid %2; color: %5; }")
+        .arg(baseBg, baseBorder, textHex, baseHoverBg, mutedHex);
+}
+
 QString ui::common::theme_ui::checkableToggleStyleSheet(const QPalette& palette, ToggleTone tone) {
     QColor accent;
     switch (tone) {
@@ -191,15 +206,17 @@ QString ui::common::theme_ui::checkableToggleStyleSheet(const QPalette& palette,
     const int bgAlpha = dark ? 48 : 30;
     const int hoverAlpha = dark ? 68 : 46;
     const QString accentHex = accent.name(QColor::HexRgb);
+    const QString baseBorder = dark ? QStringLiteral("#454c54") : QStringLiteral("#cfd5dc");
+    const QString mutedHex = mutedTextColor(palette).name(QColor::HexRgb);
     const QString bgRgba = QStringLiteral("rgba(%1, %2, %3, %4)")
         .arg(accent.red()).arg(accent.green()).arg(accent.blue()).arg(bgAlpha);
     const QString hoverRgba = QStringLiteral("rgba(%1, %2, %3, %4)")
         .arg(accent.red()).arg(accent.green()).arg(accent.blue()).arg(hoverAlpha);
-    return QStringLiteral(
-        "QPushButton:checked { background-color: %1; border: 1px solid %2; color: %2; "
-        "font-weight: 600; border-radius: 3px; padding: 3px 8px; } "
-        "QPushButton:checked:hover { background-color: %3; }")
-        .arg(bgRgba, accentHex, hoverRgba);
+    return neutralActionStyleSheet(palette) + QStringLiteral(
+        " QPushButton:checked { background-color: %1; border: 1px solid %2; color: %2; font-weight: 600; } "
+        "QPushButton:checked:hover { background-color: %3; } "
+        "QPushButton:checked:disabled { color: %4; border-color: %5; }")
+        .arg(bgRgba, accentHex, hoverRgba, mutedHex, baseBorder);
 }
 
 QString ui::common::theme_ui::primaryActionStyleSheet(const QPalette& palette) {

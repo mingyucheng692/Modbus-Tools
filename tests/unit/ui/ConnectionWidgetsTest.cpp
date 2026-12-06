@@ -320,22 +320,35 @@ TEST(ConnectionWidgets, SerialConnectionWidget_ResponsiveLayoutNarrowAndWide) {
     ui::widgets::SerialConnectionWidget widget(&settings);
     widget.show();
 
-    // Narrow / medium width (< 730px): should stay in 2-row layout with low minimum width
+    // Narrow / medium width (< 890px): should stay in 2-row layout with low minimum width
     widget.resize(500, 80);
     QCoreApplication::processEvents();
     EXPECT_TRUE(widget.isTwoRowLayout());
     EXPECT_LE(widget.minimumSizeHint().width(), 380);
 
-    widget.resize(690, 80);
+    widget.resize(820, 80);
     QCoreApplication::processEvents();
     EXPECT_TRUE(widget.isTwoRowLayout());
 
-    // Wide width (>= 730px): should switch to 1-row layout
-    widget.resize(750, 60);
+    // Wide width (>= 890px): should switch to 1-row layout with zero child overlap
+    widget.resize(890, 60);
     QCoreApplication::processEvents();
     EXPECT_FALSE(widget.isTwoRowLayout());
+    if (auto* section = widget.findChild<ui::widgets::CollapsibleSection*>()) {
+        QList<QRect> childRects;
+        for (auto* child : section->contentWidget()->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly)) {
+            if (child->isVisibleTo(section->contentWidget())) {
+                const QRect rect(child->mapTo(section->contentWidget(), QPoint(0, 0)), child->size());
+                for (const QRect& prev : childRects) {
+                    EXPECT_FALSE(prev.intersects(rect)) << child->metaObject()->className();
+                }
+                childRects.append(rect);
+            }
+        }
+        EXPECT_GE(childRects.size(), 10);
+    }
 
-    // Narrow width again (< 705px): should fold back to 2-row layout
+    // Narrow width again (< 860px): should fold back to 2-row layout
     widget.resize(520, 80);
     QCoreApplication::processEvents();
     EXPECT_TRUE(widget.isTwoRowLayout());
@@ -674,6 +687,35 @@ TEST(ConnectionWidgets, SerialPageAndResponsiveToolbars_ZeroHorizontalClippingAt
     QCoreApplication::processEvents();
     EXPECT_LE(std::abs(pauseBtn->mapTo(&monitor, QPoint(0, 0)).y()
                        - modeCombo->mapTo(&monitor, QPoint(0, 0)).y()), 4);
+
+    auto* timestampCombo = monitor.findChild<QComboBox*>(QStringLiteral("byteMonitorTimestampCombo"));
+    auto* filterCombo = monitor.findChild<QComboBox*>(QStringLiteral("byteMonitorFilterCombo"));
+    auto* filterEdit = monitor.findChild<QLineEdit*>(QStringLiteral("byteMonitorFilterEdit"));
+    auto* autoScrollBtn = monitor.findChild<QPushButton*>(QStringLiteral("byteMonitorAutoScrollBtn"));
+    auto* clearBtn = monitor.findChild<QPushButton*>(QStringLiteral("byteMonitorClearBtn"));
+    auto* saveBtn = monitor.findChild<QPushButton*>(QStringLiteral("byteMonitorSaveBtn"));
+    ASSERT_NE(timestampCombo, nullptr);
+    ASSERT_NE(filterCombo, nullptr);
+    ASSERT_NE(filterEdit, nullptr);
+    ASSERT_NE(autoScrollBtn, nullptr);
+    ASSERT_NE(clearBtn, nullptr);
+    ASSERT_NE(saveBtn, nullptr);
+    const std::vector<QWidget*> rowWidgets = {
+        modeCombo, timestampCombo, filterCombo, filterEdit, autoScrollBtn, pauseBtn, clearBtn, saveBtn
+    };
+    for (size_t i = 0; i + 1 < rowWidgets.size(); ++i) {
+        const QRect leftRect(rowWidgets[i]->mapTo(&monitor, QPoint(0, 0)), rowWidgets[i]->size());
+        const QRect rightRect(rowWidgets[i + 1]->mapTo(&monitor, QPoint(0, 0)), rowWidgets[i + 1]->size());
+        EXPECT_FALSE(leftRect.intersects(rightRect)) << "Overlap between toolbar widget " << i << " and " << (i + 1);
+    }
+
+    // Wide monitor: combos must remain bounded instead of stretching infinitely
+    monitor.resize(1200, 240);
+    QCoreApplication::processEvents();
+    EXPECT_LE(modeCombo->width(), 112);
+    EXPECT_LE(timestampCombo->width(), 116);
+    EXPECT_GE(timestampCombo->width(), 94);
+    EXPECT_LE(filterCombo->width(), 112);
 }
 
 } // namespace

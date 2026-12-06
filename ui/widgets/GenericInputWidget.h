@@ -9,12 +9,15 @@
 class QButtonGroup;
 class QComboBox;
 class QEvent;
+class QGridLayout;
 class QLabel;
 class QMenu;
 class QPushButton;
+class QResizeEvent;
 class QShortcut;
 class QSpinBox;
 class QTextEdit;
+class QVBoxLayout;
 
 namespace infra::config {
 class ISettingsService;
@@ -59,6 +62,9 @@ private slots:
 
 private:
     void setupUi();
+    void setupControlBar(QVBoxLayout* mainLayout);
+    void applyControlLayout(bool twoRow);
+    void updateControlLayout(int availableWidth);
     void setupConnections();
     void applyThemeStyles();
     void updateFormatControlState();
@@ -70,6 +76,7 @@ private:
     void saveSettings();
     void retranslateUi();
     void changeEvent(QEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
 
     void addToHistory(const HistoryEntry& entry);
@@ -90,6 +97,10 @@ private:
     QLabel* statusHintLabel_ = nullptr;
     QPushButton* clearBtn_ = nullptr;
     QPushButton* sendBtn_ = nullptr;
+    QGridLayout* controlGrid_ = nullptr;
+    QWidget* controlLeft_ = nullptr;
+    QWidget* controlRight_ = nullptr;
+    bool controlTwoRow_ = false;
     QShortcut* stopShortcut_ = nullptr;
 
     QList<HistoryEntry> historyEntries_;
