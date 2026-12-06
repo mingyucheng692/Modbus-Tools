@@ -104,7 +104,29 @@ ChannelSessionController::ChannelSessionController(QObject* parent)
 }
 
 ChannelSessionController::~ChannelSessionController() noexcept {
+    // shutdown() may hand the IO threads to the asynchronous release path
+    // (queued close on the worker thread), which relies on a pumped event
+    // loop to finish. That guarantee is gone once destruction starts — test
+    // processes exit right after PASS, the queued closure never runs, and
+    // the QThread objects outlive main(), tearing the process down with
+    // live threads (the exit-time segfault on macOS). Hold owning
+    // references so the thread objects cannot be deleted from under us,
+    // then join bounded after shutdown(). Pages that call shutdown()
+    // first have already emptied the members; the join is a no-op there.
+    const std::shared_ptr<QThread> operationThread = operationThread_;
+    const std::shared_ptr<QThread> serverThread = serverThread_;
+
     shutdown();
+
+    auto joinBounded = [](const std::shared_ptr<QThread>& thread) {
+        QThread* const raw = thread.get();
+        if (!raw || !raw->isRunning()) {
+            return;
+        }
+        core::common::ThreadGuard::stopThread(raw, 1000);
+    };
+    joinBounded(operationThread);
+    joinBounded(serverThread);
 }
 
 void ChannelSessionController::shutdown() {
