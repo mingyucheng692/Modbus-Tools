@@ -140,7 +140,7 @@ std::optional<QByteArray> resolveWritePayload(const FrameBuildRequest& req, QStr
         if (lower == QStringLiteral("off") || lower == QStringLiteral("false") || lower == QStringLiteral("0")) {
             return QByteArray::fromHex("0000");
         }
-        const auto bytes = parseBuilderRegisters(rawText, req.dataFormatIndex, 1);
+        auto bytes = parseBuilderRegisters(rawText, req.dataFormatIndex, 1);
         if (bytes && (*bytes == QByteArray::fromHex("FF00") || *bytes == QByteArray::fromHex("0000"))) {
             return bytes;
         }
@@ -150,7 +150,7 @@ std::optional<QByteArray> resolveWritePayload(const FrameBuildRequest& req, QStr
     if (req.functionCode == base::FunctionCode::WriteSingleRegister ||
         req.functionCode == base::FunctionCode::WriteMultipleRegisters) {
         const int count = (req.functionCode == base::FunctionCode::WriteSingleRegister) ? 1 : req.quantity;
-        const auto bytes = parseBuilderRegisters(rawText, req.dataFormatIndex, count);
+        auto bytes = parseBuilderRegisters(rawText, req.dataFormatIndex, count);
         if (!bytes && errorMsg) {
             *errorMsg = trBld("Invalid register data or count. Use Hex bytes, Decimal values (0-65535), or 16 MSB-first bits per register.");
         }
