@@ -41,10 +41,8 @@ namespace ui::views::analyzer {
 
 namespace {
 
-constexpr int kInputWrapEnterWidth = 600;
-constexpr int kInputWrapExitWidth = 640;
-constexpr int kResultWrapEnterWidth = 600;
-constexpr int kResultWrapExitWidth = 640;
+constexpr int kWrapHysteresisPx = 32;
+constexpr int kToolbarRowPaddingPx = 24;
 constexpr int kAutoReparseDebounceMs = 150;
 constexpr int kPasteHexDigitThreshold = 6;
 constexpr int kMaxBannerSummaryLength = 96;
@@ -207,7 +205,7 @@ QWidget* FrameAnalyzerView::createInputActionsContainer(QWidget* parent)
     auto* container = new QWidget(parent);
     auto* actionsLayout = new QHBoxLayout(container);
     actionsLayout->setContentsMargins(0, 0, 0, 0);
-    actionsLayout->setSpacing(4);
+    actionsLayout->setSpacing(6);
     clearBtn_ = new QPushButton(container);
     clearBtn_->setObjectName(QStringLiteral("frameAnalyzerClearBtn"));
     pasteAndParseBtn_ = new QPushButton(container);
@@ -219,6 +217,7 @@ QWidget* FrameAnalyzerView::createInputActionsContainer(QWidget* parent)
     parseBtn_->setDefault(true);
     for (auto* btn : {clearBtn_, pasteAndParseBtn_, parseBtn_}) {
         btn->setMinimumWidth(0);
+        btn->setMinimumHeight(28);
         actionsLayout->addWidget(btn);
     }
     connect(clearBtn_, &QPushButton::clicked, this, &FrameAnalyzerView::onClearClicked);
@@ -234,11 +233,12 @@ QWidget* FrameAnalyzerView::createManualInputPane()
     paneLayout->setContentsMargins(0, 0, 0, 0);
     paneLayout->setSpacing(6);
 
+    inputLeftContainer_ = createInputLeftControls(pane);
     inputActionsContainer_ = createInputActionsContainer(pane);
     inputControlsLayout_ = new QGridLayout();
     inputControlsLayout_->setContentsMargins(0, 0, 0, 0);
     inputControlsLayout_->setSpacing(6);
-    inputControlsLayout_->addWidget(createInputLeftControls(pane), 0, 0, Qt::AlignLeft | Qt::AlignVCenter);
+    inputControlsLayout_->addWidget(inputLeftContainer_, 0, 0, Qt::AlignLeft | Qt::AlignVCenter);
     inputControlsLayout_->setColumnStretch(1, 1);
     inputControlsLayout_->addWidget(inputActionsContainer_, 0, 2, Qt::AlignRight | Qt::AlignVCenter);
     paneLayout->addLayout(inputControlsLayout_);
@@ -752,6 +752,7 @@ void FrameAnalyzerView::updateResetButtonState(int selectedCount, bool hasCustom
         resetTypesBtn_->setText(tr("Reset"));
         resetTypesBtn_->setToolTip(tr("Reset all custom register types to Default"));
     }
+    updateAdaptiveLayout();
 }
 
 void FrameAnalyzerView::updateResetButtonState()
@@ -1013,7 +1014,7 @@ void FrameAnalyzerView::applyResponsiveToolbarLayout(bool compactInput, bool com
         compactInputToolbar_ = compactInput;
         inputControlsLayout_->removeWidget(inputActionsContainer_);
         if (compactInput) {
-            inputControlsLayout_->addWidget(inputActionsContainer_, 1, 0, 1, 3, Qt::AlignRight | Qt::AlignVCenter);
+            inputControlsLayout_->addWidget(inputActionsContainer_, 1, 0, 1, 3, Qt::AlignLeft | Qt::AlignVCenter);
         } else {
             inputControlsLayout_->addWidget(inputActionsContainer_, 0, 2, 1, 1, Qt::AlignRight | Qt::AlignVCenter);
         }
@@ -1024,7 +1025,7 @@ void FrameAnalyzerView::applyResponsiveToolbarLayout(bool compactInput, bool com
         resultToolbarLayout_->removeWidget(resultActionsContainer_);
         if (compactResult) {
             resultToolbarLayout_->addWidget(resultDecodeContainer_, 0, 0, 1, 3, Qt::AlignLeft | Qt::AlignVCenter);
-            resultToolbarLayout_->addWidget(resultActionsContainer_, 1, 0, 1, 3, Qt::AlignRight | Qt::AlignVCenter);
+            resultToolbarLayout_->addWidget(resultActionsContainer_, 1, 0, 1, 3, Qt::AlignLeft | Qt::AlignVCenter);
         } else {
             resultToolbarLayout_->addWidget(resultDecodeContainer_, 0, 0, 1, 1, Qt::AlignLeft | Qt::AlignVCenter);
             resultToolbarLayout_->addWidget(resultActionsContainer_, 0, 2, 1, 1, Qt::AlignRight | Qt::AlignVCenter);
@@ -1036,8 +1037,12 @@ void FrameAnalyzerView::updateAdaptiveLayout()
 {
     const int w = width();
     if (w > 0) {
-        const bool nextInputCompact = compactInputToolbar_ ? (w < kInputWrapExitWidth) : (w < kInputWrapEnterWidth);
-        const bool nextResultCompact = compactResultToolbar_ ? (w < kResultWrapExitWidth) : (w < kResultWrapEnterWidth);
+        const int inputNeeded = (inputLeftContainer_ ? inputLeftContainer_->sizeHint().width() : 0)
+            + (inputActionsContainer_ ? inputActionsContainer_->sizeHint().width() : 0) + kToolbarRowPaddingPx;
+        const int resultNeeded = (resultDecodeContainer_ ? resultDecodeContainer_->sizeHint().width() : 0)
+            + (resultActionsContainer_ ? resultActionsContainer_->sizeHint().width() : 0) + kToolbarRowPaddingPx;
+        const bool nextInputCompact = compactInputToolbar_ ? (w < inputNeeded + kWrapHysteresisPx) : (w < inputNeeded);
+        const bool nextResultCompact = compactResultToolbar_ ? (w < resultNeeded + kWrapHysteresisPx) : (w < resultNeeded);
         applyResponsiveToolbarLayout(nextInputCompact, nextResultCompact);
     }
 
@@ -1134,7 +1139,7 @@ void FrameAnalyzerView::retranslateInputControls()
         parseBtn_->setToolTip(tr("Parse current input (Ctrl+Enter)"));
     }
     if (pasteAndParseBtn_) {
-        pasteAndParseBtn_->setText(tr("Paste & Parse"));
+        pasteAndParseBtn_->setText(tr("Paste && Parse"));
         pasteAndParseBtn_->setToolTip(tr("Paste clipboard content and parse immediately (Ctrl+Shift+V)"));
     }
     if (inputEditor_) {
@@ -1208,6 +1213,7 @@ void FrameAnalyzerView::retranslateUi()
     retranslateInputControls();
     retranslateResultControls();
     retranslateDynamicStatus();
+    updateAdaptiveLayout();
 }
 
 } // namespace ui::views::analyzer

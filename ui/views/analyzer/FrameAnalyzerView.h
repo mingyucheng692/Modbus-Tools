@@ -144,6 +144,7 @@ private:
     QFrame* liveBanner_ = nullptr;
     QSplitter* mainSplitter_ = nullptr;
     QGridLayout* inputControlsLayout_ = nullptr;
+    QWidget* inputLeftContainer_ = nullptr;
     QWidget* inputActionsContainer_ = nullptr;
     QLabel* protocolLabel_ = nullptr;
     QLabel* startAddrLabel_ = nullptr;

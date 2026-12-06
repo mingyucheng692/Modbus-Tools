@@ -1894,7 +1894,7 @@ Choose update method:</source>
     <message>
         <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="226"/>
         <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="1198"/>
-        <source>Paste &amp; Parse</source>
+        <source>Paste &amp;&amp; Parse</source>
         <translation>粘贴并解析</translation>
     </message>
     <message>

@@ -306,6 +306,10 @@ TEST(NavigationControllerTest, MainWindow_Narrow720x480_NoScrollWrapperZeroClipA
         }
     }
 
+    // With dynamic threshold, collapsed 720x480 keeps each toolbar cleanly aligned on 1 row.
+    EXPECT_LT(std::abs(rects[0].center().y() - rects[3].center().y()), 6);
+    EXPECT_LT(std::abs(rects[4].center().y() - rects[8].center().y()), 6);
+
     auto* historyList = analyzer->findChild<QListWidget*>();
     ASSERT_NE(historyList, nullptr);
     EXPECT_FALSE(historyList->isVisible());
