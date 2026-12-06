@@ -194,8 +194,9 @@ TEST_F(WorkerReleaseCoordinatorTest, ThreadOnlyHandle_CompletesWhenThreadJoins) 
     parked->moveToThread(thread.get());
     QObject::connect(thread.get(), &QThread::finished, parked, &QObject::deleteLater);
     thread->start();
-    // Give the worker event loop a moment to spin up.
-    QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    // Wait until the thread is marked running: processEvents() returns
+    // immediately on an empty queue, so it is not a reliable spin-up wait.
+    ASSERT_TRUE(waitForCondition([&thread]() { return thread->isRunning(); }));
 
     StackHandle handle;
     handle.thread = thread; // worker/client/channel null
@@ -226,7 +227,7 @@ TEST_F(WorkerReleaseCoordinatorTest, ShutdownAll_StampsTimeoutMessageOnPending) 
     parked->moveToThread(thread.get());
     QObject::connect(thread.get(), &QThread::finished, parked, &QObject::deleteLater);
     thread->start();
-    QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    ASSERT_TRUE(waitForCondition([&thread]() { return thread->isRunning(); }));
 
     StackHandle handle;
     handle.thread = thread;
@@ -256,6 +257,7 @@ TEST_F(WorkerReleaseCoordinatorTest, MultipleConcurrentReleases_AllComplete) {
     parkedA->moveToThread(threadA.get());
     QObject::connect(threadA.get(), &QThread::finished, parkedA, &QObject::deleteLater);
     threadA->start();
+    ASSERT_TRUE(waitForCondition([&threadA]() { return threadA->isRunning(); }));
 
     auto threadB = std::shared_ptr<QThread>(
         new QThread(), &core::common::ThreadGuard::releaseThread);
@@ -263,8 +265,7 @@ TEST_F(WorkerReleaseCoordinatorTest, MultipleConcurrentReleases_AllComplete) {
     parkedB->moveToThread(threadB.get());
     QObject::connect(threadB.get(), &QThread::finished, parkedB, &QObject::deleteLater);
     threadB->start();
-
-    QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    ASSERT_TRUE(waitForCondition([&threadB]() { return threadB->isRunning(); }));
 
     StackHandle handleA;
     handleA.thread = threadA;
@@ -387,7 +388,7 @@ TEST_F(WorkerReleaseCoordinatorTest, ReleaseStage_AdvancesMonotonically) {
     parked->moveToThread(thread.get());
     QObject::connect(thread.get(), &QThread::finished, parked, &QObject::deleteLater);
     thread->start();
-    QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    ASSERT_TRUE(waitForCondition([&thread]() { return thread->isRunning(); }));
 
     StackHandle handle;
     handle.thread = thread;
