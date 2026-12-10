@@ -1,6 +1,7 @@
 // Copyright (c) 2025 - present mingyucheng692. Licensed under the MIT License.
 
 #include "ByteCodec.h"
+#include "common/HexFormat.h"
 
 namespace core::common::byte_codec {
 
@@ -31,10 +32,10 @@ void appendEscapedControl(QString& out, ushort code) {
     default:
         if (code <= 0xFF) {
             out.append(QStringLiteral("\\x"));
-            out.append(QString::number(code, 16).rightJustified(2, QLatin1Char('0')).toUpper());
+            out.append(hex::hexPadded(code, 2));
         } else {
             out.append(QStringLiteral("\\u"));
-            out.append(QString::number(code, 16).rightJustified(4, QLatin1Char('0')).toUpper());
+            out.append(hex::hexPadded(code, 4));
         }
         break;
     }
@@ -76,15 +77,6 @@ TextEncoding textEncodingFromInt(int value) noexcept {
             HexParseFailure{HexParseError::OddDigitCount, {}});
     }
     return ::common::Result<QByteArray, HexParseFailure>::ok(QByteArray::fromHex(cleanHex));
-}
-
-QString formatHex(QByteArrayView data, bool uppercase) {
-    if (data.isEmpty()) {
-        return {};
-    }
-    const QByteArray raw = QByteArray::fromRawData(data.data(), data.size());
-    const QByteArray hex = raw.toHex(' ');
-    return QString::fromLatin1(uppercase ? hex.toUpper() : hex);
 }
 
 QByteArray encodeText(QStringView text, TextEncoding encoding) {

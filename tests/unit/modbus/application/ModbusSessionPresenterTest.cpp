@@ -440,6 +440,10 @@ TEST(ModbusPagePresenterErrorTest, FormatModbusError_TranslatesErrors) {
     QString exStr = ModbusPagePresenter::formatModbusError(respEx);
     EXPECT_TRUE(exStr.contains(QStringLiteral("02")) || exStr.contains(QStringLiteral("Illegal Data Address")));
 
+    auto respHexEx = ModbusResponse::Error(ModbusError::ExceptionResponse, QString(), 0, static_cast<ExceptionCode>(0x0A));
+    const QString hexExStr = ModbusPagePresenter::formatModbusError(respHexEx);
+    EXPECT_TRUE(hexExStr.contains(QStringLiteral("(0x0A)"))) << hexExStr.toStdString();
+
     auto respCrc = ModbusResponse::Error(ModbusError::CrcMismatch);
     EXPECT_TRUE(ModbusPagePresenter::formatModbusError(respCrc).contains(QStringLiteral("CRC")));
 

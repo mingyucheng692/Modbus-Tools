@@ -1,27 +1,21 @@
 // Copyright (c) 2025 - present mingyucheng692. Licensed under the MIT License.
 
 #include "ModbusAduBuilder.h"
+#include "Config.h"
 #include "ModbusCrc.h"
 #include "ModbusEndianCodec.h"
 #include "ModbusLrc.h"
 #include "ModbusPduBuilder.h"
+#include "common/HexFormat.h"
 #include "modbus/parser/ModbusFrameParser.h"
 #include <QCoreApplication>
 #include <QtGlobal>
 
 namespace modbus::base {
 
-namespace {
-
-// IEC 61158 wire caps: PDU <= 253B, so RTU/ASCII ADU <= 256B and the TCP
-// payload (unit + PDU) fits the 254B MBAP length ceiling.
-constexpr qsizetype kMaxPduBytes = 253;
-
-} // namespace
-
 QByteArray buildRtuAdu(uint8_t slaveId, const Pdu& pdu) {
     const QByteArray pduBytes = pdu.toByteArray();
-    if (pduBytes.size() > kMaxPduBytes) {
+    if (pduBytes.size() > ::config::Modbus::kMaxPduSize) {
         Q_ASSERT(false && "RTU PDU exceeds the 253-byte Modbus limit");
         return {};
     }
@@ -35,7 +29,7 @@ QByteArray buildRtuAdu(uint8_t slaveId, const Pdu& pdu) {
 
 QByteArray buildTcpAdu(uint8_t unitId, const Pdu& pdu, uint16_t transactionId) {
     const QByteArray pduBytes = pdu.toByteArray();
-    if (pduBytes.size() > kMaxPduBytes) {
+    if (pduBytes.size() > ::config::Modbus::kMaxPduSize) {
         Q_ASSERT(false && "TCP PDU exceeds the 253-byte Modbus limit");
         return {};
     }
@@ -55,7 +49,7 @@ QByteArray buildTcpAdu(uint8_t unitId, const Pdu& pdu, uint16_t transactionId) {
 
 QByteArray buildAsciiAdu(uint8_t slaveId, const Pdu& pdu) {
     const QByteArray pduBytes = pdu.toByteArray();
-    if (pduBytes.size() > kMaxPduBytes) {
+    if (pduBytes.size() > ::config::Modbus::kMaxPduSize) {
         Q_ASSERT(false && "ASCII PDU exceeds the 253-byte Modbus limit");
         return {};
     }
@@ -68,7 +62,7 @@ QByteArray buildAsciiAdu(uint8_t slaveId, const Pdu& pdu) {
     QByteArray adu;
     adu.reserve(1 + raw.size() * 2 + 2);
     adu.append(':');
-    adu.append(raw.toHex().toUpper());
+    adu.append(::core::common::hex::hexCompact(raw).toLatin1());
     adu.append("\r\n");
     return adu;
 }
@@ -90,7 +84,7 @@ QByteArray buildRequestFramePreview(
     } else {
         if (errorOut) {
             *errorOut = QCoreApplication::translate("ModbusAduBuilder",
-                "Unsupported function code 0x%1").arg(fc, 2, 16, QLatin1Char('0'));
+                "Unsupported function code 0x%1").arg(::core::common::hex::hexPadded(fc, 2));
         }
         return {};
     }

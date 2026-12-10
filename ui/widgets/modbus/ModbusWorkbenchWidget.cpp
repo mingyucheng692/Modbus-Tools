@@ -23,6 +23,7 @@
 #include <QResizeEvent>
 
 #include "Config.h"
+#include "common/HexFormat.h"
 #include "common/ThemeUi.h"
 #include "infra/config/ISettingsService.h"
 #include "core/common/SettingsKeys.h"
@@ -893,14 +894,18 @@ void ModbusWorkbenchWidget::stopPollingOnParameterChange(const QString& reason) 
     if (!reason.isEmpty()) emit logMessageRequested(reason, false);
 }
 
+QString ModbusWorkbenchWidget::writePollWarningMessage(uint8_t fc) {
+    return tr("Warning: The current function code is a write operation [FC 0x%1]. "
+              "Periodic polling will continuously write physical data to the slave, "
+              "which may cause frequent slave state changes or hardware damage. "
+              "Are you sure you want to start write polling?")
+        .arg(::core::common::hex::hexPadded(fc, 2));
+}
+
 bool ModbusWorkbenchWidget::confirmWritePoll(uint8_t fc) {
     if (confirmWritePollHandler_) return confirmWritePollHandler_(fc);
     return QMessageBox::warning(this, tr("High-Risk Operation Warning"),
-        tr("Warning: The current function code is a write operation [FC 0x%1]. "
-           "Periodic polling will continuously write physical data to the slave, "
-           "which may cause frequent slave state changes or hardware damage. "
-           "Are you sure you want to start write polling?")
-            .arg(fc, 2, 16, QLatin1Char('0')),
+        writePollWarningMessage(fc),
         QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes;
 }
 
@@ -914,7 +919,7 @@ void ModbusWorkbenchWidget::onAddMbapClicked() {
     const auto fc = static_cast<::modbus::base::FunctionCode>(static_cast<uint8_t>(raw[0]));
     const ::modbus::base::Pdu pdu(fc, raw.mid(1));
     const QByteArray adu = ::modbus::base::buildTcpAdu(static_cast<uint8_t>(slaveIdSpin_->value()), pdu, 1);
-    rawTextEdit_->setPlainText(adu.toHex(' ').toUpper());
+    rawTextEdit_->setPlainText(::core::common::hex::hexSpaced(adu));
 }
 
 void ModbusWorkbenchWidget::onAddCrcClicked() {
@@ -922,7 +927,7 @@ void ModbusWorkbenchWidget::onAddCrcClicked() {
     QByteArray adu = ::modbus::base::raw_frame::parsePayload(
         rawTextEdit_->toPlainText(), ::modbus::base::raw_frame::Framing::Binary);
     ::modbus::base::appendModbusRtuCrc(adu);
-    rawTextEdit_->setPlainText(adu.toHex(' ').toUpper());
+    rawTextEdit_->setPlainText(::core::common::hex::hexSpaced(adu));
 }
 
 void ModbusWorkbenchWidget::onAddLrcClicked() {
@@ -933,9 +938,9 @@ void ModbusWorkbenchWidget::onAddLrcClicked() {
     if (adu.isEmpty()) return;
     ::modbus::base::appendModbusAsciiLrc(adu);
     if (protocolType_ == ::modbus::parser::ProtocolType::Ascii) {
-        rawTextEdit_->setPlainText(QStringLiteral(":%1").arg(QString::fromLatin1(adu.toHex().toUpper())));
+        rawTextEdit_->setPlainText(QStringLiteral(":%1").arg(::core::common::hex::hexCompact(adu)));
     } else {
-        rawTextEdit_->setPlainText(adu.toHex(' ').toUpper());
+        rawTextEdit_->setPlainText(::core::common::hex::hexSpaced(adu));
     }
 }
 
@@ -946,20 +951,20 @@ void ModbusWorkbenchWidget::onCleanHexClicked() {
         const QByteArray raw = ::modbus::base::raw_frame::parsePayload(
             text, ::modbus::base::raw_frame::Framing::Ascii);
         if (!raw.isEmpty()) {
-            rawTextEdit_->setPlainText(QStringLiteral(":%1").arg(QString::fromLatin1(raw.toHex().toUpper())));
+            rawTextEdit_->setPlainText(QStringLiteral(":%1").arg(::core::common::hex::hexCompact(raw)));
         }
         return;
     }
     QByteArray raw = ::modbus::base::raw_frame::parsePayload(
         text, ::modbus::base::raw_frame::Framing::Binary);
-    rawTextEdit_->setPlainText(raw.toHex(' ').toUpper());
+    rawTextEdit_->setPlainText(::core::common::hex::hexSpaced(raw));
 }
 
 void ModbusWorkbenchWidget::updateAddressDisplay() {
     addressEdit_->setText(::modbus::address::toDisplayAddress(
         pduAddress_, addressBase_, addressRadix_ == 16));
     if (addressPreviewLabel_) {
-        const auto hexStr = QString::number(pduAddress_, 16).rightJustified(4, QLatin1Char('0')).toUpper();
+        const auto hexStr = ::core::common::hex::hexPadded(pduAddress_, 4);
         addressPreviewLabel_->setText(tr("PDU: 0x%1 (%2)").arg(hexStr).arg(pduAddress_));
     }
 }
@@ -974,7 +979,7 @@ void ModbusWorkbenchWidget::validateAddressRange(bool& valid, QString& errorMsg)
     }
     pduAddress_ = addrRes.pduAddress;
     if (addressPreviewLabel_) {
-        const auto hexStr = QString::number(pduAddress_, 16).rightJustified(4, QLatin1Char('0')).toUpper();
+        const auto hexStr = ::core::common::hex::hexPadded(pduAddress_, 4);
         addressPreviewLabel_->setText(tr("PDU: 0x%1 (%2)").arg(hexStr).arg(pduAddress_));
     }
     // Quantity spinbox lower bound is 1, so quantity == 0 is unreachable on the UI path.
@@ -1120,7 +1125,7 @@ void ModbusWorkbenchWidget::updateFramePreview() {
 
     if (!adu.isEmpty()) {
         framePreviewEdit_->setPlainText(protocolType_ == ::modbus::parser::ProtocolType::Ascii
-            ? QString::fromUtf8(adu.trimmed()) : adu.toHex(' ').toUpper());
+            ? QString::fromUtf8(adu.trimmed()) : ::core::common::hex::hexSpaced(adu));
     } else {
         framePreviewEdit_->setPlainText(error.isEmpty() ? QStringLiteral("--") : tr("[!] %1").arg(error));
     }

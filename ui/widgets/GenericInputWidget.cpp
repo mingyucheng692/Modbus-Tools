@@ -3,6 +3,7 @@
 #include "GenericInputWidget.h"
 #include "Config.h"
 #include "common/ByteCodec.h"
+#include "common/HexFormat.h"
 #include "common/ThemeUi.h"
 #include "infra/config/ISettingsService.h"
 #include <QButtonGroup>
@@ -387,7 +388,7 @@ void GenericInputWidget::onFormatClicked() {
         return;
     }
     const QSignalBlocker blocker(inputEdit_);
-    inputEdit_->setPlainText(::core::common::byte_codec::formatHex(parsed.value()));
+    inputEdit_->setPlainText(::core::common::hex::hexSpaced(parsed.value()));
     hasInputError_ = false;
     lastValidationError_.clear();
     applyThemeStyles();
@@ -512,7 +513,7 @@ void GenericInputWidget::fillPayload(const QByteArray& data, bool asHex) {
         const auto enc = ::core::common::byte_codec::textEncodingFromInt(
             encodingCombo_ ? encodingCombo_->currentData().toInt() : 0);
         inputEdit_->setPlainText(asHex
-            ? ::core::common::byte_codec::formatHex(data)
+            ? ::core::common::hex::hexSpaced(data)
             : ::core::common::byte_codec::decodeText(data, enc));
     }
     hasInputError_ = false;

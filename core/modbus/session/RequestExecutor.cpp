@@ -5,6 +5,7 @@
 #include "Config.h"
 #include "infra/logging/Logger.h"
 #include "../base/ModbusProtocolChecks.h"
+#include "../base/ModbusEndianCodec.h"
 #include "../base/ModbusFunctionTraits.h"
 #include <spdlog/spdlog.h>
 #include <chrono>
@@ -56,22 +57,22 @@ namespace {
 
     // Request quantity field of a read request (bytes 2..3, big endian); 0 when absent.
     int readRequestQuantity(const base::Pdu& request) {
-        const auto& data = request.data();
-        if (data.size() < 4) {
-            return 0;
-        }
-        return (static_cast<uint8_t>(data[2]) << 8) | static_cast<uint8_t>(data[3]);
+        uint16_t qty = 0;
+        return base::readBigEndian(request.data(), 2, qty) ? static_cast<int>(qty) : 0;
     }
 
     // Expected RTU response ADU length (slave + FC + payload + CRC) for the
     // active request; used to scale the transaction timeout up to the wire
     // time of long responses at low baud rates. 0 for unknown shapes (no scaling).
+    // Intentionally separate from ModbusProtocolChecks (wire length estimation for
+    // timing budget vs. structural integrity validation).
     int expectedResponseAduBytes(const base::Pdu& request) {
         using base::FunctionCode;
         switch (request.functionCode()) {
         case FunctionCode::ReadCoils:
         case FunctionCode::ReadDiscreteInputs:
-            return 5 + (readRequestQuantity(request) + 7) / 8;
+            return 5 + base::function_traits::coilByteCount(
+                           static_cast<uint16_t>(readRequestQuantity(request)));
         case FunctionCode::ReadHoldingRegisters:
         case FunctionCode::ReadInputRegisters:
             return 5 + readRequestQuantity(request) * 2;

@@ -22,9 +22,9 @@ fi
 #   G1 after T5+T6+T6b, G3a/G3b/G3c after T20+T21, G2 after T30).
 ENFORCE_G1=true
 ENFORCE_G2=false
-ENFORCE_G3A=false
-ENFORCE_G3B=false
-ENFORCE_G3C=false
+ENFORCE_G3A=true
+ENFORCE_G3B=true
+ENFORCE_G3C=true
 
 run_g1() {
     { grep -rnE "(^|[^:a-zA-Z_])modbus::" ui --include="*.h" --include="*.cpp" || true; } \

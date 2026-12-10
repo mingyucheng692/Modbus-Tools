@@ -60,10 +60,16 @@ TEST(RequestValidatorTest, AcceptsValidWriteSingleCoilAndRejectsInvalidValue) {
     result = validate(coilOff, 1, ModbusMode::TCP);
     EXPECT_TRUE(result.valid);
 
-    // Invalid value (0x0100)
+    // Invalid value (0x0100 and 0xAB00 to pin uppercase hex)
     const Pdu invalidCoil(FunctionCode::WriteSingleCoil, QByteArray::fromHex("00010100"));
     result = validate(invalidCoil, 1, ModbusMode::TCP);
     EXPECT_FALSE(result.valid);
+
+    const Pdu invalidHexCoil(FunctionCode::WriteSingleCoil, QByteArray::fromHex("0001AB00"));
+    result = validate(invalidHexCoil, 1, ModbusMode::TCP);
+    EXPECT_FALSE(result.valid);
+    EXPECT_TRUE(result.error.contains(QStringLiteral("0XAB00")) ||
+                result.error.contains(QStringLiteral("0xAB00"))) << result.error.toStdString();
 }
 
 TEST(RequestValidatorTest, ValidatesWriteMultipleRegisters) {

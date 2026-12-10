@@ -3,6 +3,7 @@
 #include "ModbusTelemetryWidget.h"
 #include "Config.h"
 #include "common/FileExporter.h"
+#include "common/HexFormat.h"
 #include "common/ThemeUi.h"
 #include "modbus/base/ModbusFunctionTraits.h"
 #include "analyzer/AnalyzerExporter.h"
@@ -648,7 +649,7 @@ void ModbusTelemetryWidget::onInspectInAnalyzerClicked() {
     if (!row || row->event.payload.isEmpty()) {
         return;
     }
-    const QString hexStr = row->event.payload.toHex(' ').toUpper();
+    const QString hexStr = ::core::common::hex::hexSpaced(row->event.payload);
     emit inspectInAnalyzerRequested(hexStr);
 }
 
@@ -845,12 +846,12 @@ QString ModbusTelemetryWidget::formatInspectorDetails(
 
     // 2. Frame structure details
     out << tr("--- Frame Structure ---\n");
-    const auto fcHex = QString::number(static_cast<int>(pr.functionCode), 16).rightJustified(2, QLatin1Char('0')).toUpper();
+    const auto fcHex = ::core::common::hex::hexPadded(static_cast<uint8_t>(pr.functionCode), 2);
     const auto fcName = QString::fromLatin1(::modbus::base::function_traits::functionCodeName(pr.functionCode));
 
     if (pr.protocol == ::modbus::parser::ProtocolType::Tcp) {
-        const auto tidHex = QString::number(pr.transactionId, 16).rightJustified(4, QLatin1Char('0')).toUpper();
-        const auto pidHex = QString::number(pr.protocolId, 16).rightJustified(4, QLatin1Char('0')).toUpper();
+        const auto tidHex = ::core::common::hex::hexPadded(pr.transactionId, 4);
+        const auto pidHex = ::core::common::hex::hexPadded(pr.protocolId, 4);
         out << tr("[TID: 0x%1]  [PID: 0x%2]  [MBAP Len: %3 B]  [UID: %4]  [FC: 0x%5 (%6)]\n")
                    .arg(tidHex, pidHex).arg(pr.length).arg(pr.slaveId).arg(fcHex, fcName);
     } else {
@@ -863,7 +864,7 @@ QString ModbusTelemetryWidget::formatInspectorDetails(
     }
 
     if (pr.isException) {
-        const auto exHex = QString::number(static_cast<int>(pr.exceptionCode), 16).rightJustified(2, QLatin1Char('0')).toUpper();
+        const auto exHex = ::core::common::hex::hexPadded(static_cast<uint8_t>(pr.exceptionCode), 2);
         const auto exName = QString::fromLatin1(::modbus::base::function_traits::exceptionCodeName(pr.exceptionCode));
         out << tr("[Exception Code: 0x%1 (%2)]\n").arg(exHex, exName);
     } else if (!pr.dataItems.isEmpty()) {

@@ -3,6 +3,7 @@
 #include "ByteMonitorWidget.h"
 #include "Config.h"
 #include "common/FileExporter.h"
+#include "common/HexFormat.h"
 #include "common/ThemeUi.h"
 #include "infra/config/ISettingsService.h"
 #include <QApplication>
@@ -653,7 +654,7 @@ void ByteMonitorWidget::onContextMenuRequested(const QPoint& pos) {
     QAction* copyPayloadAction = menu.addAction(tr("Copy Payload"), this, [this, entry]() {
         const QString payloadText = (displayMode_ == DisplayMode::Ascii)
             ? ::core::common::byte_codec::decodeText(entry.rawBytes, rxEncoding_)
-            : ::core::common::byte_codec::formatHex(entry.rawBytes);
+            : ::core::common::hex::hexSpaced(entry.rawBytes);
         QApplication::clipboard()->setText(payloadText);
         emit logCopied(payloadText);
     });
@@ -793,10 +794,10 @@ QString ByteMonitorWidget::formatData(const QByteArray& data) const {
     }
     if (displayMode_ == DisplayMode::HexAscii) {
         return QStringLiteral("%1 | %2").arg(
-            ::core::common::byte_codec::formatHex(data),
+            ::core::common::hex::hexSpaced(data),
             ::core::common::byte_codec::formatHexAsciiPreview(data));
     }
-    return ::core::common::byte_codec::formatHex(data);
+    return ::core::common::hex::hexSpaced(data);
 }
 
 void ByteMonitorWidget::applyThemeStyles() {

@@ -24,13 +24,6 @@ TEST(ByteCodecTest, ParseStrictHex_ValidAndErrorCases) {
     EXPECT_EQ(okRes.value(), QByteArray::fromHex("0103000AFF"));
 }
 
-TEST(ByteCodecTest, FormatHex_FormatsSpacingAndCase) {
-    EXPECT_TRUE(formatHex(QByteArray()).isEmpty());
-    const QByteArray payload = QByteArray::fromHex("01ab0f");
-    EXPECT_EQ(formatHex(payload, true), QStringLiteral("01 AB 0F"));
-    EXPECT_EQ(formatHex(payload, false), QStringLiteral("01 ab 0f"));
-}
-
 TEST(ByteCodecTest, EncodeDecodeText_RespectsEncodingBoundaries) {
     EXPECT_EQ(textEncodingFromInt(0), TextEncoding::Utf8);
     EXPECT_EQ(textEncodingFromInt(1), TextEncoding::Latin1);

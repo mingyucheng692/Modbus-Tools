@@ -3,6 +3,8 @@
 #include "FrameProjection.h"
 #include "AnalyzerExporter.h"
 #include "ValueFormatter.h"
+#include "common/HexFormat.h"
+#include "modbus/base/ModbusEndianCodec.h"
 #include "modbus/base/ModbusProtocolChecks.h"
 #include "modbus/base/RegisterValueDecoder.h"
 #include <QCoreApplication>
@@ -22,7 +24,7 @@ QString trProj(const char* text) {
 
 QString formatByteHex(const QByteArray& data) {
     return data.isEmpty() ? QStringLiteral("(empty)")
-                          : QString::fromLatin1(data.toHex(' ').toUpper());
+                          : ::core::common::hex::hexSpaced(data);
 }
 
 QString joinUniqueDescriptions(std::initializer_list<QString> parts) {
@@ -135,7 +137,7 @@ void appendTrailerNodes(StructureNode& root,
         root.children.append(makeNode(
             trProj("CRC16"),
             QStringLiteral("%1 (%2)")
-                .arg(QStringLiteral("0x%1").arg(result.checksum, 4, 16, QChar('0')).toUpper())
+                .arg(QStringLiteral("0x%1").arg(::core::common::hex::hexPadded(result.checksum, 4)))
                 .arg(formatByteHex(result.rawFrame.right(2))),
             crcDesc));
     } else if (result.protocol == ProtocolType::Ascii) {
@@ -144,7 +146,7 @@ void appendTrailerNodes(StructureNode& root,
         root.children.append(makeNode(
             trProj("LRC"),
             QStringLiteral("%1 (%2)")
-                .arg(QStringLiteral("0x%1").arg(result.checksum, 2, 16, QChar('0')).toUpper())
+                .arg(QStringLiteral("0x%1").arg(::core::common::hex::hexPadded(result.checksum, 2)))
                 .arg(rawLrc),
             result.checksumValid ? trProj("LRC valid") : trProj("LRC invalid")));
         root.children.append(makeNode(
@@ -173,7 +175,7 @@ void appendPduAndTrailerNodes(StructureNode& root,
                : result.rawFrame.mid(1, 1));
 
     StructureNode pdu = makeNode(trProj("PDU"), formatByteHex(pduBytes), trProj("Function code + payload"));
-    const QString fcHex = QStringLiteral("0x%1").arg(static_cast<int>(result.functionCode), 2, 16, QChar('0')).toUpper();
+    const QString fcHex = QStringLiteral("0x%1").arg(::core::common::hex::hexPadded(static_cast<uint8_t>(result.functionCode), 2));
     pdu.children.append(makeNode(
         trProj("Function Code"),
         QStringLiteral("%1 (%2)").arg(fcHex, formatByteHex(fcBytes)),
@@ -185,7 +187,7 @@ void appendPduAndTrailerNodes(StructureNode& root,
     if (result.isException) {
         pdu.children.append(makeNode(
             trProj("Exception Code"),
-            QStringLiteral("0x%1").arg(static_cast<int>(result.exceptionCode), 2, 16, QChar('0')).toUpper(),
+            QStringLiteral("0x%1").arg(::core::common::hex::hexPadded(static_cast<uint8_t>(result.exceptionCode), 2)),
             joinUniqueDescriptions({result.error, trProj("Exception detail payload")})));
     }
     root.children.append(std::move(pdu));
@@ -201,8 +203,7 @@ QByteArray combineRowBytes(const QVector<modbus::parser::DataItem>& items, int s
             combinedBytes.append(wItem.rawBytes.left(2));
         } else if (wItem.value.isValid()) {
             const uint16_t v = static_cast<uint16_t>(wItem.value.toUInt());
-            combinedBytes.append(static_cast<char>((v >> 8) & 0xFF));
-            combinedBytes.append(static_cast<char>(v & 0xFF));
+            ::modbus::base::appendBigEndian(combinedBytes, v);
         }
     }
     return combinedBytes;
@@ -224,7 +225,7 @@ DecodedRegisterRow makeBaseDecodedRow(const modbus::parser::DataItem& itemData,
     const QString dispAddr = modbus::address::toDisplayAddress(itemData.address, addressBase, false);
     row.displayAddress = QStringLiteral("%1 (0x%2)")
         .arg(dispAddr)
-        .arg(QString::number(itemData.address, 16).toUpper().rightJustified(4, QLatin1Char('0')));
+        .arg(::core::common::hex::hexPadded(itemData.address, 4));
     row.hexText = value_formatter::formatHexValue(itemData.rawBytes, itemData.hexString);
     row.decimalText = value_formatter::formatDecimalValue(itemData.value, decMode);
     row.binaryText = value_formatter::formatBinaryValue(itemData.rawBytes, itemData.binaryString);
@@ -332,7 +333,7 @@ StructureNode buildFrameStructureTree(const ParseResult& result, bool isLiveMode
 QString buildPayloadSummary(const ParseResult& result) {
     if (result.isException) {
         return trProj("Exception 0x%1")
-            .arg(static_cast<int>(result.exceptionCode), 2, 16, QChar('0')).toUpper();
+            .arg(::core::common::hex::hexPadded(static_cast<uint8_t>(result.exceptionCode), 2));
     }
     if (!result.dataItems.isEmpty()) {
         const bool isBoolPayload = result.dataItems.first().value.typeId() == QMetaType::Bool;
@@ -364,7 +365,7 @@ FrameSummaryData buildFrameSummary(const ParseResult& result, bool isLiveMode) {
     summary.typeText = frameTypeDisplayText(result.type);
     summary.unitText = QString::number(result.slaveId);
     summary.functionText = QStringLiteral("0x%1")
-        .arg(static_cast<int>(result.functionCode), 2, 16, QChar('0')).toUpper();
+        .arg(::core::common::hex::hexPadded(static_cast<uint8_t>(result.functionCode), 2));
 
     if (!result.isValid) {
         summary.statusLineText = trProj("Parse Failed: %1").arg(result.error);

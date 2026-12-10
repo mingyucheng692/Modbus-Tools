@@ -58,6 +58,7 @@ public:
 
     // Testing hook for Defense 1 modal confirmation
     void setConfirmWritePollHandler(std::function<bool(uint8_t fc)> handler) noexcept;
+    [[nodiscard]] static QString writePollWarningMessage(uint8_t fc);
 
     // State getters
     [[nodiscard]] ::ui::application::modbus::ModbusExecuteSpec currentSpec() const;

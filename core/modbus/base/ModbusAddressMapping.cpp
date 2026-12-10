@@ -2,6 +2,7 @@
 
 #include "modbus/base/ModbusAddressMapping.h"
 #include "Config.h"
+#include "common/HexFormat.h"
 #include <limits>
 
 namespace modbus::address {
@@ -168,7 +169,7 @@ AddressMappingResult toPduAddress(const QString& inputAddress, AddressBase base)
 QString toDisplayAddress(uint16_t pduAddress, AddressBase base, bool asHex) {
     if (base == AddressBase::Offset0Based) {
         if (asHex) {
-            return QStringLiteral("0x%1").arg(QString::number(pduAddress, 16).toUpper().rightJustified(4, QLatin1Char('0')));
+            return QStringLiteral("0x%1").arg(::core::common::hex::hexPadded(pduAddress, 4));
         }
         return QString::number(pduAddress);
     }
@@ -176,7 +177,7 @@ QString toDisplayAddress(uint16_t pduAddress, AddressBase base, bool asHex) {
     // PlcAddress1Based
     const uint32_t displayVal = static_cast<uint32_t>(pduAddress) + 1;
     if (asHex) {
-        return QStringLiteral("0x%1").arg(QString::number(displayVal, 16).toUpper().rightJustified(4, QLatin1Char('0')));
+        return QStringLiteral("0x%1").arg(::core::common::hex::hexPadded(displayVal, 4));
     }
     return QString::number(displayVal);
 }

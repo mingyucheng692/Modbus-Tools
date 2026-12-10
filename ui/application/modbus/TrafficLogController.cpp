@@ -3,6 +3,7 @@
 #include "TrafficLogController.h"
 #include "PollingController.h"
 #include "Config.h"
+#include "common/HexFormat.h"
 #include <QCoreApplication>
 #include <utility>
 
@@ -131,7 +132,7 @@ void TrafficLogController::logSendingRawData(const QByteArray& data) {
     ui::common::TrafficEvent event;
     event.requestType = ui::common::TrafficRequestType::RawSend;
     event.summary = tr("Sending Raw Data: %1")
-        .arg(QString(data.toHex(' ').toUpper()));
+        .arg(::core::common::hex::hexSpaced(data));
     publishEvent(std::move(event));
 }
 

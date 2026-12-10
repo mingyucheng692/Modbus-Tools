@@ -3,8 +3,10 @@
 #include "ModbusFrameParser.h"
 #include "Config.h"
 #include "../base/ModbusEndianCodec.h"
+#include "../base/ModbusFunctionTraits.h"
 #include "../base/ModbusPduBuilder.h"
 #include "../base/ModbusProtocolChecks.h"
+#include "common/HexFormat.h"
 #include <QtEndian>
 #include <QCoreApplication>
 #include <spdlog/spdlog.h>
@@ -17,12 +19,12 @@ namespace {
 
 QString formatFunctionCodeHex(uint8_t functionCode)
 {
-    return QString("%1").arg(functionCode, 2, 16, QChar('0')).toUpper();
+    return ::core::common::hex::hexPadded(functionCode, 2);
 }
 
 QString formatFrameHex(QByteArrayView frame)
 {
-    return frame.toByteArray().toHex(' ').toUpper();
+    return ::core::common::hex::hexSpaced(frame.toByteArray());
 }
 
 // Display-layer i18n exception descriptions via QCoreApplication::translate().
@@ -221,8 +223,8 @@ ParseResult parseRtu(QByteArrayView frame, uint16_t startAddress, uint16_t expec
         if (integrity < 0) {
             result.isValid = false;
             result.error = QCoreApplication::translate("ModbusFrameParser", "CRC Mismatch. Expected %1, Got %2")
-                               .arg(fields.calculatedCrc, 4, 16, QChar('0'))
-                               .arg(fields.receivedCrc, 4, 16, QChar('0'))
+                               .arg(::core::common::hex::hexPadded(fields.calculatedCrc, 4))
+                               .arg(::core::common::hex::hexPadded(fields.receivedCrc, 4))
                                .toUpper();
             return result;
         }
@@ -241,8 +243,8 @@ ParseResult parseRtu(QByteArrayView frame, uint16_t startAddress, uint16_t expec
         }
         if (integrity < 0) {
             result.warnings << QCoreApplication::translate("ModbusFrameParser", "Warning: CRC Mismatch. Expected %1, Got %2 (Forced)")
-                               .arg(fields.calculatedCrc, 4, 16, QChar('0'))
-                               .arg(fields.receivedCrc, 4, 16, QChar('0'))
+                               .arg(::core::common::hex::hexPadded(fields.calculatedCrc, 4))
+                               .arg(::core::common::hex::hexPadded(fields.receivedCrc, 4))
                                .toUpper();
         }
         if (integrity > 0 && integrity != frame.size()) {
@@ -512,9 +514,8 @@ void parsePdu(ParseResult& result,
                     item.address = effectiveStartAddress + i;
                     item.value = val;
                     item.rawBytes.resize(2);
-                    item.rawBytes[0] = static_cast<char>((val >> 8) & 0xFF);
-                    item.rawBytes[1] = static_cast<char>(val & 0xFF);
-                    item.hexString = QString("%1").arg(val, 4, 16, QChar('0')).toUpper();
+                    base::writeBigEndian(item.rawBytes, 0, val);
+                    item.hexString = ::core::common::hex::hexPadded(val, 4);
                     
                     // Binary string
                     QString binStr = QString::number(val, 2).rightJustified(16, '0');
@@ -589,7 +590,7 @@ void parsePdu(ParseResult& result,
         DataItem item;
         item.address = addr;
         item.value = val;
-        item.hexString = QString("%1").arg(val, 4, 16, QChar('0')).toUpper();
+        item.hexString = ::core::common::hex::hexPadded(val, 4);
         
         if (result.functionCode == FunctionCode::WriteSingleCoil) {
             bool isOn = (val == base::kCoilOnValue);
@@ -597,8 +598,7 @@ void parsePdu(ParseResult& result,
             item.binaryString = isOn ? "1" : "0";
         } else {
             item.rawBytes.resize(2);
-            item.rawBytes[0] = static_cast<char>((val >> 8) & 0xFF);
-            item.rawBytes[1] = static_cast<char>(val & 0xFF);
+            base::writeBigEndian(item.rawBytes, 0, val);
             QString binStr = QString::number(val, 2).rightJustified(16, '0');
             for (int k = 12; k > 0; k -= 4) binStr.insert(k, ' ');
             item.binaryString = binStr;
@@ -684,9 +684,8 @@ void parsePdu(ParseResult& result,
                     item.address = start + i;
                     item.value = val;
                     item.rawBytes.resize(2);
-                    item.rawBytes[0] = static_cast<char>((val >> 8) & 0xFF);
-                    item.rawBytes[1] = static_cast<char>(val & 0xFF);
-                    item.hexString = QString("%1").arg(val, 4, 16, QChar('0')).toUpper();
+                    base::writeBigEndian(item.rawBytes, 0, val);
+                    item.hexString = ::core::common::hex::hexPadded(val, 4);
                     
                     QString binStr = QString::number(val, 2).rightJustified(16, '0');
                     for (int k = 12; k > 0; k -= 4) binStr.insert(k, ' ');
@@ -695,7 +694,7 @@ void parsePdu(ParseResult& result,
                     result.dataItems.append(item);
                 }
             } else {
-                 const int expectedCoilBytes = (quant + 7) / 8;
+                 const int expectedCoilBytes = base::function_traits::coilByteCount(static_cast<uint16_t>(quant));
                  if (byteCount != expectedCoilBytes) {
                      result.isValid = false;
                      result.error = QCoreApplication::translate(
@@ -761,13 +760,12 @@ void applyRegisterOrder(ParseResult& result, modbus::base::RegisterOrder order) 
 
     auto swapRegisterBytes = [](DataItem& item) {
         if (item.value.typeId() == QMetaType::Char) return; // Should not happen for registers
-        uint16_t val = item.value.toUInt();
-        uint16_t swapped = static_cast<uint16_t>((val << 8) | (val >> 8));
+        const uint16_t val = item.value.toUInt();
+        const uint16_t swapped = qbswap(val);
         item.value = swapped;
         item.rawBytes.resize(2);
-        item.rawBytes[0] = static_cast<char>((swapped >> 8) & 0xFF);
-        item.rawBytes[1] = static_cast<char>(swapped & 0xFF);
-        item.hexString = QString("%1").arg(swapped, 4, 16, QChar('0')).toUpper();
+        base::writeBigEndian(item.rawBytes, 0, swapped);
+        item.hexString = ::core::common::hex::hexPadded(swapped, 4);
         
         QString binStr = QString::number(swapped, 2).rightJustified(16, '0');
         for (int k = 12; k > 0; k -= 4) binStr.insert(k, ' ');

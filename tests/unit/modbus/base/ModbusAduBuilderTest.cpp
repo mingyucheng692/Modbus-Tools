@@ -175,11 +175,16 @@ TEST(ModbusAduBuilderTest, BuildRequestFramePreview_AcrossProtocolsAndFunctions)
         ProtocolType::Tcp, 2, 0x10, 10, 2, QByteArray::fromHex("12345678"));
     EXPECT_EQ(writeRegsAdu, QByteArray::fromHex("00000000000B0210000A00020412345678"));
 
-    // 4. Invalid function code returns empty and populates errorOut
+    // 4. Invalid function code returns empty and populates uppercase hex in errorOut
     QString err;
     const QByteArray invalidFc = buildRequestFramePreview(ProtocolType::Tcp, 1, 0x99, 0, 1, {}, &err);
     EXPECT_TRUE(invalidFc.isEmpty());
     EXPECT_FALSE(err.isEmpty());
+
+    err.clear();
+    const QByteArray invalidHexFc = buildRequestFramePreview(ProtocolType::Tcp, 1, 0xAB, 0, 1, {}, &err);
+    EXPECT_TRUE(invalidHexFc.isEmpty());
+    EXPECT_TRUE(err.contains(QStringLiteral("0xAB"))) << err.toStdString();
 
     // 5. Overflow address range returns empty
     err.clear();

@@ -1,6 +1,8 @@
 // Copyright (c) 2025 - present mingyucheng692. Licensed under the MIT License.
 
 #include "ValueFormatter.h"
+#include "common/HexFormat.h"
+#include "modbus/base/ModbusEndianCodec.h"
 #include "modbus/base/RegisterValueDecoder.h"
 #include <QRegularExpression>
 #include <cmath>
@@ -120,7 +122,7 @@ QString value_formatter::formatHexValue(const QByteArray& rawBytes, const QStrin
     if (rawBytes.isEmpty()) return fallbackHex;
     
     bool ok = false;
-    const QString hexString = QString(rawBytes.toHex()).toUpper();
+    const QString hexString = ::core::common::hex::hexCompact(rawBytes);
     const uint32_t rawValue = hexString.toUInt(&ok, 16);
     if (!ok) return fallbackHex;
 
@@ -130,7 +132,7 @@ QString value_formatter::formatHexValue(const QByteArray& rawBytes, const QStrin
     if (bitWidth < 32) mask = (1u << bitWidth) - 1u;
 
     const uint32_t masked = rawValue & mask;
-    const QString rawHex = QString("%1").arg(masked, digits, 16, QChar('0')).toUpper();
+    const QString rawHex = ::core::common::hex::hexPadded(masked, digits);
     return QStringLiteral("0x%1").arg(rawHex);
 }
 
@@ -139,7 +141,7 @@ QString value_formatter::formatBinaryValue(const QByteArray& rawBytes, const QSt
     if (rawBytes.isEmpty()) return fallbackBinary;
 
     bool ok = false;
-    const QString hexString = QString(rawBytes.toHex()).toUpper();
+    const QString hexString = ::core::common::hex::hexCompact(rawBytes);
     const uint32_t rawValue = hexString.toUInt(&ok, 16);
     if (!ok) return fallbackBinary;
 
@@ -207,7 +209,10 @@ value_formatter::FrameDecodeEvaluation value_formatter::evaluateFrameDecodeCapab
             eval.registerCount = 1;
         } else if (pr.pduData.size() == 5) {
             eval.registerBytes = pr.pduData.mid(3, 2);
-            eval.startAddress = (static_cast<uint8_t>(pr.pduData[1]) << 8) | static_cast<uint8_t>(pr.pduData[2]);
+            // PDU length (5 bytes) verified above; decode big-endian start address.
+            if (!::modbus::base::readBigEndian(pr.pduData, 1, eval.startAddress)) {
+                eval.startAddress = 0;
+            }
             eval.registerCount = 1;
         }
         return eval;

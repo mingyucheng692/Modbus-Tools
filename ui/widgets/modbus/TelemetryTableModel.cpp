@@ -1,6 +1,7 @@
 // Copyright (c) 2025 - present mingyucheng692. Licensed under the MIT License.
 
 #include "TelemetryTableModel.h"
+#include "common/HexFormat.h"
 #include <QFontDatabase>
 
 namespace ui::widgets::modbus {
@@ -303,7 +304,7 @@ QString TelemetryTableModel::formatPayloadForDisplay(
             return QString::fromLatin1(payload).trimmed();
         }
     }
-    return QString::fromLatin1(payload.toHex(' ').toUpper());
+    return ::core::common::hex::hexSpaced(payload);
 }
 
 } // namespace ui::widgets::modbus

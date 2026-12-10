@@ -1033,6 +1033,11 @@ TEST_F(ModbusWorkbenchWidgetTest, RightEdgesAlignAcrossSectionsWithAndWithoutVer
     EXPECT_EQ(widget_->minimumWidth(), 280);
 }
 
+TEST_F(ModbusWorkbenchWidgetTest, WritePollWarningMessage_FormatsUppercaseHexFunctionCode) {
+    const QString msg = ModbusWorkbenchWidget::writePollWarningMessage(0x0F);
+    EXPECT_TRUE(msg.contains(QStringLiteral("[FC 0x0F]"))) << msg.toStdString();
+}
+
 
 
 

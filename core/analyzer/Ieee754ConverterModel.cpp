@@ -1,7 +1,9 @@
 // Copyright (c) 2025 - present mingyucheng692. Licensed under the MIT License.
 
 #include "Ieee754ConverterModel.h"
+#include "common/HexFormat.h"
 #include "modbus/base/ModbusByteOrder.h"
+#include "modbus/base/ModbusEndianCodec.h"
 #include "modbus/base/ModbusTypes.h"
 #include "modbus/base/RegisterValueDecoder.h"
 
@@ -26,15 +28,8 @@ QString formatDouble(double val, int sigDigits) {
     return codec::formatFloatScientific(val, sigDigits);
 }
 
-QString formatHexBytes(const uint8_t* bytes, int count) {
-    QStringList parts;
-    parts.reserve(count);
-    for (int i = 0; i < count; ++i) {
-        parts << QString::number(bytes[i], 16).toUpper().rightJustified(2, QLatin1Char('0'));
-    }
-    return parts.join(QLatin1Char(' '));
-}
-
+// Variable-width (4B Float32 / 8B Float64) IEEE-754 wire helpers; kept local rather than
+// routing through fixed-width ModbusEndianCodec templates.
 void writeBigEndianBytes(uint64_t rawData, Precision precision, uint8_t* dst) noexcept {
     const int count = (precision == Precision::Float32) ? 4 : 8;
     for (int i = 0; i < count; ++i) {
@@ -154,7 +149,7 @@ InputFieldsProjection buildInputFields(uint64_t rawData, Precision precision) {
         std::memcpy(&fVal, &rawData, 4);
         std::memcpy(&s32, &rawData, 4);
         out.floatText = formatDouble(fVal, 7);
-        out.hexText = formatHexBytes(bytes, 4);
+        out.hexText = ::core::common::hex::hexSpaced(QByteArrayView(reinterpret_cast<const char*>(bytes), 4));
         out.signedText = QString::number(s32);
         out.unsignedText = QString::number(static_cast<uint32_t>(rawData));
         return out;
@@ -164,7 +159,7 @@ InputFieldsProjection buildInputFields(uint64_t rawData, Precision precision) {
     std::memcpy(&dVal, &rawData, 8);
     std::memcpy(&s64, &rawData, 8);
     out.floatText = formatDouble(dVal, 15);
-    out.hexText = formatHexBytes(bytes, 8);
+    out.hexText = ::core::common::hex::hexSpaced(QByteArrayView(reinterpret_cast<const char*>(bytes), 8));
     out.signedText = QString::number(s64);
     out.unsignedText = QString::number(rawData);
     return out;
@@ -186,8 +181,11 @@ EndianMatrixRow buildMatrixRow(const uint8_t* src,
     QStringList wordsList;
     QStringList rawWordsList;
     for (int i = 0; i < count / 2; ++i) {
-        const uint16_t w = (static_cast<uint16_t>(buf[i * 2]) << 8) | static_cast<uint16_t>(buf[i * 2 + 1]);
-        const QString wordHex = QString::number(w, 16).toUpper().rightJustified(4, QLatin1Char('0'));
+        uint16_t w = 0;
+        if (!::modbus::base::readBigEndian(QByteArrayView(buf + i * 2, 2), 0, w)) {
+            continue;
+        }
+        const QString wordHex = ::core::common::hex::hexPadded(w, 4);
         wordsList << QStringLiteral("R%1: %2").arg(i).arg(wordHex);
         rawWordsList << wordHex;
     }
@@ -195,7 +193,7 @@ EndianMatrixRow buildMatrixRow(const uint8_t* src,
     EndianMatrixRow row{
         label,
         fullDesc,
-        formatHexBytes(buf, count),
+        ::core::common::hex::hexSpaced(QByteArrayView(reinterpret_cast<const char*>(buf), count)),
         wordsList.join(QStringLiteral(", ")),
         rawWordsList.join(QLatin1Char(' ')),
         {},

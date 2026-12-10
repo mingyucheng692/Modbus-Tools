@@ -144,3 +144,10 @@ TEST(ModbusPduBuilderTest, BuildWriteRequestSingleCoilEmptyPayloadRejected) {
     EXPECT_FALSE(result.has_value());
     EXPECT_FALSE(error.isEmpty());
 }
+
+TEST(ModbusPduBuilderTest, BuildReadRequestInvalidFunctionCodeFormatsUppercaseHex) {
+    QString error;
+    const auto result = pdu_builder::buildReadRequest(static_cast<FunctionCode>(0xAB), 0, 1, &error);
+    EXPECT_FALSE(result.has_value());
+    EXPECT_TRUE(error.contains(QStringLiteral("0xAB"))) << error.toStdString();
+}

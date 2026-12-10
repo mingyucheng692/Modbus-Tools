@@ -2,6 +2,7 @@
 
 #include "FrameAnalyzerPresenter.h"
 #include "Config.h"
+#include "common/HexFormat.h"
 #include "analyzer/AnalyzerExporter.h"
 #include "common/SettingsKeys.h"
 #include "common/ThreadGuard.h"
@@ -392,7 +393,7 @@ QString FrameAnalyzerPresenter::formatHistoryLabel(const ParseResult& result) co
         QStringLiteral("Unknown");
     return QStringLiteral("[%1] %2 %3 - %4")
         .arg(tr("Local time %1").arg(result.timestamp.toLocalTime().toString(QStringLiteral("HH:mm:ss"))))
-        .arg(type, status, QString::fromLatin1(result.rawFrame.toHex().toUpper().left(16)) + QStringLiteral("..."));
+        .arg(type, status, ::core::common::hex::hexCompact(result.rawFrame).left(16) + QStringLiteral("..."));
 }
 
 } // namespace ui::application::analyzer

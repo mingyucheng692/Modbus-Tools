@@ -4,6 +4,7 @@
 #include "ModbusAddressRange.h"
 #include "ModbusEndianCodec.h"
 #include "ModbusFunctionTraits.h"
+#include "common/HexFormat.h"
 #include <QCoreApplication>
 
 namespace modbus::base {
@@ -39,7 +40,7 @@ std::optional<Pdu> pdu_builder::buildReadRequest(FunctionCode fc, int startAddre
         if (errorOut) {
             *errorOut = QCoreApplication::translate("ModbusPduBuilder",
                 "Invalid quantity for function code 0x%1 (allowed 1-%2)")
-                            .arg(static_cast<int>(static_cast<uint8_t>(fc)), 2, 16, QLatin1Char('0'))
+                            .arg(::core::common::hex::hexPadded(static_cast<uint8_t>(fc), 2))
                             .arg(maxQuantity);
         }
         return std::nullopt;

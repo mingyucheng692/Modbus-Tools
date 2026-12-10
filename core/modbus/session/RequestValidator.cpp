@@ -7,6 +7,7 @@
 #include "../base/ModbusFunctionTraits.h"
 #include "../base/ModbusPduBuilder.h"
 #include "Config.h"
+#include "common/HexFormat.h"
 #include <QCoreApplication>
 #include <QtEndian>
 #include <cstring>
@@ -75,7 +76,7 @@ Result validate(const base::Pdu& request, int slaveId, base::ModbusMode mode)
         if (request.functionCode() == base::FunctionCode::WriteSingleCoil &&
             value != base::kCoilOffValue && value != base::kCoilOnValue) {
             return {false, QCoreApplication::translate("modbus::session::RequestValidator", "Invalid single coil value: 0x%1")
-                .arg(value, 4, 16, QChar('0'))
+                .arg(::core::common::hex::hexPadded(value, 4))
                 .toUpper()};
         }
         break;
@@ -125,7 +126,7 @@ Result validate(const base::Pdu& request, int slaveId, base::ModbusMode mode)
         break;
     default:
         return {false, QCoreApplication::translate("modbus::session::RequestValidator", "Unsupported function code: 0x%1")
-            .arg(static_cast<int>(request.functionCode()), 2, 16, QChar('0'))
+            .arg(::core::common::hex::hexPadded(static_cast<uint8_t>(request.functionCode()), 2))
             .toUpper()};
     }
 

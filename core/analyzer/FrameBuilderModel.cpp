@@ -2,6 +2,7 @@
 
 #include "FrameBuilderModel.h"
 #include "Config.h"
+#include "common/HexFormat.h"
 #include "modbus/base/ModbusAddressRange.h"
 #include "modbus/base/ModbusAduBuilder.h"
 #include "modbus/base/ModbusDataCodec.h"
@@ -141,14 +142,6 @@ bool isCoilFunction(base::FunctionCode fc) noexcept {
            fc == base::FunctionCode::WriteMultipleCoils;
 }
 
-QString hexUpperSpaced(const QByteArray& bytes) {
-    return QString::fromLatin1(bytes.toHex(' ')).toUpper();
-}
-
-QString hex4Upper(uint16_t value) {
-    return QString::number(value, 16).toUpper().rightJustified(4, QLatin1Char('0'));
-}
-
 struct PduRowContext {
     base::FunctionCode fc;
     uint16_t startPduAddr;
@@ -161,60 +154,68 @@ void appendBinaryPduRows(QVector<FrameFieldRow>& rows, const PduRowContext& ctx,
     const int p = ctx.pduOffset;
     const bool isCoil = isCoilFunction(ctx.fc);
     if (base::function_traits::isReadOperation(ctx.fc)) {
-        rows.append({trBld("Start Address"), hexUpperSpaced(adu.mid(p, 2)),
-                     trBld("Address %1 (0x%2)").arg(ctx.startPduAddr).arg(hex4Upper(ctx.startPduAddr))});
-        rows.append({trBld("Quantity"), hexUpperSpaced(adu.mid(p + 2, 2)),
+        rows.append({trBld("Start Address"), ::core::common::hex::hexSpaced(adu.mid(p, 2)),
+                     trBld("Address %1 (0x%2)").arg(ctx.startPduAddr).arg(::core::common::hex::hexPadded(ctx.startPduAddr, 4))});
+        rows.append({trBld("Quantity"), ::core::common::hex::hexSpaced(adu.mid(p + 2, 2)),
                      trBld("%1 %2 (0x%3)")
                          .arg(ctx.quantity)
                          .arg(isCoil ? trBld("coils") : trBld("registers"),
-                              hex4Upper(static_cast<uint16_t>(ctx.quantity)))});
+                              ::core::common::hex::hexPadded(static_cast<uint16_t>(ctx.quantity), 4))});
         return;
     }
     if (ctx.fc == base::FunctionCode::WriteSingleCoil) {
-        rows.append({trBld("Coil Address"), hexUpperSpaced(adu.mid(p, 2)),
-                     trBld("Address %1 (0x%2)").arg(ctx.startPduAddr).arg(hex4Upper(ctx.startPduAddr))});
+        rows.append({trBld("Coil Address"), ::core::common::hex::hexSpaced(adu.mid(p, 2)),
+                     trBld("Address %1 (0x%2)").arg(ctx.startPduAddr).arg(::core::common::hex::hexPadded(ctx.startPduAddr, 4))});
         const bool on = (adu.mid(p + 2, 2) == base::coilValueBytes(true));
-        rows.append({trBld("Output Value"), hexUpperSpaced(adu.mid(p + 2, 2)),
+        rows.append({trBld("Output Value"), ::core::common::hex::hexSpaced(adu.mid(p + 2, 2)),
                      on ? trBld("Coil ON (0xFF00)") : trBld("Coil OFF (0x0000)")});
         return;
     }
     if (ctx.fc == base::FunctionCode::WriteSingleRegister) {
-        rows.append({trBld("Register Address"), hexUpperSpaced(adu.mid(p, 2)),
-                     trBld("Address %1 (0x%2)").arg(ctx.startPduAddr).arg(hex4Upper(ctx.startPduAddr))});
-        const uint16_t regVal = (static_cast<uint8_t>(adu[p + 2]) << 8) | static_cast<uint8_t>(adu[p + 3]);
-        rows.append({trBld("Register Value"), hexUpperSpaced(adu.mid(p + 2, 2)),
-                     trBld("Value: %1 (0x%2)").arg(regVal).arg(hex4Upper(regVal))});
+        rows.append({trBld("Register Address"), ::core::common::hex::hexSpaced(adu.mid(p, 2)),
+                     trBld("Address %1 (0x%2)").arg(ctx.startPduAddr).arg(::core::common::hex::hexPadded(ctx.startPduAddr, 4))});
+        // Local ADU slice pre-built to fixed layout; read big-endian register value safely.
+        uint16_t regVal = 0;
+        if (!::modbus::base::readBigEndian(adu, p + 2, regVal)) {
+            regVal = 0;
+        }
+        rows.append({trBld("Register Value"), ::core::common::hex::hexSpaced(adu.mid(p + 2, 2)),
+                     trBld("Value: %1 (0x%2)").arg(regVal).arg(::core::common::hex::hexPadded(regVal, 4))});
         return;
     }
-    rows.append({trBld("Start Address"), hexUpperSpaced(adu.mid(p, 2)),
-                 trBld("Address %1 (0x%2)").arg(ctx.startPduAddr).arg(hex4Upper(ctx.startPduAddr))});
-    rows.append({trBld("Quantity"), hexUpperSpaced(adu.mid(p + 2, 2)),
+    rows.append({trBld("Start Address"), ::core::common::hex::hexSpaced(adu.mid(p, 2)),
+                 trBld("Address %1 (0x%2)").arg(ctx.startPduAddr).arg(::core::common::hex::hexPadded(ctx.startPduAddr, 4))});
+    rows.append({trBld("Quantity"), ::core::common::hex::hexSpaced(adu.mid(p + 2, 2)),
                  trBld("%1 %2").arg(ctx.quantity).arg(isCoil ? trBld("coils") : trBld("registers"))});
-    rows.append({trBld("Byte Count"), hexUpperSpaced(adu.mid(p + 4, 1)),
+    rows.append({trBld("Byte Count"), ::core::common::hex::hexSpaced(adu.mid(p + 4, 1)),
                  trBld("%1 bytes").arg(static_cast<uint8_t>(adu[p + 4]))});
     const int dataLen = qMax(0, adu.size() - (p + 5) - ctx.trailingBytes);
-    rows.append({trBld("Write Payload"), hexUpperSpaced(adu.mid(p + 5, dataLen)),
+    rows.append({trBld("Write Payload"), ::core::common::hex::hexSpaced(adu.mid(p + 5, dataLen)),
                  trBld("Packed output data (%1 bytes)").arg(dataLen)});
 }
 
 QVector<FrameFieldRow> buildBinaryBreakdown(const FrameBuildRequest& req, uint8_t slaveOrUnitId,
                                             uint16_t startPduAddr, const QByteArray& adu) {
     QVector<FrameFieldRow> rows;
-    const QString devHex = QString::number(slaveOrUnitId, 16).toUpper().rightJustified(2, QLatin1Char('0'));
+    const QString devHex = ::core::common::hex::hexPadded(slaveOrUnitId, 2);
     if (req.protocol == FrameProtocol::Rtu) {
-        rows.append({trBld("Slave ID"), hexUpperSpaced(adu.mid(0, 1)),
+        rows.append({trBld("Slave ID"), ::core::common::hex::hexSpaced(adu.mid(0, 1)),
                      trBld("Device address %1 (0x%2)").arg(slaveOrUnitId).arg(devHex)});
-        rows.append({trBld("Function Code"), hexUpperSpaced(adu.mid(1, 1)), formatFunctionCodeName(req.functionCode)});
+        rows.append({trBld("Function Code"), ::core::common::hex::hexSpaced(adu.mid(1, 1)), formatFunctionCodeName(req.functionCode)});
         appendBinaryPduRows(rows, {req.functionCode, startPduAddr, req.quantity, 2, 2}, adu);
-        rows.append({trBld("CRC-16"), hexUpperSpaced(adu.right(2)), trBld("CRC-16/MODBUS (LE: Low byte first)")});
+        rows.append({trBld("CRC-16"), ::core::common::hex::hexSpaced(adu.right(2)), trBld("CRC-16/MODBUS (LE: Low byte first)")});
         return rows;
     }
-    const uint16_t len = (static_cast<uint8_t>(adu[4]) << 8) | static_cast<uint8_t>(adu[5]);
-    rows.append({trBld("Transaction ID"), hexUpperSpaced(adu.mid(0, 2)), trBld("Transaction Identifier (0x0000)")});
-    rows.append({trBld("Protocol ID"), hexUpperSpaced(adu.mid(2, 2)), trBld("0x0000 = Modbus Protocol")});
-    rows.append({trBld("Length"), hexUpperSpaced(adu.mid(4, 2)), trBld("%1 bytes following").arg(len)});
-    rows.append({trBld("Unit ID"), hexUpperSpaced(adu.mid(6, 1)), trBld("Unit identifier %1 (0x%2)").arg(slaveOrUnitId).arg(devHex)});
-    rows.append({trBld("Function Code"), hexUpperSpaced(adu.mid(7, 1)), formatFunctionCodeName(req.functionCode)});
+    // Local TCP ADU slice pre-built with 7-byte MBAP header; read big-endian MBAP length.
+    uint16_t len = 0;
+    if (!::modbus::base::readBigEndian(adu, 4, len)) {
+        len = 0;
+    }
+    rows.append({trBld("Transaction ID"), ::core::common::hex::hexSpaced(adu.mid(0, 2)), trBld("Transaction Identifier (0x0000)")});
+    rows.append({trBld("Protocol ID"), ::core::common::hex::hexSpaced(adu.mid(2, 2)), trBld("0x0000 = Modbus Protocol")});
+    rows.append({trBld("Length"), ::core::common::hex::hexSpaced(adu.mid(4, 2)), trBld("%1 bytes following").arg(len)});
+    rows.append({trBld("Unit ID"), ::core::common::hex::hexSpaced(adu.mid(6, 1)), trBld("Unit identifier %1 (0x%2)").arg(slaveOrUnitId).arg(devHex)});
+    rows.append({trBld("Function Code"), ::core::common::hex::hexSpaced(adu.mid(7, 1)), formatFunctionCodeName(req.functionCode)});
     appendBinaryPduRows(rows, {req.functionCode, startPduAddr, req.quantity, 8, 0}, adu);
     return rows;
 }
@@ -222,14 +223,14 @@ QVector<FrameFieldRow> buildBinaryBreakdown(const FrameBuildRequest& req, uint8_
 void appendAsciiPduRows(QVector<FrameFieldRow>& rows, const FrameBuildRequest& req,
                         uint16_t startPduAddr, const QByteArray& adu) {
     const bool isCoil = isCoilFunction(req.functionCode);
-    const QString addrDesc = trBld("Address %1 (0x%2)").arg(startPduAddr).arg(hex4Upper(startPduAddr));
+    const QString addrDesc = trBld("Address %1 (0x%2)").arg(startPduAddr).arg(::core::common::hex::hexPadded(startPduAddr, 4));
     if (base::function_traits::isReadOperation(req.functionCode)) {
         rows.append({trBld("Start Address"), QString::fromLatin1(adu.mid(5, 4)), addrDesc});
         rows.append({trBld("Quantity"), QString::fromLatin1(adu.mid(9, 4)),
                      trBld("%1 %2 (0x%3)")
                          .arg(req.quantity)
                          .arg(isCoil ? trBld("coils") : trBld("registers"),
-                              hex4Upper(static_cast<uint16_t>(req.quantity)))});
+                              ::core::common::hex::hexPadded(static_cast<uint16_t>(req.quantity), 4))});
         return;
     }
     if (req.functionCode == base::FunctionCode::WriteSingleCoil) {
@@ -245,7 +246,7 @@ void appendAsciiPduRows(QVector<FrameFieldRow>& rows, const FrameBuildRequest& r
         const QByteArray valAscii = adu.mid(9, 4);
         const uint16_t regVal = static_cast<uint16_t>(valAscii.toUInt(nullptr, 16));
         rows.append({trBld("Register Value"), QString::fromLatin1(valAscii),
-                     trBld("Value: %1 (0x%2)").arg(regVal).arg(hex4Upper(regVal))});
+                     trBld("Value: %1 (0x%2)").arg(regVal).arg(::core::common::hex::hexPadded(regVal, 4))});
         return;
     }
     rows.append({trBld("Start Address"), QString::fromLatin1(adu.mid(5, 4)), addrDesc});
@@ -262,7 +263,7 @@ void appendAsciiPduRows(QVector<FrameFieldRow>& rows, const FrameBuildRequest& r
 QVector<FrameFieldRow> buildAsciiBreakdown(const FrameBuildRequest& req, uint8_t slaveOrUnitId,
                                            uint16_t startPduAddr, const QByteArray& adu) {
     QVector<FrameFieldRow> rows;
-    const QString devHex = QString::number(slaveOrUnitId, 16).toUpper().rightJustified(2, QLatin1Char('0'));
+    const QString devHex = ::core::common::hex::hexPadded(slaveOrUnitId, 2);
     rows.append({trBld("Start Delimiter"), QStringLiteral("3A (':')"), trBld("ASCII Colon delimiter")});
     rows.append({trBld("Slave ID"), QString::fromLatin1(adu.mid(1, 2)),
                  trBld("Device address %1 (0x%2)").arg(slaveOrUnitId).arg(devHex)});
@@ -306,7 +307,7 @@ QString formatFunctionCodeName(base::FunctionCode fc) {
     case base::FunctionCode::WriteSingleRegister: return trBld("Write Single Register (0x06)");
     case base::FunctionCode::WriteMultipleCoils: return trBld("Write Multiple Coils (0x0F)");
     case base::FunctionCode::WriteMultipleRegisters: return trBld("Write Multiple Registers (0x10)");
-    default: return QStringLiteral("0x%1").arg(static_cast<int>(fc), 2, 16, QLatin1Char('0')).toUpper();
+    default: return QStringLiteral("0x%1").arg(::core::common::hex::hexPadded(static_cast<uint8_t>(fc), 2));
     }
 }
 
@@ -358,7 +359,7 @@ FrameBuildOutput buildFrame(const FrameBuildRequest& request) {
                                                   : base::buildAsciiAdu(slaveOrUnit, *pduOpt));
     const QString spacedHex = (request.protocol == FrameProtocol::Ascii)
         ? QString::fromLatin1(adu).trimmed()
-        : hexUpperSpaced(adu);
+        : ::core::common::hex::hexSpaced(adu);
     const QVector<FrameFieldRow> rows = (request.protocol == FrameProtocol::Ascii)
         ? buildAsciiBreakdown(request, slaveOrUnit, addrResult.pduAddress, adu)
         : buildBinaryBreakdown(request, slaveOrUnit, addrResult.pduAddress, adu);
@@ -369,12 +370,12 @@ QString formatHexCopy(const QByteArray& adu, FrameProtocol protocol, bool spaced
     if (adu.isEmpty()) return {};
     if (spaced) {
         return (protocol == FrameProtocol::Ascii)
-            ? QString::fromLatin1(adu.toHex(' ')).toUpper()
-            : hexUpperSpaced(adu);
+            ? ::core::common::hex::hexSpaced(adu)
+            : ::core::common::hex::hexSpaced(adu);
     }
     return (protocol == FrameProtocol::Ascii)
         ? QString::fromLatin1(adu).trimmed()
-        : QString::fromLatin1(adu.toHex()).toUpper();
+        : ::core::common::hex::hexCompact(adu);
 }
 
 QString formatCArrayCopy(const QByteArray& adu, FrameProtocol protocol) {
@@ -386,7 +387,7 @@ QString formatCArrayCopy(const QByteArray& adu, FrameProtocol protocol) {
     hexBytes.reserve(adu.size());
     for (int i = 0; i < adu.size(); ++i) {
         hexBytes.append(QStringLiteral("0x%1")
-                            .arg(QString::number(static_cast<uint8_t>(adu.at(i)), 16).rightJustified(2, QLatin1Char('0')).toUpper()));
+                            .arg(::core::common::hex::hexPadded(static_cast<uint8_t>(adu.at(i)), 2)));
     }
     return QStringLiteral("const uint8_t frame[%1] = { %2 };").arg(adu.size()).arg(hexBytes.join(QStringLiteral(", ")));
 }

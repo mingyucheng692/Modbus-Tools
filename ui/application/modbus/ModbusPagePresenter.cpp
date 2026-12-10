@@ -2,6 +2,7 @@
 
 #include "ModbusPagePresenter.h"
 #include "ModbusSessionPresenter.h"
+#include "common/HexFormat.h"
 #include "RequestSubmissionService.h"
 #include "PollingController.h"
 #include "TrafficLogController.h"
@@ -589,7 +590,7 @@ QString ModbusPagePresenter::formatModbusError(const ::modbus::session::ModbusRe
     case ::modbus::base::ModbusError::ExceptionResponse:
         return tr("Modbus exception: %1 (0x%2)")
             .arg(formatExceptionCode(response.exceptionCode))
-            .arg(static_cast<int>(response.exceptionCode), 2, 16, QChar('0'));
+            .arg(::core::common::hex::hexPadded(static_cast<uint8_t>(response.exceptionCode), 2));
     case ::modbus::base::ModbusError::WriteFailed:
         return tr("Failed to send data");
     case ::modbus::base::ModbusError::Aborted:

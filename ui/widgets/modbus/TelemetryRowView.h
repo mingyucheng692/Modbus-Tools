@@ -6,6 +6,7 @@
 #include <QCoreApplication>
 #include <QString>
 #include <cstdint>
+#include "common/HexFormat.h"
 #include "common/TrafficEvent.h"
 #include "modbus/parser/ModbusFrameParser.h"
 
@@ -61,7 +62,7 @@ struct TelemetryRowView {
         return QCoreApplication::translate(kCtx, "Success");
     case RowStatusKind::Exception:
         return QCoreApplication::translate(kCtx, "Exception (0x%1)")
-            .arg(static_cast<int>(exceptionCode), 2, 16, QChar('0')).toUpper();
+            .arg(::core::common::hex::hexPadded(exceptionCode, 2)).toUpper();
     case RowStatusKind::CrcError:
         return QCoreApplication::translate(kCtx, "CRC Error");
     case RowStatusKind::LrcError:

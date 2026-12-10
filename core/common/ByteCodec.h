@@ -2,6 +2,8 @@
 
 #pragma once
 
+// Basic hex stringification (`hexSpaced`, `hexCompact`, `hexPadded`) lives in `common/HexFormat.h` (`core::common::hex`).
+
 #include <QByteArray>
 #include <QByteArrayView>
 #include <QChar>
@@ -36,9 +38,6 @@ struct HexParseFailure {
 
 /// Parses whitespace-separated hexadecimal pairs strictly; rejects non-hex characters and odd digit counts.
 [[nodiscard]] ::common::Result<QByteArray, HexParseFailure> parseStrictHex(QStringView text);
-
-/// Formats raw bytes as space-separated two-digit hexadecimal tokens.
-[[nodiscard]] QString formatHex(QByteArrayView data, bool uppercase = true);
 
 /// Encodes Unicode text into raw bytes using the selected character encoding.
 [[nodiscard]] QByteArray encodeText(QStringView text, TextEncoding encoding);
