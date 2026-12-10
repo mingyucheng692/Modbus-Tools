@@ -196,7 +196,8 @@ private:
     int savedManualInputHeight_ = 0;
     SummaryTone summaryTone_ = SummaryTone::Neutral;
     ::modbus::analyzer::FrameSummaryData currentSummary_;
-    ::modbus::analyzer::RegisterDataType globalDataType_ = ::modbus::analyzer::RegisterDataType::UInt16;
+    // Combo selection state; not a source of truth.
+    ::modbus::analyzer::RegisterDataType selectedDecodeType_ = ::modbus::analyzer::RegisterDataType::UInt16;
     ::modbus::base::RegisterOrder registerOrder_ = ::modbus::base::RegisterOrder::ABCD;
     ::modbus::address::AddressBase addressBase_ = ::modbus::address::AddressBase::Offset0Based;
     ::modbus::parser::ParseResult currentResult_;

@@ -459,7 +459,7 @@ void FrameAnalyzerView::createHistoryDrawer()
 void FrameAnalyzerView::onDecodeTypeChanged(int /*index*/)
 {
     if (!decodeTypeCombo_ || isUpdatingProgrammatically_) return;
-    globalDataType_ = static_cast<RegisterDataType>(decodeTypeCombo_->currentData().toInt());
+    selectedDecodeType_ = static_cast<RegisterDataType>(decodeTypeCombo_->currentData().toInt());
     persistCurrentSettings();
     const ParseResult& activeResult = (isLiveMode_ && lastLiveResult_.isValid) ? lastLiveResult_ : currentResult_;
     if (activeResult.isValid) {
@@ -692,7 +692,7 @@ void FrameAnalyzerView::onExportConfigTriggered()
 
     QString error;
     const auto meta = dataTable_ ? dataTable_->metadataMap() : QMap<uint16_t, DataMetadata>{};
-    if (!presenter_->exportMetadataConfig(filePath, startAddrEdit_->text(), globalDataType_, meta, &error)) {
+    if (!presenter_->exportMetadataConfig(filePath, startAddrEdit_->text(), selectedDecodeType_, meta, &error)) {
         QMessageBox::warning(this, tr("Export Failed"), error);
     }
 }
@@ -716,7 +716,7 @@ void FrameAnalyzerView::onImportConfigTriggered()
         const int idx = decodeTypeCombo_->findData(static_cast<int>(importedType));
         if (idx >= 0) {
             decodeTypeCombo_->setCurrentIndex(idx);
-            globalDataType_ = importedType;
+            selectedDecodeType_ = importedType;
         }
     }
     isUpdatingProgrammatically_ = false;
@@ -856,7 +856,7 @@ void FrameAnalyzerView::renderResult(const ParseResult& result, bool autoSelectT
 
     renderStructureTree(result, isLiveMode_);
     if (dataTable_) {
-        dataTable_->renderData(result, globalDataType_, registerOrder_, addressBase_);
+        dataTable_->renderData(result, selectedDecodeType_, registerOrder_, addressBase_);
     }
 
     updateResetButtonState();
@@ -983,7 +983,7 @@ void FrameAnalyzerView::applySettingsFromPresenter()
     if (decodeTypeCombo_) {
         const int idx = decodeTypeCombo_->findData(static_cast<int>(snapshot.decodeType));
         if (idx >= 0) decodeTypeCombo_->setCurrentIndex(idx);
-        globalDataType_ = snapshot.decodeType;
+        selectedDecodeType_ = snapshot.decodeType;
     }
     if (registerOrderCombo_) {
         const int idx = registerOrderCombo_->findData(static_cast<int>(snapshot.registerOrder));
@@ -1001,7 +1001,7 @@ void FrameAnalyzerView::persistCurrentSettings()
     if (!presenter_ || !startAddrEdit_) return;
     AnalyzerSettingsSnapshot snapshot;
     snapshot.startAddress = startAddrEdit_->text();
-    snapshot.decodeType = globalDataType_;
+    snapshot.decodeType = selectedDecodeType_;
     snapshot.registerOrder = registerOrder_;
     snapshot.userHistoryVisible = userHistoryVisible_;
     snapshot.addressBase = addressBase_;

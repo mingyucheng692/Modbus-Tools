@@ -68,7 +68,7 @@ void FrameDecodedTableView::retranslateUi()
     });
 
     if (currentResult_.isValid) {
-        renderData(currentResult_, globalDataType_, registerOrder_, addressBase_);
+        renderData(currentResult_, renderedGlobalType_, registerOrder_, addressBase_);
     }
 }
 
@@ -228,7 +228,7 @@ void FrameDecodedTableView::renderData(const ParseResult& result,
                                        ::modbus::address::AddressBase addressBase)
 {
     currentResult_ = result;
-    globalDataType_ = globalType;
+    renderedGlobalType_ = globalType;
     registerOrder_ = order;
     addressBase_ = addressBase;
 
@@ -236,7 +236,7 @@ void FrameDecodedTableView::renderData(const ParseResult& result,
     setRowCount(0);
 
     const QVector<DecodedRegisterRow> rows =
-        buildDecodedRegisterRows(result, globalDataType_, registerOrder_, addressBase_, metadataByAddress_);
+        buildDecodedRegisterRows(result, renderedGlobalType_, registerOrder_, addressBase_, metadataByAddress_);
     if (rows.isEmpty()) {
         isUpdatingTable_ = false;
         notifyStateChanged();
@@ -280,7 +280,7 @@ void FrameDecodedTableView::onItemChanged(QTableWidgetItem* itemChanged)
         meta.customType = newType;
         metadataByAddress_.insert(address, meta);
         if (currentResult_.isValid) {
-            renderData(currentResult_, globalDataType_, registerOrder_, addressBase_);
+            renderData(currentResult_, renderedGlobalType_, registerOrder_, addressBase_);
         }
         emit metadataChanged();
         notifyStateChanged();
@@ -296,7 +296,7 @@ void FrameDecodedTableView::onItemChanged(QTableWidgetItem* itemChanged)
         meta.scale = parsedScale;
         metadataByAddress_.insert(address, meta);
         if (currentResult_.isValid) {
-            renderData(currentResult_, globalDataType_, registerOrder_, addressBase_);
+            renderData(currentResult_, renderedGlobalType_, registerOrder_, addressBase_);
         }
         emit metadataChanged();
         return;
@@ -316,7 +316,7 @@ void FrameDecodedTableView::resetSelectedToDefault()
         std::move(metadataByAddress_), collectRowAddresses(), selectedRows, collectEditableFlags());
 
     if (currentResult_.isValid) {
-        renderData(currentResult_, globalDataType_, registerOrder_, addressBase_);
+        renderData(currentResult_, renderedGlobalType_, registerOrder_, addressBase_);
         restoreRowSelection(selectedRows);
     }
     emit metadataChanged();
@@ -329,7 +329,7 @@ void FrameDecodedTableView::resetAllToDefault()
         it.value().customType = std::nullopt;
     }
     if (currentResult_.isValid) {
-        renderData(currentResult_, globalDataType_, registerOrder_, addressBase_);
+        renderData(currentResult_, renderedGlobalType_, registerOrder_, addressBase_);
     }
     emit metadataChanged();
     notifyStateChanged();
@@ -344,7 +344,7 @@ void FrameDecodedTableView::batchSetSelectedType(RegisterDataType targetType)
         std::move(metadataByAddress_), collectRowAddresses(), selectedRows, targetType);
 
     if (currentResult_.isValid) {
-        renderData(currentResult_, globalDataType_, registerOrder_, addressBase_);
+        renderData(currentResult_, renderedGlobalType_, registerOrder_, addressBase_);
         restoreRowSelection(selectedRows);
     }
     emit metadataChanged();

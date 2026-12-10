@@ -68,7 +68,8 @@ private:
 
     QMap<uint16_t, ::modbus::analyzer::DataMetadata> metadataByAddress_;
     ::modbus::parser::ParseResult currentResult_;
-    ::modbus::analyzer::RegisterDataType globalDataType_ = ::modbus::analyzer::RegisterDataType::UInt16;
+    // Render cache: written solely from renderData() parameter for post-edit re-renders; not a source of truth.
+    ::modbus::analyzer::RegisterDataType renderedGlobalType_ = ::modbus::analyzer::RegisterDataType::UInt16;
     ::modbus::base::RegisterOrder registerOrder_ = ::modbus::base::RegisterOrder::ABCD;
     ::modbus::address::AddressBase addressBase_ = ::modbus::address::AddressBase::Offset0Based;
     bool isUpdatingTable_ = false;
