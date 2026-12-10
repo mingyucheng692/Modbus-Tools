@@ -17,6 +17,9 @@ target_sources(core PRIVATE
     modbus/base/ModbusPduBuilder.cpp
     modbus/base/ModbusAduBuilder.h
     modbus/base/ModbusAduBuilder.cpp
+    modbus/base/ModbusDataCodec.h
+    modbus/base/ModbusDataCodec.cpp
+    modbus/base/ModbusAddressRange.h
     modbus/base/ModbusAddressMapping.h
     modbus/base/ModbusAddressMapping.cpp
     modbus/base/RegisterValueDecoder.h
@@ -83,6 +86,8 @@ target_sources(core PRIVATE
     polling/PollingStrategy.h
     polling/PollingStrategy.cpp
     common/Result.h
+    common/ByteCodec.h
+    common/ByteCodec.cpp
     common/TrContext.h
     common/LogDedupe.h
     common/ThreadGuard.h

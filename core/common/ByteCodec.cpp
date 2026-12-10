@@ -2,7 +2,7 @@
 
 #include "ByteCodec.h"
 
-namespace ui::common::byte_codec {
+namespace core::common::byte_codec {
 
 namespace {
 
@@ -147,4 +147,4 @@ QString formatHexAsciiPreview(QByteArrayView data) {
     return out;
 }
 
-} // namespace ui::common::byte_codec
+} // namespace core::common::byte_codec

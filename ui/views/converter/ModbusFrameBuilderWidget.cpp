@@ -159,14 +159,14 @@ void ModbusFrameBuilderWidget::setupParameterSection(QVBoxLayout* mainLayout) {
     functionCombo_->setMinimumContentsLength(14);
     functionCombo_->setMinimumWidth(160);
     functionCombo_->setMaximumWidth(480);
-    for (const auto fc : {modbus::base::FunctionCode::ReadCoils,
-                          modbus::base::FunctionCode::ReadDiscreteInputs,
-                          modbus::base::FunctionCode::ReadHoldingRegisters,
-                          modbus::base::FunctionCode::ReadInputRegisters,
-                          modbus::base::FunctionCode::WriteSingleCoil,
-                          modbus::base::FunctionCode::WriteSingleRegister,
-                          modbus::base::FunctionCode::WriteMultipleCoils,
-                          modbus::base::FunctionCode::WriteMultipleRegisters}) {
+    for (const auto fc : {::modbus::base::FunctionCode::ReadCoils,
+                          ::modbus::base::FunctionCode::ReadDiscreteInputs,
+                          ::modbus::base::FunctionCode::ReadHoldingRegisters,
+                          ::modbus::base::FunctionCode::ReadInputRegisters,
+                          ::modbus::base::FunctionCode::WriteSingleCoil,
+                          ::modbus::base::FunctionCode::WriteSingleRegister,
+                          ::modbus::base::FunctionCode::WriteMultipleCoils,
+                          ::modbus::base::FunctionCode::WriteMultipleRegisters}) {
         functionCombo_->addItem(fb::formatFunctionCodeName(fc), static_cast<int>(fc));
     }
 
@@ -176,8 +176,8 @@ void ModbusFrameBuilderWidget::setupParameterSection(QVBoxLayout* mainLayout) {
     addressBaseCombo_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
     addressBaseCombo_->setMinimumWidth(96);
     addressBaseCombo_->setMaximumWidth(150);
-    addressBaseCombo_->addItem(tr("0-Based"), static_cast<int>(modbus::address::AddressBase::Offset0Based));
-    addressBaseCombo_->addItem(tr("1-Based"), static_cast<int>(modbus::address::AddressBase::PlcAddress1Based));
+    addressBaseCombo_->addItem(tr("0-Based"), static_cast<int>(::modbus::address::AddressBase::Offset0Based));
+    addressBaseCombo_->addItem(tr("1-Based"), static_cast<int>(::modbus::address::AddressBase::PlcAddress1Based));
     addressBaseCombo_->setItemData(0, tr("0-Based (PDU: 0-65535)"), kAddressBasePopupRole);
     addressBaseCombo_->setItemData(0, tr("0-Based (PDU: 0-65535)"), Qt::ToolTipRole);
     addressBaseCombo_->setItemData(1, tr("1-Based (PLC: 1-65536)"), kAddressBasePopupRole);
@@ -486,7 +486,7 @@ void ModbusFrameBuilderWidget::retranslateUi() {
     if (functionCombo_) {
         const QSignalBlocker blocker(functionCombo_);
         for (int i = 0; i < functionCombo_->count(); ++i) {
-            const auto fc = static_cast<modbus::base::FunctionCode>(functionCombo_->itemData(i).toInt());
+            const auto fc = static_cast<::modbus::base::FunctionCode>(functionCombo_->itemData(i).toInt());
             functionCombo_->setItemText(i, fb::formatFunctionCodeName(fc));
         }
     }
@@ -503,7 +503,7 @@ void ModbusFrameBuilderWidget::onProtocolChanged(int /*index*/) {
 
 void ModbusFrameBuilderWidget::onFunctionCodeChanged(int /*index*/) {
     updateFormVisibility();
-    const auto fc = static_cast<modbus::base::FunctionCode>(functionCombo_->currentData().toInt());
+    const auto fc = static_cast<::modbus::base::FunctionCode>(functionCombo_->currentData().toInt());
     if (!isSyncing_ && writeDataEdit_ && fb::evaluateFormRules(fc).showWriteData) {
         const QString cur = writeDataEdit_->text().trimmed();
         const bool isDefaultSample = cur.isEmpty() || cur == QLatin1String("0001 0002") ||
@@ -511,18 +511,18 @@ void ModbusFrameBuilderWidget::onFunctionCodeChanged(int /*index*/) {
                                      cur == QLatin1String("1 0");
         if (isDefaultSample && !fb::buildFrame(buildRequest()).isValid) {
             const QSignalBlocker blocker(writeDataEdit_);
-            if (fc == modbus::base::FunctionCode::WriteSingleCoil) {
+            if (fc == ::modbus::base::FunctionCode::WriteSingleCoil) {
                 writeDataEdit_->setText(QStringLiteral("ON"));
-            } else if (fc == modbus::base::FunctionCode::WriteSingleRegister) {
+            } else if (fc == ::modbus::base::FunctionCode::WriteSingleRegister) {
                 writeDataEdit_->setText(QStringLiteral("0001"));
-            } else if (fc == modbus::base::FunctionCode::WriteMultipleCoils) {
+            } else if (fc == ::modbus::base::FunctionCode::WriteMultipleCoils) {
                 const int qty = quantitySpin_ ? quantitySpin_->value() : 2;
                 QStringList bits;
                 for (int i = 0; i < qty; ++i) bits << QString::number((i + 1) % 2);
                 writeDataEdit_->setText(dataFormatCombo_ && dataFormatCombo_->currentIndex() == 0
                                             ? QStringLiteral("03")
                                             : bits.join(QLatin1Char(' ')));
-            } else if (fc == modbus::base::FunctionCode::WriteMultipleRegisters) {
+            } else if (fc == ::modbus::base::FunctionCode::WriteMultipleRegisters) {
                 writeDataEdit_->setText(QStringLiteral("0001 0002"));
             }
         }
@@ -549,7 +549,7 @@ void ModbusFrameBuilderWidget::updateAddressBaseHints() {
     const QString popupText = addressBaseCombo_->currentData(kAddressBasePopupRole).toString();
     addressBaseCombo_->setToolTip(popupText);
     const bool isOneBased =
-        (addressBaseCombo_->currentData().toInt() == static_cast<int>(modbus::address::AddressBase::PlcAddress1Based));
+        (addressBaseCombo_->currentData().toInt() == static_cast<int>(::modbus::address::AddressBase::PlcAddress1Based));
     if (addressEdit_) {
         addressEdit_->setPlaceholderText(isOneBased ? tr("e.g. 1, 0x0001, 40001") : tr("e.g. 0, 0x001F"));
     }
@@ -562,8 +562,8 @@ void ModbusFrameBuilderWidget::updateFormVisibility() {
     updateAddressBaseHints();
 
     const auto fc = functionCombo_
-        ? static_cast<modbus::base::FunctionCode>(functionCombo_->currentData().toInt())
-        : modbus::base::FunctionCode::ReadHoldingRegisters;
+        ? static_cast<::modbus::base::FunctionCode>(functionCombo_->currentData().toInt())
+        : ::modbus::base::FunctionCode::ReadHoldingRegisters;
     const fb::FunctionFormRules rules = fb::evaluateFormRules(fc);
 
     if (quantityLabel_) quantityLabel_->setVisible(rules.showQuantity);
@@ -575,11 +575,11 @@ void ModbusFrameBuilderWidget::updateFormVisibility() {
     if (writeDataLabel_) writeDataLabel_->setVisible(rules.showWriteData);
     if (writeDataEdit_) {
         writeDataEdit_->setVisible(rules.showWriteData);
-        if (fc == modbus::base::FunctionCode::WriteSingleCoil) {
+        if (fc == ::modbus::base::FunctionCode::WriteSingleCoil) {
             writeDataEdit_->setPlaceholderText(tr("e.g. ON, OFF, 1, 0, or FF00"));
-        } else if (fc == modbus::base::FunctionCode::WriteSingleRegister) {
+        } else if (fc == ::modbus::base::FunctionCode::WriteSingleRegister) {
             writeDataEdit_->setPlaceholderText(tr("e.g. 1234 or 0x1234"));
-        } else if (fc == modbus::base::FunctionCode::WriteMultipleCoils) {
+        } else if (fc == ::modbus::base::FunctionCode::WriteMultipleCoils) {
             writeDataEdit_->setPlaceholderText(tr("e.g. 1 0 1 1 (matching quantity)"));
         } else {
             writeDataEdit_->setPlaceholderText(tr("e.g. 0001 0002 or 1, 2"));
@@ -600,8 +600,8 @@ fb::FrameBuildRequest ModbusFrameBuilderWidget::buildRequest() const {
     return {
         static_cast<fb::FrameProtocol>(protocolCombo_->currentIndex()),
         slaveIdEdit_->text(),
-        static_cast<modbus::base::FunctionCode>(functionCombo_->currentData().toInt()),
-        static_cast<modbus::address::AddressBase>(addressBaseCombo_->currentData().toInt()),
+        static_cast<::modbus::base::FunctionCode>(functionCombo_->currentData().toInt()),
+        static_cast<::modbus::address::AddressBase>(addressBaseCombo_->currentData().toInt()),
         addressEdit_->text(),
         quantitySpin_->value(),
         writeDataEdit_->text(),

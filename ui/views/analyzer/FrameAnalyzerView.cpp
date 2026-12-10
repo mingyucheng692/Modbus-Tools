@@ -351,10 +351,10 @@ QWidget* FrameAnalyzerView::createResultDecodeContainer()
     registerOrderLabel_ = new QLabel(container);
     registerOrderCombo_ = new QComboBox(container);
     registerOrderCombo_->setObjectName(QStringLiteral("frameAnalyzerOrderCombo"));
-    registerOrderCombo_->addItem(QStringLiteral("ABCD"), static_cast<int>(modbus::base::RegisterOrder::ABCD));
-    registerOrderCombo_->addItem(QStringLiteral("BADC"), static_cast<int>(modbus::base::RegisterOrder::BADC));
-    registerOrderCombo_->addItem(QStringLiteral("CDAB"), static_cast<int>(modbus::base::RegisterOrder::CDAB));
-    registerOrderCombo_->addItem(QStringLiteral("DCBA"), static_cast<int>(modbus::base::RegisterOrder::DCBA));
+    registerOrderCombo_->addItem(QStringLiteral("ABCD"), static_cast<int>(::modbus::base::RegisterOrder::ABCD));
+    registerOrderCombo_->addItem(QStringLiteral("BADC"), static_cast<int>(::modbus::base::RegisterOrder::BADC));
+    registerOrderCombo_->addItem(QStringLiteral("CDAB"), static_cast<int>(::modbus::base::RegisterOrder::CDAB));
+    registerOrderCombo_->addItem(QStringLiteral("DCBA"), static_cast<int>(::modbus::base::RegisterOrder::DCBA));
     registerOrderCombo_->setMinimumWidth(60);
     connect(registerOrderCombo_, qOverload<int>(&QComboBox::currentIndexChanged),
             this, &FrameAnalyzerView::onRegisterOrderChanged);
@@ -472,7 +472,7 @@ void FrameAnalyzerView::onDecodeTypeChanged(int /*index*/)
 void FrameAnalyzerView::onRegisterOrderChanged(int index)
 {
     if (!registerOrderCombo_ || index < 0 || isUpdatingProgrammatically_) return;
-    registerOrder_ = static_cast<modbus::base::RegisterOrder>(registerOrderCombo_->itemData(index).toInt());
+    registerOrder_ = static_cast<::modbus::base::RegisterOrder>(registerOrderCombo_->itemData(index).toInt());
     persistCurrentSettings();
     const ParseResult& activeResult = (isLiveMode_ && lastLiveResult_.isValid) ? lastLiveResult_ : currentResult_;
     if (activeResult.isValid) {
@@ -917,7 +917,7 @@ QMap<uint16_t, DataMetadata> FrameAnalyzerView::metadataSnapshot() const
     return dataTable_ ? dataTable_->metadataMap() : QMap<uint16_t, DataMetadata>{};
 }
 
-void FrameAnalyzerView::processLivePdu(const modbus::base::Pdu& pdu, ProtocolType protocol, uint16_t addr)
+void FrameAnalyzerView::processLivePdu(const ::modbus::base::Pdu& pdu, ProtocolType protocol, uint16_t addr)
 {
     isLiveMode_ = true;
     setTopMode(true);

@@ -9,7 +9,7 @@
 #include <QStringView>
 #include "common/Result.h"
 
-namespace ui::common::byte_codec {
+namespace core::common::byte_codec {
 
 /// Character encoding options for generic serial/network text payload codecs.
 enum class TextEncoding {
@@ -52,4 +52,4 @@ struct HexParseFailure {
 /// Formats the fixed-width ASCII preview column for HEX+ASCII views (non-printable bytes map to '.').
 [[nodiscard]] QString formatHexAsciiPreview(QByteArrayView data);
 
-} // namespace ui::common::byte_codec
+} // namespace core::common::byte_codec

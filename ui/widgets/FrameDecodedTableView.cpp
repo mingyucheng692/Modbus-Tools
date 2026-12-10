@@ -21,8 +21,8 @@
 #include <algorithm>
 #include <cmath>
 
-using namespace modbus::parser;
-using namespace modbus::analyzer;
+using namespace ::modbus::parser;
+using namespace ::modbus::analyzer;
 
 namespace ui::widgets {
 
@@ -224,8 +224,8 @@ void FrameDecodedTableView::renderProjectedRow(int rowIndex, const DecodedRegist
 
 void FrameDecodedTableView::renderData(const ParseResult& result,
                                        RegisterDataType globalType,
-                                       modbus::base::RegisterOrder order,
-                                       modbus::address::AddressBase addressBase)
+                                       ::modbus::base::RegisterOrder order,
+                                       ::modbus::address::AddressBase addressBase)
 {
     currentResult_ = result;
     globalDataType_ = globalType;

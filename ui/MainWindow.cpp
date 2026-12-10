@@ -379,7 +379,7 @@ void MainWindow::openModbusSettingsDialog() {
         const auto newLevel = static_cast<spdlog::level::level_enum>(s.logLevel);
         logging::SetLogLevel(newLevel);
         settingsController_->setLogLevel(s.logLevel);
-        const auto newAddrBase = static_cast<modbus::address::AddressBase>(s.addressBase);
+        const auto newAddrBase = static_cast<::modbus::address::AddressBase>(s.addressBase);
         settingsController_->setAddressBase(newAddrBase);
         applyAddressBaseToViews(newAddrBase);
     }

@@ -58,14 +58,14 @@ public:
 
     // Queues a parse request onto the worker thread; input must be pre-normalized hex string.
     void enqueueParse(const QString& input,
-                      modbus::parser::ProtocolType type,
+                      ::modbus::parser::ProtocolType type,
                       uint16_t startAddress,
-                      modbus::base::RegisterOrder order,
+                      ::modbus::base::RegisterOrder order,
                       quint64 requestId);
 
     [[nodiscard]] static QString normalizeFrameInput(const QString& rawInput);
     [[nodiscard]] static QString formatFrameInput(const QString& rawInput,
-                                                  modbus::parser::ProtocolType protocol);
+                                                  ::modbus::parser::ProtocolType protocol);
 
     [[nodiscard]] AnalyzerSettingsSnapshot loadSettings() const;
     void saveSettings(const AnalyzerSettingsSnapshot& settings) const;
@@ -75,55 +75,55 @@ public:
                                          QString* errorOut = nullptr) const;
 
     [[nodiscard]] bool submitManualParse(const QString& rawInput,
-                                         modbus::parser::ProtocolType protocol,
+                                         ::modbus::parser::ProtocolType protocol,
                                          const QString& startAddressText,
-                                         modbus::base::RegisterOrder order,
+                                         ::modbus::base::RegisterOrder order,
                                          QString* errorOut = nullptr);
 
     [[nodiscard]] quint64 nextRequestId() noexcept { return ++latestRequestId_; }
     [[nodiscard]] quint64 latestRequestId() const noexcept { return latestRequestId_; }
 
-    [[nodiscard]] modbus::parser::ParseResult parseLivePdu(const modbus::base::Pdu& pdu,
-                                                           modbus::parser::ProtocolType protocol,
-                                                           uint16_t startAddress) const;
+    [[nodiscard]] ::modbus::parser::ParseResult parseLivePdu(const ::modbus::base::Pdu& pdu,
+                                                             ::modbus::parser::ProtocolType protocol,
+                                                             uint16_t startAddress) const;
 
-    [[nodiscard]] modbus::analyzer::value_formatter::FrameDecodeEvaluation evaluateCapability(
-        const modbus::parser::ParseResult& result) const;
-    [[nodiscard]] modbus::analyzer::StructureNode buildStructureTree(
-        const modbus::parser::ParseResult& result,
+    [[nodiscard]] ::modbus::analyzer::value_formatter::FrameDecodeEvaluation evaluateCapability(
+        const ::modbus::parser::ParseResult& result) const;
+    [[nodiscard]] ::modbus::analyzer::StructureNode buildStructureTree(
+        const ::modbus::parser::ParseResult& result,
         bool isLiveMode) const;
-    [[nodiscard]] modbus::analyzer::FrameSummaryData buildSummary(
-        const modbus::parser::ParseResult& result,
+    [[nodiscard]] ::modbus::analyzer::FrameSummaryData buildSummary(
+        const ::modbus::parser::ParseResult& result,
         bool isLiveMode) const;
 
     [[nodiscard]] MetadataConfigImportResult importMetadataConfig(const QString& filePath) const;
     [[nodiscard]] bool exportMetadataConfig(const QString& filePath,
                                             const QString& startAddressText,
-                                            modbus::analyzer::RegisterDataType decodeType,
-                                            const QMap<uint16_t, modbus::analyzer::DataMetadata>& metadata,
+                                            ::modbus::analyzer::RegisterDataType decodeType,
+                                            const QMap<uint16_t, ::modbus::analyzer::DataMetadata>& metadata,
                                             QString* error = nullptr) const;
 
-    void recordHistory(const modbus::parser::ParseResult& result);
+    void recordHistory(const ::modbus::parser::ParseResult& result);
     void clearHistory();
-    [[nodiscard]] const QList<modbus::parser::ParseResult>& historyEntries() const noexcept {
+    [[nodiscard]] const QList<::modbus::parser::ParseResult>& historyEntries() const noexcept {
         return historyEntries_;
     }
-    [[nodiscard]] std::optional<modbus::parser::ParseResult> historyEntryAt(int row) const;
+    [[nodiscard]] std::optional<::modbus::parser::ParseResult> historyEntryAt(int row) const;
     [[nodiscard]] QStringList historyItemLabels() const;
 
 signals:
     /// Relay of FrameParseWorker::parseFinished, delivered on the GUI thread.
-    void parseFinished(modbus::parser::ParseResult result, quint64 requestId);
+    void parseFinished(::modbus::parser::ParseResult result, quint64 requestId);
 
 private:
-    [[nodiscard]] QString formatHistoryLabel(const modbus::parser::ParseResult& result) const;
+    [[nodiscard]] QString formatHistoryLabel(const ::modbus::parser::ParseResult& result) const;
 
     // Declaration order is load-bearing (reverse destruction): the worker's
     // deleteLater must be queued while the thread is still alive.
     std::shared_ptr<QThread> parseThread_;
-    std::shared_ptr<modbus::parser::FrameParseWorker> parseWorker_;
+    std::shared_ptr<::modbus::parser::FrameParseWorker> parseWorker_;
     infra::config::ISettingsService* settingsService_ = nullptr;
-    QList<modbus::parser::ParseResult> historyEntries_;
+    QList<::modbus::parser::ParseResult> historyEntries_;
     quint64 latestRequestId_ = 0;
 };
 

@@ -3,10 +3,10 @@
 #include "FrameAnalyzerPresenter.h"
 #include "Config.h"
 #include "analyzer/AnalyzerExporter.h"
-#include "common/ModbusDataHelper.h"
 #include "common/SettingsKeys.h"
 #include "common/ThreadGuard.h"
 #include "infra/config/ISettingsService.h"
+#include "modbus/base/ModbusDataCodec.h"
 #include "modbus/parser/FrameParseWorker.h"
 #include <QDateTime>
 #include <QMetaObject>
@@ -16,11 +16,11 @@ namespace ui::application::analyzer {
 
 namespace {
 
-using modbus::analyzer::RegisterDataType;
-using modbus::base::RegisterOrder;
-using modbus::parser::FrameType;
-using modbus::parser::ParseResult;
-using modbus::parser::ProtocolType;
+using ::modbus::analyzer::RegisterDataType;
+using ::modbus::base::RegisterOrder;
+using ::modbus::parser::FrameType;
+using ::modbus::parser::ParseResult;
+using ::modbus::parser::ProtocolType;
 
 QString normalizeAsciiInput(const QString& text) {
     const QString trimmed = text.trimmed();
@@ -113,18 +113,18 @@ RegisterOrder registerOrderFromSettingsValue(const QVariant& rawValue) {
 FrameAnalyzerPresenter::FrameAnalyzerPresenter(QObject* parent)
     : QObject(parent)
 {
-    qRegisterMetaType<modbus::parser::ProtocolType>();
-    qRegisterMetaType<modbus::parser::ParseResult>();
-    qRegisterMetaType<modbus::base::RegisterOrder>();
+    qRegisterMetaType<::modbus::parser::ProtocolType>();
+    qRegisterMetaType<::modbus::parser::ParseResult>();
+    qRegisterMetaType<::modbus::base::RegisterOrder>();
 
     parseThread_ = std::shared_ptr<QThread>(
         new QThread(), &core::common::ThreadGuard::releaseThread);
-    parseWorker_ = std::shared_ptr<modbus::parser::FrameParseWorker>(
-        new modbus::parser::FrameParseWorker(),
-        &core::common::ThreadGuard::releaseWorker<modbus::parser::FrameParseWorker>);
+    parseWorker_ = std::shared_ptr<::modbus::parser::FrameParseWorker>(
+        new ::modbus::parser::FrameParseWorker(),
+        &core::common::ThreadGuard::releaseWorker<::modbus::parser::FrameParseWorker>);
     parseWorker_->moveToThread(parseThread_.get());
 
-    connect(parseWorker_.get(), &modbus::parser::FrameParseWorker::parseFinished,
+    connect(parseWorker_.get(), &::modbus::parser::FrameParseWorker::parseFinished,
             this, &FrameAnalyzerPresenter::parseFinished);
 
     parseThread_->start();
@@ -249,7 +249,7 @@ bool FrameAnalyzerPresenter::parseStartAddress(const QString& text,
                                                  uint16_t* addressOut,
                                                  QString* errorOut) const {
     bool ok = false;
-    const int addrVal = ui::common::data_helper::parseSmartInt(text, &ok);
+    const int addrVal = ::modbus::base::data_codec::parseSmartInt(text, &ok);
     if (!ok || addrVal < 0 || addrVal > 65535) {
         if (errorOut) {
             *errorOut = tr("Invalid Address (0-65535): %1").arg(text);
@@ -285,7 +285,7 @@ bool FrameAnalyzerPresenter::submitManualParse(const QString& rawInput,
     return true;
 }
 
-ParseResult FrameAnalyzerPresenter::parseLivePdu(const modbus::base::Pdu& pdu,
+ParseResult FrameAnalyzerPresenter::parseLivePdu(const ::modbus::base::Pdu& pdu,
                                                  ProtocolType protocol,
                                                  uint16_t startAddress) const {
     ParseResult result;
@@ -295,31 +295,31 @@ ParseResult FrameAnalyzerPresenter::parseLivePdu(const modbus::base::Pdu& pdu,
     result.functionCode = pdu.functionCode();
     result.isException = pdu.isException();
     result.type = result.isException ? FrameType::Exception : FrameType::Response;
-    modbus::parser::parsePdu(result, pdu.toByteArray(), startAddress, 0);
+    ::modbus::parser::parsePdu(result, pdu.toByteArray(), startAddress, 0);
     return result;
 }
 
-modbus::analyzer::value_formatter::FrameDecodeEvaluation FrameAnalyzerPresenter::evaluateCapability(
+::modbus::analyzer::value_formatter::FrameDecodeEvaluation FrameAnalyzerPresenter::evaluateCapability(
     const ParseResult& result) const {
     const bool isTx = (result.type == FrameType::Request);
-    return modbus::analyzer::value_formatter::evaluateFrameDecodeCapability(result, isTx);
+    return ::modbus::analyzer::value_formatter::evaluateFrameDecodeCapability(result, isTx);
 }
 
-modbus::analyzer::StructureNode FrameAnalyzerPresenter::buildStructureTree(
+::modbus::analyzer::StructureNode FrameAnalyzerPresenter::buildStructureTree(
     const ParseResult& result,
     bool isLiveMode) const {
-    return modbus::analyzer::buildFrameStructureTree(result, isLiveMode);
+    return ::modbus::analyzer::buildFrameStructureTree(result, isLiveMode);
 }
 
-modbus::analyzer::FrameSummaryData FrameAnalyzerPresenter::buildSummary(
+::modbus::analyzer::FrameSummaryData FrameAnalyzerPresenter::buildSummary(
     const ParseResult& result,
     bool isLiveMode) const {
-    return modbus::analyzer::buildFrameSummary(result, isLiveMode);
+    return ::modbus::analyzer::buildFrameSummary(result, isLiveMode);
 }
 
 MetadataConfigImportResult FrameAnalyzerPresenter::importMetadataConfig(const QString& filePath) const {
     MetadataConfigImportResult mapped;
-    const modbus::analyzer::ImportResult raw = modbus::analyzer::exporter::loadMetadataJson(filePath);
+    const ::modbus::analyzer::ImportResult raw = ::modbus::analyzer::exporter::loadMetadataJson(filePath);
     mapped.success = raw.success;
     mapped.error = raw.error;
     mapped.startAddress = raw.startAddress;
@@ -328,7 +328,7 @@ MetadataConfigImportResult FrameAnalyzerPresenter::importMetadataConfig(const QS
     // Boundary translation: legacy serialized "displayMode" strings resolve here
     // into RegisterDataType so deprecated naming never leaks into UI/Presenter state.
     if (!raw.displayMode.isEmpty()) {
-        const auto parsedType = modbus::analyzer::stringToRegisterDataType(raw.displayMode);
+        const auto parsedType = ::modbus::analyzer::stringToRegisterDataType(raw.displayMode);
         if (parsedType.has_value()) {
             mapped.defaultDecodeType = parsedType;
         } else if (raw.displayMode == QStringLiteral("signed")) {
@@ -343,10 +343,10 @@ MetadataConfigImportResult FrameAnalyzerPresenter::importMetadataConfig(const QS
 bool FrameAnalyzerPresenter::exportMetadataConfig(const QString& filePath,
                                                   const QString& startAddressText,
                                                   RegisterDataType decodeType,
-                                                  const QMap<uint16_t, modbus::analyzer::DataMetadata>& metadata,
+                                                  const QMap<uint16_t, ::modbus::analyzer::DataMetadata>& metadata,
                                                   QString* error) const {
-    return modbus::analyzer::exporter::saveMetadataJson(
-        filePath, startAddressText, modbus::analyzer::registerDataTypeToString(decodeType), metadata, error);
+    return ::modbus::analyzer::exporter::saveMetadataJson(
+        filePath, startAddressText, ::modbus::analyzer::registerDataTypeToString(decodeType), metadata, error);
 }
 
 void FrameAnalyzerPresenter::recordHistory(const ParseResult& result) {

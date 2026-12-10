@@ -32,15 +32,15 @@ constexpr int kControlHexCollapseWidth = 580;
 constexpr int kControlHexExpandWidth = 605;
 constexpr int kControlAsciiExtraWidth = 140;
 
-QString formatHexParseError(const ui::common::byte_codec::HexParseFailure& failure) {
+QString formatHexParseError(const ::core::common::byte_codec::HexParseFailure& failure) {
     switch (failure.error) {
-    case ui::common::byte_codec::HexParseError::Empty:
+    case ::core::common::byte_codec::HexParseError::Empty:
         return GenericInputWidget::tr("Payload cannot be empty");
-    case ui::common::byte_codec::HexParseError::InvalidCharacter:
+    case ::core::common::byte_codec::HexParseError::InvalidCharacter:
         return GenericInputWidget::tr("Invalid HEX character '%1' detected").arg(failure.invalidChar);
-    case ui::common::byte_codec::HexParseError::OddDigitCount:
+    case ::core::common::byte_codec::HexParseError::OddDigitCount:
         return GenericInputWidget::tr("HEX payload must contain an even number of digits");
-    case ui::common::byte_codec::HexParseError::None:
+    case ::core::common::byte_codec::HexParseError::None:
         return {};
     }
     return {};
@@ -378,7 +378,7 @@ void GenericInputWidget::onFormatClicked() {
     if (!inputEdit_ || (hexBtn_ && !hexBtn_->isChecked())) {
         return;
     }
-    const auto parsed = ui::common::byte_codec::parseStrictHex(inputEdit_->toPlainText());
+    const auto parsed = ::core::common::byte_codec::parseStrictHex(inputEdit_->toPlainText());
     if (parsed.isErr()) {
         lastValidationError_ = formatHexParseError(parsed.error());
         hasInputError_ = true;
@@ -387,7 +387,7 @@ void GenericInputWidget::onFormatClicked() {
         return;
     }
     const QSignalBlocker blocker(inputEdit_);
-    inputEdit_->setPlainText(ui::common::byte_codec::formatHex(parsed.value()));
+    inputEdit_->setPlainText(::core::common::byte_codec::formatHex(parsed.value()));
     hasInputError_ = false;
     lastValidationError_.clear();
     applyThemeStyles();
@@ -467,16 +467,16 @@ bool GenericInputWidget::tryBuildPayload(QByteArray* out, QString* errorOut) con
 
     QByteArray data;
     if (hexBtn_ && hexBtn_->isChecked()) {
-        const auto hexRes = ui::common::byte_codec::parseStrictHex(text);
+        const auto hexRes = ::core::common::byte_codec::parseStrictHex(text);
         if (hexRes.isErr()) {
             if (errorOut) *errorOut = formatHexParseError(hexRes.error());
             return false;
         }
         data = hexRes.value();
     } else {
-        const auto enc = ui::common::byte_codec::textEncodingFromInt(
+        const auto enc = ::core::common::byte_codec::textEncodingFromInt(
             encodingCombo_ ? encodingCombo_->currentData().toInt() : 0);
-        data = ui::common::byte_codec::encodeText(text, enc);
+        data = ::core::common::byte_codec::encodeText(text, enc);
         const int ending = lineEndingCombo_ ? lineEndingCombo_->currentData().toInt() : 0;
         switch (ending) {
         case 1: data.append('\r'); break;
@@ -509,11 +509,11 @@ void GenericInputWidget::fillPayload(const QByteArray& data, bool asHex) {
     }
     updateFormatControlState();
     if (inputEdit_) {
-        const auto enc = ui::common::byte_codec::textEncodingFromInt(
+        const auto enc = ::core::common::byte_codec::textEncodingFromInt(
             encodingCombo_ ? encodingCombo_->currentData().toInt() : 0);
         inputEdit_->setPlainText(asHex
-            ? ui::common::byte_codec::formatHex(data)
-            : ui::common::byte_codec::decodeText(data, enc));
+            ? ::core::common::byte_codec::formatHex(data)
+            : ::core::common::byte_codec::decodeText(data, enc));
     }
     hasInputError_ = false;
     lastValidationError_.clear();

@@ -163,9 +163,9 @@ void ByteMonitorWidget::setupToolbar(QVBoxLayout* mainLayout) {
 
     rxEncodingCombo_ = new QComboBox(toolbarLeft_);
     rxEncodingCombo_->setObjectName(QStringLiteral("byteMonitorRxEncodingCombo"));
-    rxEncodingCombo_->addItem(QStringLiteral("UTF-8"), static_cast<int>(ui::common::byte_codec::TextEncoding::Utf8));
-    rxEncodingCombo_->addItem(QStringLiteral("Latin-1"), static_cast<int>(ui::common::byte_codec::TextEncoding::Latin1));
-    rxEncodingCombo_->addItem(QStringLiteral("ASCII"), static_cast<int>(ui::common::byte_codec::TextEncoding::Ascii));
+    rxEncodingCombo_->addItem(QStringLiteral("UTF-8"), static_cast<int>(::core::common::byte_codec::TextEncoding::Utf8));
+    rxEncodingCombo_->addItem(QStringLiteral("Latin-1"), static_cast<int>(::core::common::byte_codec::TextEncoding::Latin1));
+    rxEncodingCombo_->addItem(QStringLiteral("ASCII"), static_cast<int>(::core::common::byte_codec::TextEncoding::Ascii));
     rxEncodingCombo_->setMinimumWidth(74);
     rxEncodingCombo_->setMaximumWidth(96);
     leftLayout->addWidget(rxEncodingCombo_);
@@ -537,7 +537,7 @@ void ByteMonitorWidget::onRxEncodingChanged(int index) {
     if (!rxEncodingCombo_ || index < 0) {
         return;
     }
-    rxEncoding_ = ui::common::byte_codec::textEncodingFromInt(
+    rxEncoding_ = ::core::common::byte_codec::textEncodingFromInt(
         rxEncodingCombo_->itemData(index).toInt());
     rebuildDisplay();
     saveSettings();
@@ -652,8 +652,8 @@ void ByteMonitorWidget::onContextMenuRequested(const QPoint& pos) {
 
     QAction* copyPayloadAction = menu.addAction(tr("Copy Payload"), this, [this, entry]() {
         const QString payloadText = (displayMode_ == DisplayMode::Ascii)
-            ? ui::common::byte_codec::decodeText(entry.rawBytes, rxEncoding_)
-            : ui::common::byte_codec::formatHex(entry.rawBytes);
+            ? ::core::common::byte_codec::decodeText(entry.rawBytes, rxEncoding_)
+            : ::core::common::byte_codec::formatHex(entry.rawBytes);
         QApplication::clipboard()->setText(payloadText);
         emit logCopied(payloadText);
     });
@@ -789,14 +789,14 @@ void ByteMonitorWidget::flushPending() {
 
 QString ByteMonitorWidget::formatData(const QByteArray& data) const {
     if (displayMode_ == DisplayMode::Ascii) {
-        return ui::common::byte_codec::formatSingleLineAscii(data, rxEncoding_);
+        return ::core::common::byte_codec::formatSingleLineAscii(data, rxEncoding_);
     }
     if (displayMode_ == DisplayMode::HexAscii) {
         return QStringLiteral("%1 | %2").arg(
-            ui::common::byte_codec::formatHex(data),
-            ui::common::byte_codec::formatHexAsciiPreview(data));
+            ::core::common::byte_codec::formatHex(data),
+            ::core::common::byte_codec::formatHexAsciiPreview(data));
     }
-    return ui::common::byte_codec::formatHex(data);
+    return ::core::common::byte_codec::formatHex(data);
 }
 
 void ByteMonitorWidget::applyThemeStyles() {
@@ -908,7 +908,7 @@ void ByteMonitorWidget::loadSettings() {
     displayModeCombo_->setCurrentIndex(modeIdx >= 0 ? modeIdx : 0);
     timestampFormat_ = static_cast<TimestampFormat>(qBound(0, timestampFormat, 2));
     timestampCombo_->setCurrentIndex(static_cast<int>(timestampFormat_));
-    rxEncoding_ = ui::common::byte_codec::textEncodingFromInt(rxEncoding);
+    rxEncoding_ = ::core::common::byte_codec::textEncodingFromInt(rxEncoding);
     const int encIdx = rxEncodingCombo_->findData(static_cast<int>(rxEncoding_));
     rxEncodingCombo_->setCurrentIndex(encIdx >= 0 ? encIdx : 0);
     filterPreset_ = static_cast<FilterPreset>(qBound(0, presetVal, 5));

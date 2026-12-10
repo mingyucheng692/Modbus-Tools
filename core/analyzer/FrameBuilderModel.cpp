@@ -1,8 +1,12 @@
 // Copyright (c) 2025 - present mingyucheng692. Licensed under the MIT License.
 
 #include "FrameBuilderModel.h"
+#include "Config.h"
+#include "modbus/base/ModbusAddressRange.h"
 #include "modbus/base/ModbusAduBuilder.h"
+#include "modbus/base/ModbusDataCodec.h"
 #include "modbus/base/ModbusEndianCodec.h"
+#include "modbus/base/ModbusFunctionTraits.h"
 #include "modbus/base/ModbusPduBuilder.h"
 
 #include <QCoreApplication>
@@ -16,28 +20,6 @@ namespace {
 
 QString trBld(const char* text) {
     return QCoreApplication::translate("ui::views::converter::ModbusFrameBuilderWidget", text);
-}
-
-int parseSmartInt(const QString& input, bool* ok) {
-    if (ok) *ok = false;
-    const QString s = input.trimmed();
-    if (s.isEmpty()) return 0;
-
-    const bool has0x = s.startsWith(QLatin1String("0x"), Qt::CaseInsensitive);
-    const bool hasH = s.endsWith(QLatin1Char('h'), Qt::CaseInsensitive);
-    if (has0x && hasH) return 0;
-
-    bool parseOk = false;
-    int val = 0;
-    if (has0x || hasH) {
-        const QString hexBody = (has0x ? s.mid(2) : s.left(s.length() - 1)).trimmed();
-        if (hexBody.startsWith(QLatin1Char('+')) || hexBody.startsWith(QLatin1Char('-'))) return 0;
-        val = hexBody.toInt(&parseOk, 16);
-    } else {
-        val = s.toInt(&parseOk, 10);
-    }
-    if (ok) *ok = parseOk;
-    return val;
 }
 
 std::optional<QByteArray> parseBuilderHex(const QString& input) {
@@ -89,31 +71,11 @@ std::optional<QByteArray> parseBuilderRegisters(const QString& input, int format
     return bytes;
 }
 
-QByteArray packCoilBitsLsb(const QString& bits, int quantity) {
-    const int byteCount = (bits.size() + 7) / 8;
-    QByteArray payload(byteCount, 0);
-    for (int i = 0; i < bits.size(); ++i) {
-        if (bits.at(i) == QLatin1Char('1')) {
-            payload[i / 8] = static_cast<char>(payload.at(i / 8) | (1 << (i % 8)));
-        }
-    }
-    if (!payload.isEmpty() && quantity % 8 != 0) {
-        const auto mask = static_cast<uint8_t>((1U << (quantity % 8)) - 1U);
-        payload[payload.size() - 1] = static_cast<char>(static_cast<uint8_t>(payload.back()) & mask);
-    }
-    return payload;
-}
-
 QByteArray parseWriteMultipleCoilsPayload(const QString& rawText, int fmtIdx, int quantity) {
     if (fmtIdx == 0) {
         const auto bytes = parseBuilderHex(rawText);
         if (!bytes || bytes->size() != (quantity + 7) / 8) return {};
-        QByteArray payload = *bytes;
-        if (quantity % 8 != 0) {
-            const auto mask = static_cast<uint8_t>((1U << (quantity % 8)) - 1U);
-            payload[payload.size() - 1] = static_cast<char>(static_cast<uint8_t>(payload.back()) & mask);
-        }
-        return payload;
+        return base::data_codec::applyCoilTailMask(*bytes, quantity);
     }
     QString bits;
     if (fmtIdx == 1) {
@@ -127,7 +89,7 @@ QByteArray parseWriteMultipleCoilsPayload(const QString& rawText, int fmtIdx, in
         bits = rawText;
         bits.remove(QRegularExpression(QStringLiteral("[\\s,;]+")));
     }
-    return (bits.size() == quantity) ? packCoilBitsLsb(bits, quantity) : QByteArray();
+    return (bits.size() == quantity) ? base::data_codec::packCoilBitsLsb(bits, quantity) : QByteArray();
 }
 
 std::optional<QByteArray> resolveWritePayload(const FrameBuildRequest& req, QString* errorMsg) {
@@ -167,13 +129,7 @@ std::optional<QByteArray> resolveWritePayload(const FrameBuildRequest& req, QStr
     return QByteArray();
 }
 
-bool isReadFunction(base::FunctionCode fc) noexcept {
-    return fc == base::FunctionCode::ReadCoils ||
-           fc == base::FunctionCode::ReadDiscreteInputs ||
-           fc == base::FunctionCode::ReadHoldingRegisters ||
-           fc == base::FunctionCode::ReadInputRegisters;
-}
-
+// Covers coil/discrete-input reads plus single/multiple coil writes; no equivalent in function_traits.
 bool isCoilFunction(base::FunctionCode fc) noexcept {
     return fc == base::FunctionCode::ReadCoils ||
            fc == base::FunctionCode::ReadDiscreteInputs ||
@@ -200,7 +156,7 @@ struct PduRowContext {
 void appendBinaryPduRows(QVector<FrameFieldRow>& rows, const PduRowContext& ctx, const QByteArray& adu) {
     const int p = ctx.pduOffset;
     const bool isCoil = isCoilFunction(ctx.fc);
-    if (isReadFunction(ctx.fc)) {
+    if (base::function_traits::isReadOperation(ctx.fc)) {
         rows.append({trBld("Start Address"), hexUpperSpaced(adu.mid(p, 2)),
                      trBld("Address %1 (0x%2)").arg(ctx.startPduAddr).arg(hex4Upper(ctx.startPduAddr))});
         rows.append({trBld("Quantity"), hexUpperSpaced(adu.mid(p + 2, 2)),
@@ -263,7 +219,7 @@ void appendAsciiPduRows(QVector<FrameFieldRow>& rows, const FrameBuildRequest& r
                         uint16_t startPduAddr, const QByteArray& adu) {
     const bool isCoil = isCoilFunction(req.functionCode);
     const QString addrDesc = trBld("Address %1 (0x%2)").arg(startPduAddr).arg(hex4Upper(startPduAddr));
-    if (isReadFunction(req.functionCode)) {
+    if (base::function_traits::isReadOperation(req.functionCode)) {
         rows.append({trBld("Start Address"), QString::fromLatin1(adu.mid(5, 4)), addrDesc});
         rows.append({trBld("Quantity"), QString::fromLatin1(adu.mid(9, 4)),
                      trBld("%1 %2 (0x%3)")
@@ -352,7 +308,7 @@ QString formatFunctionCodeName(base::FunctionCode fc) {
 FrameBuildOutput buildFrame(const FrameBuildRequest& request) {
     const bool isTcp = (request.protocol == FrameProtocol::Tcp);
     bool idOk = false;
-    const int parsedId = parseSmartInt(request.slaveIdText.trimmed(), &idOk);
+    const int parsedId = base::data_codec::parseSmartInt(request.slaveIdText.trimmed(), &idOk);
     const int maxId = isTcp ? 255 : 247;
     if (!idOk || parsedId < 1 || parsedId > maxId) {
         return {false, trBld("Invalid %1 (%2). Valid range: 1 - %3.")
@@ -367,10 +323,10 @@ FrameBuildOutput buildFrame(const FrameBuildRequest& request) {
     }
 
     QString errorMsg;
-    std::optional<base::Pdu> pduOpt = isReadFunction(request.functionCode)
+    std::optional<base::Pdu> pduOpt = base::function_traits::isReadOperation(request.functionCode)
         ? base::pdu_builder::buildReadRequest(request.functionCode, addrResult.pduAddress, request.quantity, &errorMsg)
         : std::nullopt;
-    if (!isReadFunction(request.functionCode)) {
+    if (!base::function_traits::isReadOperation(request.functionCode)) {
         if (const auto raw = resolveWritePayload(request, &errorMsg)) {
             pduOpt = base::pdu_builder::buildWriteRequest(request.functionCode, addrResult.pduAddress, request.quantity, *raw, &errorMsg);
         }
@@ -381,7 +337,11 @@ FrameBuildOutput buildFrame(const FrameBuildRequest& request) {
 
     const bool isSingleWrite = (request.functionCode == base::FunctionCode::WriteSingleCoil ||
                                 request.functionCode == base::FunctionCode::WriteSingleRegister);
-    if (static_cast<int>(addrResult.pduAddress) + (isSingleWrite ? 1 : request.quantity) > 65536) {
+    const int effectiveQty = isSingleWrite ? 1 : request.quantity;
+    // buildReadRequest / buildWriteRequest above already enforce effectiveQty >= 1
+    // (for single writes effectiveQty is 1); guard <= 0 defensively before narrowing.
+    if (effectiveQty <= 0 || effectiveQty > config::Modbus::kMaxAddress ||
+        !base::address_range::isAddressRangeValid(addrResult.pduAddress, static_cast<uint16_t>(effectiveQty))) {
         return {false, trBld("Address range exceeds 65535."), {}, {}, {}};
     }
 

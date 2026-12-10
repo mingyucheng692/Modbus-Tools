@@ -145,9 +145,11 @@ set(TEST_CORE_LOGIC_SOURCES
     unit/logging/LoggerInitTest.cpp
     unit/logging/TraceContextTest.cpp
     unit/modbus/base/ModbusAduBuilderTest.cpp
+    unit/modbus/base/ModbusAddressRangeTest.cpp
     unit/modbus/base/ModbusAddressMappingTest.cpp
     unit/modbus/base/ModbusByteOrderTest.cpp
     unit/modbus/base/ModbusCrcTest.cpp
+    unit/modbus/base/ModbusDataCodecTest.cpp
     unit/modbus/base/ModbusEndianCodecTest.cpp
     unit/modbus/base/ModbusFunctionTraitsTest.cpp
     unit/modbus/base/ModbusPduTest.cpp
@@ -155,6 +157,7 @@ set(TEST_CORE_LOGIC_SOURCES
     unit/modbus/base/ModbusProtocolChecksTest.cpp
     unit/modbus/base/RegisterValueDecoderTest.cpp
     unit/common/TrafficStatsTest.cpp
+    unit/common/ByteCodecTest.cpp
     unit/modbus/dispatch/WorkerLogDemotionTest.cpp
     unit/modbus/dispatch/ModbusWorkerLifecycleTest.cpp
     unit/modbus/parser/ParserRobustnessTest.cpp
@@ -196,8 +199,6 @@ if(WIN32)
 endif()
 
 set(TEST_UI_WIDGETS_SOURCES
-    unit/ui/common/ByteCodecTest.cpp
-    unit/ui/common/ModbusDataHelperTest.cpp
     unit/ui/AnalyzerLinkCoordinatorTest.cpp
     unit/ui/ByteMonitorWidgetTest.cpp
     unit/ui/ConnectionWidgetsTest.cpp

@@ -23,12 +23,12 @@ QWidget* RegisterTypeDelegate::createEditor(
     combo->setStyleSheet(QStringLiteral("QComboBox { background-color: palette(base); }"));
 
     combo->addItem(tr("Default"), -1);
-    combo->addItem(QStringLiteral("UInt16"), static_cast<int>(modbus::analyzer::RegisterDataType::UInt16));
-    combo->addItem(QStringLiteral("Int16"), static_cast<int>(modbus::analyzer::RegisterDataType::Int16));
-    combo->addItem(QStringLiteral("Float32"), static_cast<int>(modbus::analyzer::RegisterDataType::Float32));
-    combo->addItem(QStringLiteral("Int32"), static_cast<int>(modbus::analyzer::RegisterDataType::Int32));
-    combo->addItem(QStringLiteral("UInt32"), static_cast<int>(modbus::analyzer::RegisterDataType::UInt32));
-    combo->addItem(QStringLiteral("Float64"), static_cast<int>(modbus::analyzer::RegisterDataType::Float64));
+    combo->addItem(QStringLiteral("UInt16"), static_cast<int>(::modbus::analyzer::RegisterDataType::UInt16));
+    combo->addItem(QStringLiteral("Int16"), static_cast<int>(::modbus::analyzer::RegisterDataType::Int16));
+    combo->addItem(QStringLiteral("Float32"), static_cast<int>(::modbus::analyzer::RegisterDataType::Float32));
+    combo->addItem(QStringLiteral("Int32"), static_cast<int>(::modbus::analyzer::RegisterDataType::Int32));
+    combo->addItem(QStringLiteral("UInt32"), static_cast<int>(::modbus::analyzer::RegisterDataType::UInt32));
+    combo->addItem(QStringLiteral("Float64"), static_cast<int>(::modbus::analyzer::RegisterDataType::Float64));
     return combo;
 }
 

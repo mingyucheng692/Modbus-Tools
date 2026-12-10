@@ -23,12 +23,12 @@
 #include <QResizeEvent>
 
 #include "Config.h"
-#include "common/ModbusDataHelper.h"
 #include "common/ThemeUi.h"
 #include "infra/config/ISettingsService.h"
 #include "core/common/SettingsKeys.h"
 #include "modbus/base/ModbusAduBuilder.h"
 #include "modbus/base/ModbusCrc.h"
+#include "modbus/base/ModbusDataCodec.h"
 #include "modbus/base/ModbusLrc.h"
 
 namespace ui::widgets::modbus {
@@ -98,7 +98,7 @@ QByteArray parseAsciiBinaryPayload(const QString& text) {
         }
         return QByteArray::fromHex(cleaned.toLatin1());
     }
-    return ::ui::common::data_helper::parseHex(trimmed);
+    return ::modbus::base::data_codec::parseHex(trimmed);
 }
 
 QByteArray buildRawWirePayload(const QString& text, ::modbus::parser::ProtocolType protocol) {
@@ -114,7 +114,7 @@ QByteArray buildRawWirePayload(const QString& text, ::modbus::parser::ProtocolTy
         wire.append("\r\n");
         return wire;
     }
-    return ::ui::common::data_helper::parseHex(text);
+    return ::modbus::base::data_codec::parseHex(text);
 }
 
 } // namespace
@@ -188,15 +188,15 @@ QByteArray ModbusWorkbenchWidget::currentWriteData(uint8_t fc, uint16_t qty) con
         return fc05IsOn_ ? QByteArray::fromHex("FF00") : QByteArray::fromHex("0000");
     }
     if (fc == 0x06) {
-        auto res = ::ui::common::data_helper::parseRegisterWords(fc06ValueEdit_->text(), dataRadix_, 1);
+        auto res = ::modbus::base::data_codec::parseRegisterWords(fc06ValueEdit_->text(), dataRadix_, 1);
         return res.isOk() ? res.value() : QByteArray();
     }
     if (fc == 0x0F) {
-        auto res = ::ui::common::data_helper::packCoilBits(fc0fBitsEdit_->text(), qty);
+        auto res = ::modbus::base::data_codec::packCoilBits(fc0fBitsEdit_->text(), qty);
         return res.isOk() ? res.value() : QByteArray();
     }
     if (fc == 0x10) {
-        auto res = ::ui::common::data_helper::parseRegisterWords(fc10WordsEdit_->text(), dataRadix_, qty);
+        auto res = ::modbus::base::data_codec::parseRegisterWords(fc10WordsEdit_->text(), dataRadix_, qty);
         return res.isOk() ? res.value() : QByteArray();
     }
     return {};
@@ -781,7 +781,7 @@ void ModbusWorkbenchWidget::onDataRadixChanged(int id) {
         auto* edt = (fc == 0x06) ? fc06ValueEdit_ : fc10WordsEdit_;
         const QString oldText = edt->text().trimmed();
         if (!oldText.isEmpty()) {
-            edt->setText(::ui::common::data_helper::convertRadix(oldText, oldRadix, dataRadix_));
+            edt->setText(::modbus::base::data_codec::convertRadix(oldText, oldRadix, dataRadix_));
         }
     }
     updateDataRadixHints();
@@ -948,7 +948,7 @@ bool ModbusWorkbenchWidget::confirmWritePoll(uint8_t fc) {
 void ModbusWorkbenchWidget::onPollIntervalChanged(int val) { emit pollIntervalChanged(val); }
 
 void ModbusWorkbenchWidget::onAddMbapClicked() {
-    const QByteArray raw = ::ui::common::data_helper::parseHex(rawTextEdit_->toPlainText());
+    const QByteArray raw = ::modbus::base::data_codec::parseHex(rawTextEdit_->toPlainText());
     if (raw.isEmpty()) return;
     const auto fc = static_cast<::modbus::base::FunctionCode>(static_cast<uint8_t>(raw[0]));
     const ::modbus::base::Pdu pdu(fc, raw.mid(1));
@@ -957,7 +957,7 @@ void ModbusWorkbenchWidget::onAddMbapClicked() {
 }
 
 void ModbusWorkbenchWidget::onAddCrcClicked() {
-    QByteArray adu = ::ui::common::data_helper::parseHex(rawTextEdit_->toPlainText());
+    QByteArray adu = ::modbus::base::data_codec::parseHex(rawTextEdit_->toPlainText());
     ::modbus::base::appendModbusRtuCrc(adu);
     rawTextEdit_->setPlainText(adu.toHex(' ').toUpper());
 }
@@ -965,7 +965,7 @@ void ModbusWorkbenchWidget::onAddCrcClicked() {
 void ModbusWorkbenchWidget::onAddLrcClicked() {
     QByteArray adu = (protocolType_ == ::modbus::parser::ProtocolType::Ascii)
         ? parseAsciiBinaryPayload(rawTextEdit_->toPlainText())
-        : ::ui::common::data_helper::parseHex(rawTextEdit_->toPlainText());
+        : ::modbus::base::data_codec::parseHex(rawTextEdit_->toPlainText());
     if (adu.isEmpty()) return;
     ::modbus::base::appendModbusAsciiLrc(adu);
     if (protocolType_ == ::modbus::parser::ProtocolType::Ascii) {
@@ -985,7 +985,7 @@ void ModbusWorkbenchWidget::onCleanHexClicked() {
         }
         return;
     }
-    QByteArray raw = ::ui::common::data_helper::parseHex(text);
+    QByteArray raw = ::modbus::base::data_codec::parseHex(text);
     rawTextEdit_->setPlainText(raw.toHex(' ').toUpper());
 }
 
@@ -1021,13 +1021,13 @@ void ModbusWorkbenchWidget::validateWriteData(bool& valid, QString& errorMsg) {
     const uint8_t fc = functionCode();
     const uint16_t qty = quantity();
     if (fc == 0x06) {
-        auto res = ::ui::common::data_helper::parseRegisterWords(fc06ValueEdit_->text(), dataRadix_, 1);
+        auto res = ::modbus::base::data_codec::parseRegisterWords(fc06ValueEdit_->text(), dataRadix_, 1);
         if (res.isErr()) { valid = false; errorMsg = res.error(); }
     } else if (fc == 0x0F) {
-        auto res = ::ui::common::data_helper::packCoilBits(fc0fBitsEdit_->text(), qty);
+        auto res = ::modbus::base::data_codec::packCoilBits(fc0fBitsEdit_->text(), qty);
         if (res.isErr()) { valid = false; errorMsg = res.error(); }
     } else if (fc == 0x10) {
-        auto res = ::ui::common::data_helper::parseRegisterWords(fc10WordsEdit_->text(), dataRadix_, qty);
+        auto res = ::modbus::base::data_codec::parseRegisterWords(fc10WordsEdit_->text(), dataRadix_, qty);
         if (res.isErr()) { valid = false; errorMsg = res.error(); }
     }
 }

@@ -1,9 +1,9 @@
 // Copyright (c) 2025 - present mingyucheng692. Licensed under the MIT License.
 
 #include <gtest/gtest.h>
-#include "ui/common/ByteCodec.h"
+#include "common/ByteCodec.h"
 
-namespace ui::common::byte_codec {
+namespace core::common::byte_codec {
 
 TEST(ByteCodecTest, ParseStrictHex_ValidAndErrorCases) {
     const auto emptyRes = parseStrictHex(QStringLiteral("   \t\r\n "));
@@ -77,4 +77,4 @@ TEST(ByteCodecTest, FormatHexAsciiPreview_MapsNonPrintableToDots) {
     EXPECT_EQ(formatHexAsciiPreview(raw), QStringLiteral("AB....~."));
 }
 
-} // namespace ui::common::byte_codec
+} // namespace core::common::byte_codec

@@ -1,6 +1,7 @@
 // Copyright (c) 2025 - present mingyucheng692. Licensed under the MIT License.
 
 #include "ModbusPduBuilder.h"
+#include "ModbusAddressRange.h"
 #include "ModbusEndianCodec.h"
 #include "ModbusFunctionTraits.h"
 #include <QCoreApplication>
@@ -9,18 +10,13 @@ namespace modbus::base {
 
 namespace {
 
-/// IEC 61158 overflow guard: the addressed block must satisfy start + quantity <= 65536.
-bool addressRangeOverflows(int startAddress, int quantity, QString* errorOut) {
-    if (startAddress + quantity <= 65536) {
-        return false;
-    }
+void setAddressRangeOverflowError(int startAddress, int quantity, QString* errorOut) {
     if (errorOut) {
         *errorOut = QCoreApplication::translate("ModbusPduBuilder",
             "Address range overflow: start %1 + quantity %2 exceeds 65536")
                         .arg(startAddress)
                         .arg(quantity);
     }
-    return true;
 }
 
 } // namespace
@@ -41,7 +37,9 @@ std::optional<Pdu> pdu_builder::buildReadRequest(FunctionCode fc, int startAddre
         }
         return std::nullopt;
     }
-    if (addressRangeOverflows(startAddress, quantity, errorOut)) {
+    // Renamed and negated from addressRangeOverflows; quantity >= 1 is guarded above.
+    if (!address_range::isAddressRangeValid(static_cast<uint16_t>(startAddress), static_cast<uint16_t>(quantity))) {
+        setAddressRangeOverflowError(startAddress, quantity, errorOut);
         return std::nullopt;
     }
 
@@ -150,7 +148,9 @@ std::optional<Pdu> pdu_builder::buildWriteMultipleCoils(int startAddress, int qu
         if (errorOut) *errorOut = QCoreApplication::translate("ModbusPduBuilder", "Invalid quantity for 0x0F");
         return std::nullopt;
     }
-    if (addressRangeOverflows(startAddress, quantity, errorOut)) {
+    // Renamed and negated from addressRangeOverflows; quantity >= 1 is guarded above.
+    if (!address_range::isAddressRangeValid(static_cast<uint16_t>(startAddress), static_cast<uint16_t>(quantity))) {
+        setAddressRangeOverflowError(startAddress, quantity, errorOut);
         return std::nullopt;
     }
 
@@ -189,7 +189,9 @@ std::optional<Pdu> pdu_builder::buildWriteMultipleRegisters(int startAddress, in
         if (errorOut) *errorOut = QCoreApplication::translate("ModbusPduBuilder", "Invalid quantity for 0x10");
         return std::nullopt;
     }
-    if (addressRangeOverflows(startAddress, quantity, errorOut)) {
+    // Renamed and negated from addressRangeOverflows; quantity >= 1 is guarded above.
+    if (!address_range::isAddressRangeValid(static_cast<uint16_t>(startAddress), static_cast<uint16_t>(quantity))) {
+        setAddressRangeOverflowError(startAddress, quantity, errorOut);
         return std::nullopt;
     }
 

@@ -181,7 +181,7 @@ private:
     DisplayMode displayMode_ = DisplayMode::Hex;
     TimestampFormat timestampFormat_ = TimestampFormat::Absolute;
     FilterPreset filterPreset_ = FilterPreset::All;
-    ui::common::byte_codec::TextEncoding rxEncoding_ = ui::common::byte_codec::TextEncoding::Utf8;
+    ::core::common::byte_codec::TextEncoding rxEncoding_ = ::core::common::byte_codec::TextEncoding::Utf8;
     bool paused_ = false;
     QString settingsGroup_;
     infra::config::ISettingsService* settingsService_ = nullptr;

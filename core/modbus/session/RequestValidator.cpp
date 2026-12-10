@@ -1,6 +1,7 @@
 // Copyright (c) 2025 - present mingyucheng692. Licensed under the MIT License.
 
 #include "RequestValidator.h"
+#include "../base/ModbusAddressRange.h"
 #include "../base/ModbusEndianCodec.h"
 #include "../base/ModbusFrame.h"
 #include "Config.h"
@@ -9,18 +10,6 @@
 #include <cstring>
 
 namespace modbus::session::request_validator {
-namespace {
-
-bool isAddressRangeValid(uint16_t startAddress, uint16_t quantity)
-{
-    if (quantity == 0) {
-        return false;
-    }
-    const uint32_t endAddress = static_cast<uint32_t>(startAddress) + static_cast<uint32_t>(quantity) - 1U;
-    return endAddress <= static_cast<uint32_t>(config::Modbus::kMaxAddress);
-}
-
-} // namespace
 
 Result validate(const base::Pdu& request, int slaveId, base::ModbusMode mode)
 {
@@ -53,7 +42,7 @@ Result validate(const base::Pdu& request, int slaveId, base::ModbusMode mode)
             return {false, QCoreApplication::translate("modbus::session::RequestValidator", "Read quantity must be at least %1")
                 .arg(config::Modbus::kMinQuantity)};
         }
-        if (!isAddressRangeValid(startAddress, quantity)) {
+        if (!base::address_range::isAddressRangeValid(startAddress, quantity)) {
             return {false, QCoreApplication::translate("modbus::session::RequestValidator", "Read address range exceeds limit: start=%1 quantity=%2")
                 .arg(startAddress)
                 .arg(quantity)};
@@ -76,7 +65,7 @@ Result validate(const base::Pdu& request, int slaveId, base::ModbusMode mode)
             !modbus::base::readBigEndian<uint16_t>(data, 2, value)) {
             return {false, QCoreApplication::translate("modbus::session::RequestValidator", "Invalid write-single request payload length: %1").arg(data.size())};
         }
-        if (!isAddressRangeValid(startAddress, 1)) {
+        if (!base::address_range::isAddressRangeValid(startAddress, 1)) {
             return {false, QCoreApplication::translate("modbus::session::RequestValidator", "Write address out of range: %1").arg(startAddress)};
         }
         if (request.functionCode() == base::FunctionCode::WriteSingleCoil &&
@@ -98,7 +87,7 @@ Result validate(const base::Pdu& request, int slaveId, base::ModbusMode mode)
             return {false, QCoreApplication::translate("modbus::session::RequestValidator", "Write quantity must be at least %1")
                 .arg(config::Modbus::kMinQuantity)};
         }
-        if (!isAddressRangeValid(startAddress, quantity)) {
+        if (!base::address_range::isAddressRangeValid(startAddress, quantity)) {
             return {false, QCoreApplication::translate("modbus::session::RequestValidator", "Write address range exceeds limit: start=%1 quantity=%2")
                 .arg(startAddress)
                 .arg(quantity)};
