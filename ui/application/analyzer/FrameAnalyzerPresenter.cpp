@@ -250,7 +250,7 @@ bool FrameAnalyzerPresenter::parseStartAddress(const QString& text,
                                                  QString* errorOut) const {
     bool ok = false;
     const int addrVal = ::modbus::base::data_codec::parseSmartInt(text, &ok);
-    if (!ok || addrVal < 0 || addrVal > 65535) {
+    if (!ok || addrVal < 0 || addrVal > ::config::Modbus::kMaxAddress) {
         if (errorOut) {
             *errorOut = tr("Invalid Address (0-65535): %1").arg(text);
         }

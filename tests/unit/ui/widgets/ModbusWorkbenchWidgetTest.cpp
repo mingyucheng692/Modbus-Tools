@@ -18,6 +18,7 @@
 #include <QVBoxLayout>
 #include <memory>
 #include "Config.h"
+#include "core/modbus/base/ModbusFunctionTraits.h"
 #include "ui/widgets/modbus/ModbusWorkbenchWidget.h"
 #include "tests/mocks/UiTestDoubles.h"
 #include "core/common/SettingsKeys.h"
@@ -189,6 +190,21 @@ TEST_F(ModbusWorkbenchWidgetTest, BroadcastReadForbidden) {
     QMetaObject::invokeMethod(widget_.get(), "onExecuteClicked");
     EXPECT_EQ(spy.count(), 1);
     EXPECT_EQ(spy.first().at(0).value<ModbusExecuteSpec>().slaveId, 0);
+}
+
+TEST_F(ModbusWorkbenchWidgetTest, FcComboOnlyContainsKnownReadOrWriteAndQtySpinMinIsOne) {
+    auto* fcCombo = widget_->findChild<QComboBox*>(QStringLiteral("workbenchFcCombo"));
+    auto* qtySpin = widget_->findChild<QSpinBox*>(QStringLiteral("workbenchQuantitySpin"));
+    ASSERT_NE(fcCombo, nullptr);
+    ASSERT_NE(qtySpin, nullptr);
+    EXPECT_GE(qtySpin->minimum(), 1);
+    EXPECT_GT(fcCombo->count(), 0);
+    for (int i = 0; i < fcCombo->count(); ++i) {
+        const auto fc = static_cast<uint8_t>(fcCombo->itemData(i).toInt());
+        EXPECT_TRUE(::modbus::base::function_traits::isReadOperation(fc) ||
+                    ::modbus::base::function_traits::isWriteOperation(fc))
+            << "Unexpected FC in workbenchFcCombo: " << static_cast<int>(fc);
+    }
 }
 
 TEST_F(ModbusWorkbenchWidgetTest, WriteStackDynamicSwitching) {

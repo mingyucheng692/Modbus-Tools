@@ -26,10 +26,13 @@
 #include "common/ThemeUi.h"
 #include "infra/config/ISettingsService.h"
 #include "core/common/SettingsKeys.h"
+#include "modbus/base/ModbusAddressRange.h"
 #include "modbus/base/ModbusAduBuilder.h"
 #include "modbus/base/ModbusCrc.h"
 #include "modbus/base/ModbusDataCodec.h"
+#include "modbus/base/ModbusFunctionTraits.h"
 #include "modbus/base/ModbusLrc.h"
+#include "modbus/base/ModbusPduBuilder.h"
 
 namespace ui::widgets::modbus {
 
@@ -185,7 +188,7 @@ void ModbusWorkbenchWidget::setConfirmWritePollHandler(std::function<bool(uint8_
 
 QByteArray ModbusWorkbenchWidget::currentWriteData(uint8_t fc, uint16_t qty) const {
     if (fc == 0x05) {
-        return fc05IsOn_ ? QByteArray::fromHex("FF00") : QByteArray::fromHex("0000");
+        return ::modbus::base::coilValueBytes(fc05IsOn_);
     }
     if (fc == 0x06) {
         auto res = ::modbus::base::data_codec::parseRegisterWords(fc06ValueEdit_->text(), dataRadix_, 1);
@@ -1011,7 +1014,8 @@ void ModbusWorkbenchWidget::validateAddressRange(bool& valid, QString& errorMsg)
         const auto hexStr = QString::number(pduAddress_, 16).rightJustified(4, QLatin1Char('0')).toUpper();
         addressPreviewLabel_->setText(tr("PDU: 0x%1 (%2)").arg(hexStr).arg(pduAddress_));
     }
-    if (static_cast<uint32_t>(pduAddress_) + quantity() > 65536U) {
+    // Quantity spinbox lower bound is 1, so quantity == 0 is unreachable on the UI path.
+    if (!::modbus::base::address_range::isAddressRangeValid(pduAddress_, quantity())) {
         valid = false;
         errorMsg = tr("Address overflow: Start (%1) + Qty (%2) > 65536").arg(pduAddress_).arg(quantity());
     }
@@ -1051,7 +1055,9 @@ bool ModbusWorkbenchWidget::validateInputs() {
     const uint8_t fc = functionCode();
     const uint8_t sid = slaveId();
 
-    if (sid == 0 && ::modbus::base::function_traits::isReadOperation(fc)) {
+    // Semantic tightening: unknown FCs (neither read nor write) are also rejected on broadcast;
+    // fcCombo_ only populates standard IEC 61158 read/write function codes.
+    if (!::modbus::base::function_traits::isBroadcastAllowed(sid, fc)) {
         addrValid = false;
         addrError = tr("Broadcast read (Slave ID 0) is forbidden per IEC 61158");
     } else {

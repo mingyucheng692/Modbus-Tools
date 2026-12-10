@@ -21,6 +21,13 @@ void setAddressRangeOverflowError(int startAddress, int quantity, QString* error
 
 } // namespace
 
+QByteArray coilValueBytes(bool on) {
+    QByteArray bytes;
+    bytes.reserve(2);
+    appendBigEndian(bytes, on ? kCoilOnValue : kCoilOffValue);
+    return bytes;
+}
+
 std::optional<Pdu> pdu_builder::buildReadRequest(FunctionCode fc, int startAddress, int quantity,
                                                   QString* errorOut) {
     if (startAddress < 0 || startAddress > 0xFFFF) {
@@ -72,7 +79,7 @@ std::optional<Pdu> pdu_builder::buildWriteRequest(FunctionCode fc, int startAddr
             if (!readBigEndian(rawData, 0, raw)) {
                 return std::nullopt;
             }
-            value = (raw == 0xFF00);
+            value = (raw == kCoilOnValue);
         } else if (rawData.size() == 1) {
             value = (static_cast<uint8_t>(rawData[0]) != 0x00);
         }
@@ -116,7 +123,7 @@ std::optional<Pdu> pdu_builder::buildWriteSingleCoil(int startAddress, bool valu
     QByteArray data;
     data.resize(4);
     writeBigEndian(data, 0, static_cast<uint16_t>(startAddress));
-    uint16_t coilValue = value ? 0xFF00 : 0x0000;
+    const uint16_t coilValue = value ? kCoilOnValue : kCoilOffValue;
     writeBigEndian(data, 2, coilValue);
 
     return Pdu(FunctionCode::WriteSingleCoil, data);
@@ -144,7 +151,8 @@ std::optional<Pdu> pdu_builder::buildWriteMultipleCoils(int startAddress, int qu
         if (errorOut) *errorOut = QCoreApplication::translate("ModbusPduBuilder", "Invalid start address");
         return std::nullopt;
     }
-    if (quantity <= 0 || quantity > 1968) { // Modbus limit
+    const int maxQuantity = function_traits::maxAllowedQuantity(FunctionCode::WriteMultipleCoils);
+    if (quantity <= 0 || quantity > maxQuantity) {
         if (errorOut) *errorOut = QCoreApplication::translate("ModbusPduBuilder", "Invalid quantity for 0x0F");
         return std::nullopt;
     }
@@ -154,7 +162,7 @@ std::optional<Pdu> pdu_builder::buildWriteMultipleCoils(int startAddress, int qu
         return std::nullopt;
     }
 
-    int expectedBytes = (quantity + 7) / 8;
+    const int expectedBytes = function_traits::coilByteCount(static_cast<uint16_t>(quantity));
     if (packedData.size() != expectedBytes) {
         if (errorOut) *errorOut = QCoreApplication::translate("ModbusPduBuilder", "Data length mismatch for 0x0F");
         return std::nullopt;
@@ -185,7 +193,8 @@ std::optional<Pdu> pdu_builder::buildWriteMultipleRegisters(int startAddress, in
         if (errorOut) *errorOut = QCoreApplication::translate("ModbusPduBuilder", "Invalid start address");
         return std::nullopt;
     }
-    if (quantity <= 0 || quantity > 123) { // Modbus limit for TCP/RTU
+    const int maxQuantity = function_traits::maxAllowedQuantity(FunctionCode::WriteMultipleRegisters);
+    if (quantity <= 0 || quantity > maxQuantity) {
         if (errorOut) *errorOut = QCoreApplication::translate("ModbusPduBuilder", "Invalid quantity for 0x10");
         return std::nullopt;
     }

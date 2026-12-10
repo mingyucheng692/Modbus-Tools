@@ -3,11 +3,18 @@
 #pragma once
 
 #include "ModbusFrame.h"
+#include <QByteArray>
 #include <QString>
-#include <variant>
+#include <cstdint>
 #include <optional>
 
 namespace modbus::base {
+
+inline constexpr uint16_t kCoilOnValue = 0xFF00;
+inline constexpr uint16_t kCoilOffValue = 0x0000;
+
+/// Byte-form factory for single-coil wire values (avoids static initialization order fiasco).
+[[nodiscard]] QByteArray coilValueBytes(bool on);
 
 // Builds Modbus PDUs from raw parameters; centralizes endianness, byte counts, and bit packing.
 // All functions return std::nullopt on failure and optionally write description to errorOut.

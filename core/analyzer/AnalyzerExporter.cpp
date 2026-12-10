@@ -1,6 +1,7 @@
 // Copyright (c) 2025 - present mingyucheng692. Licensed under the MIT License.
 
 #include "AnalyzerExporter.h"
+#include "Config.h"
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
@@ -83,7 +84,7 @@ ImportResult exporter::loadMetadataJson(const QString& filePath) {
         if (!value.isObject()) continue;
         const QJsonObject itemObj = value.toObject();
         const int addressValue = itemObj.value(QStringLiteral("address")).toInt(-1);
-        if (addressValue < 0 || addressValue > 65535) continue;
+        if (addressValue < 0 || addressValue > config::Modbus::kMaxAddress) continue;
 
         DataMetadata meta;
         meta.description = itemObj.value(QStringLiteral("description")).toString();

@@ -6,6 +6,7 @@
 #include <QString>
 #include <QVector>
 #include <cstdint>
+#include "Config.h"
 #include "modbus/base/ModbusAddressMapping.h"
 #include "modbus/base/ModbusFrame.h"
 
@@ -45,7 +46,7 @@ struct FrameBuildOutput {
 struct FunctionFormRules {
     bool showQuantity = true;
     int minQuantity = 1;
-    int maxQuantity = 125;
+    int maxQuantity = config::Modbus::kMaxReadQuantity;
     bool showWriteData = false;
 };
 

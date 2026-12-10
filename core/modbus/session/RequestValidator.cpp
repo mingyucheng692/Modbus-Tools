@@ -4,6 +4,7 @@
 #include "../base/ModbusAddressRange.h"
 #include "../base/ModbusEndianCodec.h"
 #include "../base/ModbusFrame.h"
+#include "../base/ModbusPduBuilder.h"
 #include "Config.h"
 #include <QCoreApplication>
 #include <QtEndian>
@@ -69,7 +70,7 @@ Result validate(const base::Pdu& request, int slaveId, base::ModbusMode mode)
             return {false, QCoreApplication::translate("modbus::session::RequestValidator", "Write address out of range: %1").arg(startAddress)};
         }
         if (request.functionCode() == base::FunctionCode::WriteSingleCoil &&
-            value != 0x0000 && value != 0xFF00) {
+            value != base::kCoilOffValue && value != base::kCoilOnValue) {
             return {false, QCoreApplication::translate("modbus::session::RequestValidator", "Invalid single coil value: 0x%1")
                 .arg(value, 4, 16, QChar('0'))
                 .toUpper()};

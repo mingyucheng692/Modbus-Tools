@@ -1,6 +1,7 @@
 // Copyright (c) 2025 - present mingyucheng692. Licensed under the MIT License.
 
 #include "modbus/base/ModbusAddressMapping.h"
+#include "Config.h"
 #include <limits>
 
 namespace modbus::address {
@@ -66,7 +67,7 @@ AddressMappingResult toPduAddress(const QString& inputAddress, AddressBase base)
     }
 
     if (base == AddressBase::Offset0Based) {
-        if (parsed.value < 0 || parsed.value > 65535) {
+        if (parsed.value < 0 || parsed.value > config::Modbus::kMaxAddress) {
             res.errorMessage = QStringLiteral("Address out of range (0 - 65535)");
             return res;
         }

@@ -44,7 +44,7 @@ std::optional<QByteArray> parseDecimalRegisters(const QString& input, int count)
     for (const QString& part : parts) {
         bool ok = false;
         const uint value = part.toUInt(&ok, 10);
-        if (!ok || value > 65535U) return std::nullopt;
+        if (!ok || value > static_cast<uint>(config::Modbus::kMaxAddress)) return std::nullopt;
         base::appendBigEndian(result, static_cast<uint16_t>(value));
     }
     return result;
@@ -73,8 +73,12 @@ std::optional<QByteArray> parseBuilderRegisters(const QString& input, int format
 
 QByteArray parseWriteMultipleCoilsPayload(const QString& rawText, int fmtIdx, int quantity) {
     if (fmtIdx == 0) {
+        if (quantity <= 0 ||
+            quantity > base::function_traits::maxAllowedQuantity(base::FunctionCode::WriteMultipleCoils)) {
+            return {};
+        }
         const auto bytes = parseBuilderHex(rawText);
-        if (!bytes || bytes->size() != (quantity + 7) / 8) return {};
+        if (!bytes || bytes->size() != base::function_traits::coilByteCount(static_cast<uint16_t>(quantity))) return {};
         return base::data_codec::applyCoilTailMask(*bytes, quantity);
     }
     QString bits;
@@ -97,13 +101,13 @@ std::optional<QByteArray> resolveWritePayload(const FrameBuildRequest& req, QStr
     if (req.functionCode == base::FunctionCode::WriteSingleCoil) {
         const QString lower = rawText.toLower();
         if (lower == QStringLiteral("on") || lower == QStringLiteral("true") || lower == QStringLiteral("1")) {
-            return QByteArray::fromHex("FF00");
+            return base::coilValueBytes(true);
         }
         if (lower == QStringLiteral("off") || lower == QStringLiteral("false") || lower == QStringLiteral("0")) {
-            return QByteArray::fromHex("0000");
+            return base::coilValueBytes(false);
         }
         auto bytes = parseBuilderRegisters(rawText, req.dataFormatIndex, 1);
-        if (bytes && (*bytes == QByteArray::fromHex("FF00") || *bytes == QByteArray::fromHex("0000"))) {
+        if (bytes && (*bytes == base::coilValueBytes(true) || *bytes == base::coilValueBytes(false))) {
             return bytes;
         }
         if (errorMsg) *errorMsg = trBld("Invalid coil value. Use ON/OFF, 1/0, or FF00/0000 in the selected format.");
@@ -169,7 +173,7 @@ void appendBinaryPduRows(QVector<FrameFieldRow>& rows, const PduRowContext& ctx,
     if (ctx.fc == base::FunctionCode::WriteSingleCoil) {
         rows.append({trBld("Coil Address"), hexUpperSpaced(adu.mid(p, 2)),
                      trBld("Address %1 (0x%2)").arg(ctx.startPduAddr).arg(hex4Upper(ctx.startPduAddr))});
-        const bool on = (adu.mid(p + 2, 2) == QByteArray::fromHex("FF00"));
+        const bool on = (adu.mid(p + 2, 2) == base::coilValueBytes(true));
         rows.append({trBld("Output Value"), hexUpperSpaced(adu.mid(p + 2, 2)),
                      on ? trBld("Coil ON (0xFF00)") : trBld("Coil OFF (0x0000)")});
         return;
@@ -273,18 +277,19 @@ QVector<FrameFieldRow> buildAsciiBreakdown(const FrameBuildRequest& req, uint8_t
 
 FunctionFormRules evaluateFormRules(base::FunctionCode fc) noexcept {
     if (fc == base::FunctionCode::ReadCoils || fc == base::FunctionCode::ReadDiscreteInputs) {
-        return {true, 1, 2000, false};
+        return {true, 1, base::function_traits::maxAllowedQuantity(base::FunctionCode::ReadCoils), false};
     }
     if (fc == base::FunctionCode::ReadHoldingRegisters || fc == base::FunctionCode::ReadInputRegisters) {
-        return {true, 1, 125, false};
+        return {true, 1, base::function_traits::maxAllowedQuantity(base::FunctionCode::ReadHoldingRegisters), false};
     }
     if (fc == base::FunctionCode::WriteSingleCoil || fc == base::FunctionCode::WriteSingleRegister) {
         return {false, 1, 1, true};
     }
     if (fc == base::FunctionCode::WriteMultipleCoils) {
-        return {true, 1, 1968, true};
+        return {true, 1, base::function_traits::maxAllowedQuantity(base::FunctionCode::WriteMultipleCoils), true};
     }
-    return {true, 1, 123, true};
+    // Default fallback covers WriteMultipleRegisters and any unknown FC (assumed FC 0x10).
+    return {true, 1, base::function_traits::maxAllowedQuantity(base::FunctionCode::WriteMultipleRegisters), true};
 }
 
 // Display-layer i18n function code name with " (0xXX)" suffix via trBld().
@@ -309,7 +314,8 @@ FrameBuildOutput buildFrame(const FrameBuildRequest& request) {
     const bool isTcp = (request.protocol == FrameProtocol::Tcp);
     bool idOk = false;
     const int parsedId = base::data_codec::parseSmartInt(request.slaveIdText.trimmed(), &idOk);
-    const int maxId = isTcp ? 255 : 247;
+    // TCP unit ID allows up to 255 (single-site protocol cap); RTU slave ID is capped at kMaxSlaveId.
+    const int maxId = isTcp ? 255 : config::Modbus::kMaxSlaveId;
     if (!idOk || parsedId < 1 || parsedId > maxId) {
         return {false, trBld("Invalid %1 (%2). Valid range: 1 - %3.")
                 .arg(isTcp ? trBld("Unit ID") : trBld("Slave ID"), request.slaveIdText.trimmed()).arg(maxId), {}, {}, {}};

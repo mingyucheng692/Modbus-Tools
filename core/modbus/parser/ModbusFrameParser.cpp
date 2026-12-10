@@ -3,6 +3,7 @@
 #include "ModbusFrameParser.h"
 #include "Config.h"
 #include "../base/ModbusEndianCodec.h"
+#include "../base/ModbusPduBuilder.h"
 #include "../base/ModbusProtocolChecks.h"
 #include <QtEndian>
 #include <QCoreApplication>
@@ -591,7 +592,7 @@ void parsePdu(ParseResult& result,
         item.hexString = QString("%1").arg(val, 4, 16, QChar('0')).toUpper();
         
         if (result.functionCode == FunctionCode::WriteSingleCoil) {
-            bool isOn = (val == 0xFF00);
+            bool isOn = (val == base::kCoilOnValue);
             item.rawBytes = QByteArray(1, static_cast<char>(isOn ? 1 : 0));
             item.binaryString = isOn ? "1" : "0";
         } else {

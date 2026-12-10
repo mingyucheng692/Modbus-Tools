@@ -127,7 +127,7 @@ RequestSubmissionService::ValidationResult RequestSubmissionService::validateWir
         }
         const uint16_t coilVal = (static_cast<uint8_t>(spec.writeData[0]) << 8) |
                                   static_cast<uint8_t>(spec.writeData[1]);
-        if (coilVal != 0x0000 && coilVal != 0xFF00) {
+        if (coilVal != kCoilOffValue && coilVal != kCoilOnValue) {
             return {false, QCoreApplication::translate("RequestSubmissionService",
                 "FC 05 coil value must strictly be 0x0000 (OFF) or 0xFF00 (ON)")};
         }

@@ -6,6 +6,7 @@
 #include "ModbusLrc.h"
 #include "ModbusEndianCodec.h"
 #include "ModbusFrame.h"
+#include "ModbusFunctionTraits.h"
 #include "common/TrContext.h"
 #include <QtEndian>
 #include <cstring>
@@ -200,6 +201,7 @@ int inspectAsciiAdu(QByteArrayView adu, AsciiAduFields* fields)
     if (!decodeAsciiHex(asciiPayload, &binaryAdu)) {
         return -1;
     }
+    // Modbus ASCII binary ADU cap per spec: 1 slave + 253 PDU + 1 LRC = 255 bytes (single-site limit).
     if (binaryAdu.size() < 3 || binaryAdu.size() > 255) {
         return -1;
     }
@@ -261,7 +263,7 @@ QString validateResponsePdu(const Pdu& request, const Pdu& response)
         if (responseData.size() != 1 + byteCount) {
             return TrContext<kProtocolChecksContext>::tr(kBitReadPayloadLengthMismatchText);
         }
-        const int expectedByteCount = (static_cast<int>(requestQuantity) + 7) / 8;
+        const int expectedByteCount = function_traits::coilByteCount(requestQuantity);
         if (byteCount != expectedByteCount) {
             return TrContext<kProtocolChecksContext>::tr(kBitReadQuantityMismatchText);
         }
