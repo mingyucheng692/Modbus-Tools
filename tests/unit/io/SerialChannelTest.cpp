@@ -216,4 +216,35 @@ TEST_F(SerialChannelTest, SetSerialControl_WhenClosed_ReturnsFalse) {
     EXPECT_FALSE(channel_->setSerialControl(SerialSignal::Rts, true));
 }
 
+TEST_F(SerialChannelTest, SerialParameterMappings_RoundtripAndDisplaySnapshots) {
+    for (const auto parity : {QSerialPort::NoParity, QSerialPort::EvenParity,
+                              QSerialPort::OddParity, QSerialPort::SpaceParity,
+                              QSerialPort::MarkParity}) {
+        EXPECT_TRUE(isValidParity(parity));
+        EXPECT_EQ(parityFromInt(static_cast<int>(parity)), parity);
+        EXPECT_EQ(parityFromKey(QString::fromLatin1(parityToKey(parity))), parity);
+    }
+    EXPECT_EQ(parityToShortChar(QSerialPort::NoParity), QLatin1Char('N'));
+    EXPECT_EQ(parityToShortChar(QSerialPort::EvenParity), QLatin1Char('E'));
+    EXPECT_EQ(parityToShortChar(QSerialPort::OddParity), QLatin1Char('O'));
+    EXPECT_EQ(parityToShortChar(QSerialPort::SpaceParity), QLatin1Char('S'));
+    EXPECT_EQ(parityToShortChar(QSerialPort::MarkParity), QLatin1Char('M'));
+    EXPECT_EQ(parityFromInt(999), QSerialPort::NoParity);
+
+    EXPECT_EQ(stopBitsFromString(QStringLiteral("1")), QSerialPort::OneStop);
+    EXPECT_EQ(stopBitsFromString(QStringLiteral("1.5")), QSerialPort::OneAndHalfStop);
+    EXPECT_EQ(stopBitsFromString(QStringLiteral("2")), QSerialPort::TwoStop);
+    EXPECT_EQ(stopBitsToString(QSerialPort::OneStop), QStringLiteral("1"));
+    EXPECT_EQ(stopBitsToString(QSerialPort::OneAndHalfStop), QStringLiteral("1.5"));
+    EXPECT_EQ(stopBitsToString(QSerialPort::TwoStop), QStringLiteral("2"));
+
+    for (const auto flow : {QSerialPort::NoFlowControl, QSerialPort::HardwareControl, QSerialPort::SoftwareControl}) {
+        EXPECT_TRUE(isValidFlowControl(flow));
+        EXPECT_EQ(flowControlFromKey(QString::fromLatin1(flowControlToKey(flow))), flow);
+    }
+    EXPECT_EQ(flowControlToDisplayString(QSerialPort::NoFlowControl), QStringLiteral("None"));
+    EXPECT_EQ(flowControlToDisplayString(QSerialPort::HardwareControl), QStringLiteral("RTS/CTS"));
+    EXPECT_EQ(flowControlToDisplayString(QSerialPort::SoftwareControl), QStringLiteral("XON/XOFF"));
+}
+
 } // namespace

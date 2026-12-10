@@ -72,7 +72,8 @@ void NetworkConnectionWidget::setDefaultPort(int port) {
         portEdit_->setValue(port);
         return;
     }
-    const QString key = settingsGroup_ + QStringLiteral("/port");
+    using namespace core::common::settings_keys;
+    const QString key = makeKey(settingsGroup_, QLatin1StringView(suffixes::kPort));
     if (!settingsService_ || !settingsService_->contains(key)) {
         portEdit_->setValue(port);
         if (settingsService_) {
@@ -97,8 +98,9 @@ void NetworkConnectionWidget::loadSettings() {
     QSignalBlocker b1(ipEdit_);
     QSignalBlocker b2(portEdit_);
 
-    const QString ipKey = settingsGroup_ + QStringLiteral("/ip");
-    const QString portKey = settingsGroup_ + QStringLiteral("/port");
+    using namespace core::common::settings_keys;
+    const QString ipKey = makeKey(settingsGroup_, QLatin1StringView(suffixes::kIp));
+    const QString portKey = makeKey(settingsGroup_, QLatin1StringView(suffixes::kPort));
 
     ipEdit_->setText(settingsService_->contains(ipKey)
         ? settingsService_->value(ipKey).toString()
@@ -111,8 +113,9 @@ void NetworkConnectionWidget::loadSettings() {
 void NetworkConnectionWidget::saveSettings() {
     saveCommonSettings();
     if (settingsGroup_.isEmpty() || !settingsService_) return;
-    settingsService_->setValue(settingsGroup_ + QStringLiteral("/ip"), ipEdit_->text());
-    settingsService_->setValue(settingsGroup_ + QStringLiteral("/port"), portEdit_->value());
+    using namespace core::common::settings_keys;
+    settingsService_->setValue(makeKey(settingsGroup_, QLatin1StringView(suffixes::kIp)), ipEdit_->text());
+    settingsService_->setValue(makeKey(settingsGroup_, QLatin1StringView(suffixes::kPort)), portEdit_->value());
 }
 
 void NetworkConnectionWidget::retranslateUi() {

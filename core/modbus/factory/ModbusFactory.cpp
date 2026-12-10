@@ -6,6 +6,7 @@
 #include "../session/ModbusClient.h"
 #include "common/ThreadGuard.h"
 #include "infra/io/SerialChannel.h"
+#include "infra/io/SerialConfig.h"
 #include "infra/io/TcpChannel.h"
 #include <QMetaObject>
 #include <QSerialPort>
@@ -42,13 +43,7 @@ std::shared_ptr<dispatch::ModbusWorker> makeManagedWorker(
     serialConfig.dataBits = config.dataBits;
     serialConfig.stopBits = config.stopBits;
 
-    // ModbusConfig parity: 0=None, 2=Even, 3=Odd -> QSerialPort::Parity
-    switch (config.parity) {
-    case 0:  serialConfig.parity = QSerialPort::NoParity;   break;
-    case 2:  serialConfig.parity = QSerialPort::EvenParity; break;
-    case 3:  serialConfig.parity = QSerialPort::OddParity;  break;
-    default: serialConfig.parity = QSerialPort::NoParity;   break;
-    }
+    serialConfig.parity = io::parityFromInt(config.parity);
 
     return serialConfig;
 }

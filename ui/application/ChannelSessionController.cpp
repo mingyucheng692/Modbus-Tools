@@ -1,6 +1,7 @@
 // Copyright (c) 2025 - present mingyucheng692. Licensed under the MIT License.
 
 #include "ChannelSessionController.h"
+#include "Config.h"
 #include "infra/io/SerialConfig.h"
 #include "infra/io/ChannelOperationWorker.h"
 #include "infra/io/ServerChannelWorker.h"
@@ -237,7 +238,7 @@ SendGuardReason ChannelSessionController::classifyUdpRemote(const QString& remot
             return SendGuardReason::InvalidUdpRemote;
         }
     }
-    if (remotePort < 0 || remotePort > 65535) {
+    if (remotePort < 0 || remotePort > ::config::Network::kMaxTcpPort) {
         return SendGuardReason::InvalidUdpRemote;
     }
     if (trimmedIp.isEmpty() || remotePort == 0) {

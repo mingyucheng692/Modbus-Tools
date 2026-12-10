@@ -2,6 +2,7 @@
 
 #include "BaseConnectionWidget.h"
 #include "CollapsibleSection.h"
+#include "common/SettingsKeys.h"
 #include "../common/ThemeUi.h"
 #include "infra/config/ISettingsService.h"
 #include "infra/io/IChannel.h"
@@ -22,7 +23,8 @@ BaseConnectionWidget::~BaseConnectionWidget() = default;
 void BaseConnectionWidget::setSettingsGroup(const QString& group) {
     settingsGroup_ = group;
     if (section_) {
-        section_->setSettingsKey(settingsGroup_ + QStringLiteral("/ui/connectionSettingsCollapsed"));
+        using namespace core::common::settings_keys;
+        section_->setSettingsKey(makeKey(settingsGroup_, QLatin1StringView(suffixes::kConnectionCollapsed)));
     }
     loadSettings();
 }

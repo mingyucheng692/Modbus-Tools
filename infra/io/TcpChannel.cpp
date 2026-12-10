@@ -129,7 +129,7 @@ bool TcpChannel::open() {
         emitError(ChannelErrorCode::ConnectionFailed, err);
         return false;
     }
-    if (port_ < 1 || port_ > 65535) {
+    if (port_ < ::config::Network::kMinTcpPort || port_ > ::config::Network::kMaxTcpPort) {
         QString err = QCoreApplication::translate("TcpChannel",
             "Invalid port: %1 (expected 1-65535)").arg(port_);
         SPDLOG_WARN("TcpChannel: {}", err.toStdString());

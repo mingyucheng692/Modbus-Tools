@@ -7,10 +7,8 @@
 #include "../../core/update/ReleaseParser.h"
 #include "../../core/update/UpdateManager.h"
 
-#include <QJsonArray>
 #include <QCoreApplication>
 #include <QJsonDocument>
-#include <QJsonObject>
 #include <QJsonParseError>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -38,44 +36,6 @@ namespace {
 #ifndef MODBUS_TOOLS_PLATFORM
 #define MODBUS_TOOLS_PLATFORM "windows-x86_64"
 #endif
-
-core::update::UpdateInfo buildUpdateInfo(const core::update::ReleaseInfo& release,
-                                         const QString& currentVer,
-                                         const QString& latestVersion,
-                                         const QString& platform,
-                                         const QString& fallbackPageUrl) {
-    QString releaseUrl = QString::fromStdString(release.htmlUrl);
-    if (releaseUrl.isEmpty()) {
-        releaseUrl = fallbackPageUrl;
-    }
-
-    const QJsonDocument document = QJsonDocument::fromJson(QByteArray::fromStdString(release.jsonBody));
-    const QJsonArray assets = document.object().value("assets").toArray();
-    const auto artifactLayout = core::update::release_asset::layoutForPackage(latestVersion, platform);
-
-    QString updateOnlyUrl;
-    QString updateOnlySha256;
-    QString checksumsUrl;
-    for (const QJsonValue& assetValue : assets) {
-        if (!assetValue.isObject()) continue;
-        const QJsonObject asset = assetValue.toObject();
-        const QString assetName = asset.value("name").toString();
-        const QString assetUrl = asset.value("browser_download_url").toString();
-        if (!artifactLayout.updateOnlyAssetName.isEmpty() &&
-            assetName.compare(artifactLayout.updateOnlyAssetName, Qt::CaseInsensitive) == 0) {
-            updateOnlyUrl = assetUrl;
-            updateOnlySha256 = core::update::release_asset::digestSha256(asset);
-        } else if (assetName.compare(QStringLiteral("sha256sums.txt"), Qt::CaseInsensitive) == 0) {
-            checksumsUrl = assetUrl;
-        }
-    }
-
-    const auto fullPkg = core::update::release_asset::resolveFullPackageUrl(assets, artifactLayout, releaseUrl);
-    return core::update::UpdateInfo{
-        currentVer, latestVersion, updateOnlyUrl, updateOnlySha256, checksumsUrl,
-        fullPkg.url, releaseUrl, fullPkg.sha256, artifactLayout.guidance
-    };
-}
 
 }
 
@@ -143,7 +103,8 @@ void UpdateChecker::handleReleasesPayload(const QByteArray& rawData) {
     if (cmp > 0) {
         SPDLOG_INFO("UpdateChecker: New version available: v{} (Current: v{})",
                     latestVersion.toStdString(), curVer.toStdString());
-        emit updateAvailable(buildUpdateInfo(*latestRelease, curVer, latestVersion, packagePlatform(), releasePageUrl()));
+        emit updateAvailable(core::update::buildUpdateInfo(
+            *latestRelease, curVer, latestVersion, packagePlatform(), releasePageUrl()));
         return;
     }
 

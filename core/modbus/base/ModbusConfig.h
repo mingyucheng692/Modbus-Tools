@@ -27,7 +27,7 @@ struct ModbusConfig {
     int baudRate = config::Serial::kDefaultBaudRate;
     int dataBits = config::Serial::kDefaultDataBits;
     int stopBits = config::Serial::kDefaultStopBits;
-    int parity = config::Serial::kDefaultParityValue; // 0:No, 2:Even, 3:Odd (QSerialPort::Parity)
+    int parity = config::Serial::kDefaultParityValue; // QSerialPort::Parity (0:No, 2:Even, 3:Odd, 4:Space, 5:Mark)
 
     // TCP
     QString ipAddress = QString::fromLatin1(config::Network::kDefaultDeviceAddress);

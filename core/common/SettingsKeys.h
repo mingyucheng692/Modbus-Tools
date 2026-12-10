@@ -2,7 +2,69 @@
 
 #pragma once
 
+#include <QLatin1StringView>
+#include <QString>
+#include <QStringView>
+
 namespace core::common::settings_keys {
+
+namespace groups {
+inline constexpr char kSerial[]               = "serial";
+inline constexpr char kSerialTraffic[]        = "serial/traffic";
+inline constexpr char kSerialInput[]          = "serial/input";
+inline constexpr char kModbusTcp[]            = "modbus/tcp";
+inline constexpr char kModbusRtuSerial[]      = "modbus/rtu/serial";
+inline constexpr char kModbusAsciiSerial[]    = "modbus/ascii/serial";
+inline constexpr char kNetworkClient[]        = "network/client";
+inline constexpr char kNetworkClientTraffic[] = "network/client/traffic";
+inline constexpr char kNetworkClientInput[]   = "network/client/input";
+inline constexpr char kNetworkServer[]        = "network/server";
+inline constexpr char kNetworkServerTraffic[] = "network/server/traffic";
+inline constexpr char kNetworkServerInput[]   = "network/server/input";
+inline constexpr char kNetworkUdp[]           = "network/udp";
+inline constexpr char kNetworkUdpTraffic[]    = "network/udp/traffic";
+inline constexpr char kNetworkUdpInput[]      = "network/udp/input";
+} // namespace groups
+
+namespace suffixes {
+inline constexpr char kDisplayMode[]         = "displayMode";
+inline constexpr char kTimestampFormat[]     = "timestampFormat";
+inline constexpr char kRxEncoding[]          = "rxEncoding";
+inline constexpr char kFilterPreset[]        = "filterPreset";
+inline constexpr char kAutoScroll[]          = "autoScroll";
+inline constexpr char kFormat[]              = "format";
+inline constexpr char kIntervalMs[]          = "intervalMs";
+inline constexpr char kAutoSend[]            = "autoSend";
+inline constexpr char kLineEnding[]          = "lineEnding";
+inline constexpr char kEncoding[]            = "encoding";
+inline constexpr char kSendHistory[]         = "sendHistory";
+inline constexpr char kSendHistoryV2[]       = "sendHistoryV2";
+inline constexpr char kIp[]                  = "ip";
+inline constexpr char kPort[]                = "port";
+inline constexpr char kPortName[]            = "portName";
+inline constexpr char kRemoteIp[]            = "remoteIp";
+inline constexpr char kRemotePort[]          = "remotePort";
+inline constexpr char kBaudRate[]            = "baudRate";
+inline constexpr char kDataBits[]            = "dataBits";
+inline constexpr char kParity[]              = "parity";
+inline constexpr char kStopBits[]            = "stopBits";
+inline constexpr char kFlowControl[]         = "flowControl";
+inline constexpr char kConnectionCollapsed[] = "ui/connectionSettingsCollapsed";
+inline constexpr char kInputCollapsed[]      = "ui/inputCollapsed";
+
+// Read-only legacy migration only; never write these keys.
+inline constexpr char kLegacyShowTx[]        = "showTx";
+inline constexpr char kLegacyShowRx[]        = "showRx";
+inline constexpr char kLegacyShowSys[]       = "showSys";
+} // namespace suffixes
+
+[[nodiscard]] inline QString makeKey(QStringView group, QLatin1StringView suffix) {
+    return QStringLiteral("%1/%2").arg(group, suffix);
+}
+
+[[nodiscard]] inline QString makeKey(QLatin1StringView group, QLatin1StringView suffix) {
+    return QStringLiteral("%1/%2").arg(group, suffix);
+}
 
 inline constexpr char kAppLanguage[] = "app/language";
 inline constexpr char kAppThemeMode[] = "app/themeMode";

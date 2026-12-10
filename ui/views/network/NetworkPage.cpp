@@ -114,18 +114,20 @@ void NetworkPage::setupUi() {
     connectionStack_->setFrameShape(QFrame::NoFrame);
     connectionStack_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
 
+    using namespace core::common::settings_keys;
+
     tcpClientWidget_ = new widgets::TcpConnectionWidget(widgets::TcpRole::Client, settingsService_, connectionStack_);
-    tcpClientWidget_->setSettingsGroup(QStringLiteral("network/client"));
+    tcpClientWidget_->setSettingsGroup(QString::fromLatin1(groups::kNetworkClient));
     tcpClientWidget_->setDefaultPort(config::Network::kDefaultNetworkPort);
     connectionStack_->addWidget(tcpClientWidget_);
 
     tcpServerWidget_ = new widgets::TcpConnectionWidget(widgets::TcpRole::Server, settingsService_, connectionStack_);
-    tcpServerWidget_->setSettingsGroup(QStringLiteral("network/server"));
+    tcpServerWidget_->setSettingsGroup(QString::fromLatin1(groups::kNetworkServer));
     tcpServerWidget_->setDefaultPort(config::Network::kDefaultNetworkPort);
     connectionStack_->addWidget(tcpServerWidget_);
 
     udpWidget_ = new widgets::UdpConnectionWidget(settingsService_, connectionStack_);
-    udpWidget_->setSettingsGroup(QStringLiteral("network/udp"));
+    udpWidget_->setSettingsGroup(QString::fromLatin1(groups::kNetworkUdp));
     udpWidget_->setDefaultPort(config::Network::kDefaultNetworkPort);
     connectionStack_->addWidget(udpWidget_);
 
@@ -155,7 +157,7 @@ void NetworkPage::setupUi() {
     centerSplitter->setChildrenCollapsible(false);
 
     monitor_ = new widgets::ByteMonitorWidget(settingsService_, centerSplitter);
-    monitor_->setSettingsGroup(QStringLiteral("network/client/traffic"));
+    monitor_->setSettingsGroup(QString::fromLatin1(groups::kNetworkClientTraffic));
     centerSplitter->addWidget(monitor_);
 
     serverClientPanel_ = new widgets::ServerClientPanel(centerSplitter);
@@ -168,7 +170,7 @@ void NetworkPage::setupUi() {
         centerSplitter, settingsService_, QStringLiteral("network/server/ui/centerSplitterState"), {460, 200});
 
     inputWidget_ = new widgets::GenericInputWidget(settingsService_, this);
-    inputWidget_->setSettingsGroup(QStringLiteral("network/client/input"));
+    inputWidget_->setSettingsGroup(QString::fromLatin1(groups::kNetworkClientInput));
 
     auto* bodySplitter = ui::common::createVerticalSessionSplitter(
         this, centerSplitter, inputWidget_, settingsService_, QStringLiteral("network/ui/splitterState"));
@@ -233,7 +235,7 @@ void NetworkPage::setupUi() {
         const QString ip = peerLabel.left(colon);
         bool ok = false;
         const int port = peerLabel.mid(colon + 1).toInt(&ok);
-        if (ok && port >= 1 && port <= 65535) {
+        if (ok && port >= ::config::Network::kMinTcpPort && port <= ::config::Network::kMaxTcpPort) {
             udpWidget_->setRemotePeer(ip, port);
             sessionCtrl_.updateUdpRemotePeer(ip, port, true);
         }
@@ -328,12 +330,14 @@ void NetworkPage::switchToProtocol(Protocol protocol) {
         monitor_->resetStats();
     }
 
+    using namespace core::common::settings_keys;
+
     QString protocolLabel;
     switch (protocol) {
     case Protocol::TcpClient:
         connectionStack_->setCurrentWidget(tcpClientWidget_);
-        monitor_->setSettingsGroup(QStringLiteral("network/client/traffic"));
-        inputWidget_->setSettingsGroup(QStringLiteral("network/client/input"));
+        monitor_->setSettingsGroup(QString::fromLatin1(groups::kNetworkClientTraffic));
+        inputWidget_->setSettingsGroup(QString::fromLatin1(groups::kNetworkClientInput));
         if (serverClientPanel_) {
             serverClientPanel_->clearClients();
             serverClientPanel_->hide();
@@ -343,8 +347,8 @@ void NetworkPage::switchToProtocol(Protocol protocol) {
         break;
     case Protocol::TcpServer:
         connectionStack_->setCurrentWidget(tcpServerWidget_);
-        monitor_->setSettingsGroup(QStringLiteral("network/server/traffic"));
-        inputWidget_->setSettingsGroup(QStringLiteral("network/server/input"));
+        monitor_->setSettingsGroup(QString::fromLatin1(groups::kNetworkServerTraffic));
+        inputWidget_->setSettingsGroup(QString::fromLatin1(groups::kNetworkServerInput));
         if (serverClientPanel_) {
             serverClientPanel_->show();
             sessionCtrl_.setServerTargetState(
@@ -356,8 +360,8 @@ void NetworkPage::switchToProtocol(Protocol protocol) {
         break;
     case Protocol::Udp:
         connectionStack_->setCurrentWidget(udpWidget_);
-        monitor_->setSettingsGroup(QStringLiteral("network/udp/traffic"));
-        inputWidget_->setSettingsGroup(QStringLiteral("network/udp/input"));
+        monitor_->setSettingsGroup(QString::fromLatin1(groups::kNetworkUdpTraffic));
+        inputWidget_->setSettingsGroup(QString::fromLatin1(groups::kNetworkUdpInput));
         if (serverClientPanel_) {
             serverClientPanel_->clearClients();
             serverClientPanel_->hide();

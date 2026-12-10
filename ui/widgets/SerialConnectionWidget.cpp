@@ -31,14 +31,6 @@ using namespace core::common::settings_keys;
 
 namespace {
 
-constexpr auto kParityNone = "none";
-constexpr auto kParityEven = "even";
-constexpr auto kParityOdd = "odd";
-constexpr auto kParitySpace = "space";
-constexpr auto kParityMark = "mark";
-constexpr auto kFlowNone = "none";
-constexpr auto kFlowRtsCts = "rts_cts";
-constexpr auto kFlowXonXoff = "xon_xoff";
 constexpr char kSerialContext[] = "ui::widgets::SerialConnectionWidget";
 constexpr auto kNoneText = QT_TRANSLATE_NOOP("ui::widgets::SerialConnectionWidget", "None");
 constexpr auto kEvenText = QT_TRANSLATE_NOOP("ui::widgets::SerialConnectionWidget", "Even");
@@ -57,11 +49,11 @@ void repopulateParityOptions(QComboBox* combo)
     const QString currentValue = combo->currentData().toString();
     QSignalBlocker blocker(combo);
     combo->clear();
-    combo->addItem(TrContext<kSerialContext>::tr(kNoneText), QString::fromLatin1(kParityNone));
-    combo->addItem(TrContext<kSerialContext>::tr(kEvenText), QString::fromLatin1(kParityEven));
-    combo->addItem(TrContext<kSerialContext>::tr(kOddText), QString::fromLatin1(kParityOdd));
-    combo->addItem(TrContext<kSerialContext>::tr(kSpaceText), QString::fromLatin1(kParitySpace));
-    combo->addItem(TrContext<kSerialContext>::tr(kMarkText), QString::fromLatin1(kParityMark));
+    combo->addItem(TrContext<kSerialContext>::tr(kNoneText), QString::fromLatin1(io::serial_keys::kParityNone));
+    combo->addItem(TrContext<kSerialContext>::tr(kEvenText), QString::fromLatin1(io::serial_keys::kParityEven));
+    combo->addItem(TrContext<kSerialContext>::tr(kOddText), QString::fromLatin1(io::serial_keys::kParityOdd));
+    combo->addItem(TrContext<kSerialContext>::tr(kSpaceText), QString::fromLatin1(io::serial_keys::kParitySpace));
+    combo->addItem(TrContext<kSerialContext>::tr(kMarkText), QString::fromLatin1(io::serial_keys::kParityMark));
 
     const int currentIndex = combo->findData(currentValue);
     combo->setCurrentIndex(currentIndex >= 0 ? currentIndex : 0);
@@ -76,9 +68,9 @@ void repopulateFlowControlOptions(QComboBox* combo)
     const QString currentValue = combo->currentData().toString();
     QSignalBlocker blocker(combo);
     combo->clear();
-    combo->addItem(TrContext<kSerialContext>::tr(kNoneText), QString::fromLatin1(kFlowNone));
-    combo->addItem(TrContext<kSerialContext>::tr(kRtsCtsText), QString::fromLatin1(kFlowRtsCts));
-    combo->addItem(TrContext<kSerialContext>::tr(kXonXoffText), QString::fromLatin1(kFlowXonXoff));
+    combo->addItem(TrContext<kSerialContext>::tr(kNoneText), QString::fromLatin1(io::serial_keys::kFlowNone));
+    combo->addItem(TrContext<kSerialContext>::tr(kRtsCtsText), QString::fromLatin1(io::serial_keys::kFlowRtsCts));
+    combo->addItem(TrContext<kSerialContext>::tr(kXonXoffText), QString::fromLatin1(io::serial_keys::kFlowXonXoff));
 
     const int currentIndex = combo->findData(currentValue);
     combo->setCurrentIndex(currentIndex >= 0 ? currentIndex : 0);
@@ -164,25 +156,9 @@ io::SerialConfig SerialConnectionWidget::getConfig() const {
     if (!ok) config.baudRate = config::Serial::kDefaultBaudRate;
     config.dataBits = dataBitsCombo_->currentText().toInt();
     
-    // Stop Bits
-    QString stopStr = stopBitsCombo_->currentText();
-    if (stopStr == QStringLiteral("1")) config.stopBits = QSerialPort::OneStop;
-    else if (stopStr == QStringLiteral("1.5")) config.stopBits = QSerialPort::OneAndHalfStop;
-    else if (stopStr == QStringLiteral("2")) config.stopBits = QSerialPort::TwoStop;
-    
-    // Parity
-    const QString parityValue = parityCombo_->currentData().toString();
-    if (parityValue == QLatin1String(kParityEven)) config.parity = QSerialPort::EvenParity;
-    else if (parityValue == QLatin1String(kParityOdd)) config.parity = QSerialPort::OddParity;
-    else if (parityValue == QLatin1String(kParitySpace)) config.parity = QSerialPort::SpaceParity;
-    else if (parityValue == QLatin1String(kParityMark)) config.parity = QSerialPort::MarkParity;
-    else config.parity = QSerialPort::NoParity;
-
-    // Flow Control
-    const QString flowValue = flowControlCombo_->currentData().toString();
-    if (flowValue == QLatin1String(kFlowRtsCts)) config.flowControl = QSerialPort::HardwareControl;
-    else if (flowValue == QLatin1String(kFlowXonXoff)) config.flowControl = QSerialPort::SoftwareControl;
-    else config.flowControl = QSerialPort::NoFlowControl;
+    config.stopBits = io::stopBitsFromString(stopBitsCombo_->currentText());
+    config.parity = io::parityFromKey(parityCombo_->currentData().toString());
+    config.flowControl = io::flowControlFromKey(flowControlCombo_->currentData().toString());
 
     return config;
 }
@@ -278,8 +254,9 @@ void SerialConnectionWidget::applyAvailablePorts(const QList<QPair<QString, QStr
     if (currentPortName.isEmpty()) {
         currentPortName = portCombo_->currentText();
     }
+    using namespace core::common::settings_keys;
     const QString savedPortName = (!settingsGroup_.isEmpty() && settingsService_)
-        ? settingsService_->value(settingsGroup_ + QStringLiteral("/portName")).toString()
+        ? settingsService_->value(makeKey(settingsGroup_, QLatin1StringView(suffixes::kPortName))).toString()
         : QString();
 
     if (incremental) {
@@ -530,9 +507,10 @@ void SerialConnectionWidget::setupUi() {
     repopulateParityOptions(parityCombo_);
     repopulateFlowControlOptions(flowControlCombo_);
     if (section_) {
+        using namespace core::common::settings_keys;
         const QString collapseKey = settingsGroup_.isEmpty()
-            ? QString::fromLatin1(core::common::settings_keys::kSerialConnectionCollapsed)
-            : (settingsGroup_ + QStringLiteral("/ui/connectionSettingsCollapsed"));
+            ? QString::fromLatin1(kSerialConnectionCollapsed)
+            : makeKey(settingsGroup_, QLatin1StringView(suffixes::kConnectionCollapsed));
         section_->setSettingsKey(collapseKey);
     }
     loadSettings();
@@ -550,13 +528,13 @@ void SerialConnectionWidget::loadSettings() {
     QSignalBlocker b4(stopBitsCombo_);
     QSignalBlocker b5(flowControlCombo_);
 
-    const QString group = settingsGroup_;
-    const QString baudKey = group + QStringLiteral("/baudRate");
-    const QString dataBitsKey = group + QStringLiteral("/dataBits");
-    const QString parityKey = group + QStringLiteral("/parity");
-    const QString stopBitsKey = group + QStringLiteral("/stopBits");
-    const QString portKey = group + QStringLiteral("/portName");
-    const QString flowKey = group + QStringLiteral("/flowControl");
+    using namespace core::common::settings_keys;
+    const QString baudKey = makeKey(settingsGroup_, QLatin1StringView(suffixes::kBaudRate));
+    const QString dataBitsKey = makeKey(settingsGroup_, QLatin1StringView(suffixes::kDataBits));
+    const QString parityKey = makeKey(settingsGroup_, QLatin1StringView(suffixes::kParity));
+    const QString stopBitsKey = makeKey(settingsGroup_, QLatin1StringView(suffixes::kStopBits));
+    const QString portKey = makeKey(settingsGroup_, QLatin1StringView(suffixes::kPortName));
+    const QString flowKey = makeKey(settingsGroup_, QLatin1StringView(suffixes::kFlowControl));
 
     // The legacy "serial/baudRate" fallback read was removed:
     // the in-flight migration now carries that legacy value into
@@ -617,13 +595,13 @@ void SerialConnectionWidget::saveSettings() {
     saveCommonSettings();
     if (suppressSettingsSave_ || !settingsService_ || settingsGroup_.isEmpty()) return;
 
-    const QString group = settingsGroup_;
-    const QString baudKey = group + QStringLiteral("/baudRate");
-    const QString dataBitsKey = group + QStringLiteral("/dataBits");
-    const QString parityKey = group + QStringLiteral("/parity");
-    const QString stopBitsKey = group + QStringLiteral("/stopBits");
-    const QString portKey = group + QStringLiteral("/portName");
-    const QString flowKey = group + QStringLiteral("/flowControl");
+    using namespace core::common::settings_keys;
+    const QString baudKey = makeKey(settingsGroup_, QLatin1StringView(suffixes::kBaudRate));
+    const QString dataBitsKey = makeKey(settingsGroup_, QLatin1StringView(suffixes::kDataBits));
+    const QString parityKey = makeKey(settingsGroup_, QLatin1StringView(suffixes::kParity));
+    const QString stopBitsKey = makeKey(settingsGroup_, QLatin1StringView(suffixes::kStopBits));
+    const QString portKey = makeKey(settingsGroup_, QLatin1StringView(suffixes::kPortName));
+    const QString flowKey = makeKey(settingsGroup_, QLatin1StringView(suffixes::kFlowControl));
 
     settingsService_->setValue(baudKey, baudCombo_->currentText());
     settingsService_->setValue(dataBitsKey, dataBitsCombo_->currentText());

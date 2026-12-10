@@ -4,6 +4,7 @@
 #include "Config.h"
 #include "common/FileExporter.h"
 #include "common/HexFormat.h"
+#include "common/SettingsKeys.h"
 #include "common/ThemeUi.h"
 #include "infra/config/ISettingsService.h"
 #include <QApplication>
@@ -61,15 +62,17 @@ QString extractUdpPeerTag(const QString& clientLabel) {
 }
 
 int loadFilterPresetValue(infra::config::ISettingsService* settings, const QString& group) {
-    if (settings->contains(group + "/filterPreset")) {
-        return settings->value(group + "/filterPreset").toInt();
+    using namespace core::common::settings_keys;
+    const QString filterPresetKey = makeKey(group, QLatin1StringView(suffixes::kFilterPreset));
+    if (settings->contains(filterPresetKey)) {
+        return settings->value(filterPresetKey).toInt();
     }
-    const bool showTx = settings->contains(group + "/showTx")
-        ? settings->value(group + "/showTx").toBool() : true;
-    const bool showRx = settings->contains(group + "/showRx")
-        ? settings->value(group + "/showRx").toBool() : true;
-    const bool showSys = settings->contains(group + "/showSys")
-        ? settings->value(group + "/showSys").toBool() : true;
+    const QString showTxKey = makeKey(group, QLatin1StringView(suffixes::kLegacyShowTx));
+    const QString showRxKey = makeKey(group, QLatin1StringView(suffixes::kLegacyShowRx));
+    const QString showSysKey = makeKey(group, QLatin1StringView(suffixes::kLegacyShowSys));
+    const bool showTx = settings->contains(showTxKey) ? settings->value(showTxKey).toBool() : true;
+    const bool showRx = settings->contains(showRxKey) ? settings->value(showRxKey).toBool() : true;
+    const bool showSys = settings->contains(showSysKey) ? settings->value(showSysKey).toBool() : true;
     if (showTx && !showRx && !showSys) return 1;
     if (!showTx && showRx && !showSys) return 2;
     if (showTx && showRx && !showSys) return 3;
@@ -888,12 +891,17 @@ void ByteMonitorWidget::loadSettings() {
     if (settingsGroup_.isEmpty() || !settingsService_) {
         return;
     }
-    const int displayMode = settingsService_->value(settingsGroup_ + "/displayMode").toInt();
-    const int timestampFormat = settingsService_->value(settingsGroup_ + "/timestampFormat").toInt();
-    const int rxEncoding = settingsService_->contains(settingsGroup_ + "/rxEncoding")
-        ? settingsService_->value(settingsGroup_ + "/rxEncoding").toInt() : 0;
-    const bool autoScroll = settingsService_->contains(settingsGroup_ + "/autoScroll")
-        ? settingsService_->value(settingsGroup_ + "/autoScroll").toBool() : true;
+    using namespace core::common::settings_keys;
+    const int displayMode = settingsService_->value(
+        makeKey(settingsGroup_, QLatin1StringView(suffixes::kDisplayMode))).toInt();
+    const int timestampFormat = settingsService_->value(
+        makeKey(settingsGroup_, QLatin1StringView(suffixes::kTimestampFormat))).toInt();
+    const QString rxEncKey = makeKey(settingsGroup_, QLatin1StringView(suffixes::kRxEncoding));
+    const int rxEncoding = settingsService_->contains(rxEncKey)
+        ? settingsService_->value(rxEncKey).toInt() : 0;
+    const QString autoScrollKey = makeKey(settingsGroup_, QLatin1StringView(suffixes::kAutoScroll));
+    const bool autoScroll = settingsService_->contains(autoScrollKey)
+        ? settingsService_->value(autoScrollKey).toBool() : true;
 
     const int presetVal = loadFilterPresetValue(settingsService_, settingsGroup_);
 
@@ -923,11 +931,17 @@ void ByteMonitorWidget::saveSettings() {
     if (settingsGroup_.isEmpty() || !settingsService_) {
         return;
     }
-    settingsService_->setValue(settingsGroup_ + "/displayMode", static_cast<int>(displayMode_));
-    settingsService_->setValue(settingsGroup_ + "/timestampFormat", static_cast<int>(timestampFormat_));
-    settingsService_->setValue(settingsGroup_ + "/rxEncoding", static_cast<int>(rxEncoding_));
-    settingsService_->setValue(settingsGroup_ + "/filterPreset", static_cast<int>(filterPreset_));
-    settingsService_->setValue(settingsGroup_ + "/autoScroll", autoScrollBtn_->isChecked());
+    using namespace core::common::settings_keys;
+    settingsService_->setValue(
+        makeKey(settingsGroup_, QLatin1StringView(suffixes::kDisplayMode)), static_cast<int>(displayMode_));
+    settingsService_->setValue(
+        makeKey(settingsGroup_, QLatin1StringView(suffixes::kTimestampFormat)), static_cast<int>(timestampFormat_));
+    settingsService_->setValue(
+        makeKey(settingsGroup_, QLatin1StringView(suffixes::kRxEncoding)), static_cast<int>(rxEncoding_));
+    settingsService_->setValue(
+        makeKey(settingsGroup_, QLatin1StringView(suffixes::kFilterPreset)), static_cast<int>(filterPreset_));
+    settingsService_->setValue(
+        makeKey(settingsGroup_, QLatin1StringView(suffixes::kAutoScroll)), autoScrollBtn_->isChecked());
 }
 
 void ByteMonitorWidget::retranslateUi() {

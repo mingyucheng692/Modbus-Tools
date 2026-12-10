@@ -3,8 +3,11 @@
 #include <gtest/gtest.h>
 
 #include "core/update/PlatformReleaseAssetStrategy.h"
+#include "core/update/ReleaseParser.h"
+#include "core/update/UpdateManager.h"
 
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 
 using core::update::UpdateGuidance;
@@ -95,4 +98,43 @@ TEST(PlatformReleaseAssetStrategy, FallbackToReleasePageCarriesEmptySha)
     const auto resolved = ra::resolveFullPackageUrl(assets, layout, releaseUrl);
     EXPECT_EQ(resolved.url, releaseUrl);
     EXPECT_TRUE(resolved.sha256.isEmpty());
+}
+
+TEST(PlatformReleaseAssetStrategy, BuildUpdateInfo_AssemblesUpdateOnlyChecksumsAndFallbackUrl)
+{
+    core::update::ReleaseInfo release;
+    release.tagName = "v1.2.3";
+    release.htmlUrl = ""; // Verify fallbackPageUrl is used when release.htmlUrl is empty
+    const QJsonObject root{
+        {QStringLiteral("assets"), QJsonArray{
+            makeAsset(QStringLiteral("Modbus-Tools-v1.2.3-windows-x86_64-UpdateOnly.exe"),
+                      QStringLiteral("https://example.com/UpdateOnly.exe"),
+                      QStringLiteral("sha256:0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF")),
+            makeAsset(QStringLiteral("Modbus-Tools-v1.2.3-windows-x86_64-Setup.exe"),
+                      QStringLiteral("https://example.com/Setup.exe"),
+                      QStringLiteral("sha256:FEDCBA9876543210FEDCBA9876543210FEDCBA9876543210FEDCBA9876543210")),
+            makeAsset(QStringLiteral("sha256sums.txt"),
+                      QStringLiteral("https://example.com/sha256sums.txt"))
+        }}
+    };
+    release.jsonBody = QJsonDocument(root).toJson(QJsonDocument::Compact).toStdString();
+
+    const auto info = core::update::buildUpdateInfo(
+        release,
+        QStringLiteral("1.0.0"),
+        QStringLiteral("1.2.3"),
+        QStringLiteral("windows-x86_64"),
+        QStringLiteral("https://fallback.example.com/releases"));
+
+    EXPECT_EQ(info.currentVersion, QStringLiteral("1.0.0"));
+    EXPECT_EQ(info.latestVersion, QStringLiteral("1.2.3"));
+    EXPECT_EQ(info.updateOnlyUrl, QStringLiteral("https://example.com/UpdateOnly.exe"));
+    EXPECT_EQ(info.updateOnlySha256,
+              QStringLiteral("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"));
+    EXPECT_EQ(info.checksumsUrl, QStringLiteral("https://example.com/sha256sums.txt"));
+    EXPECT_EQ(info.fullPackageUrl, QStringLiteral("https://example.com/Setup.exe"));
+    EXPECT_EQ(info.fullPackageSha256,
+              QStringLiteral("fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"));
+    EXPECT_EQ(info.releaseUrl, QStringLiteral("https://fallback.example.com/releases"));
+    EXPECT_EQ(info.guidance, UpdateGuidance::AutomaticInstaller);
 }

@@ -20,30 +20,13 @@ namespace ui::views::serial {
 namespace {
 
 QString formatSerialMilestone(const io::SerialConfig& config) {
-    QChar parityChar = QLatin1Char('N');
-    switch (config.parity) {
-    case QSerialPort::EvenParity: parityChar = QLatin1Char('E'); break;
-    case QSerialPort::OddParity: parityChar = QLatin1Char('O'); break;
-    case QSerialPort::SpaceParity: parityChar = QLatin1Char('S'); break;
-    case QSerialPort::MarkParity: parityChar = QLatin1Char('M'); break;
-    default: break;
-    }
-    const QString stopStr = (config.stopBits == QSerialPort::OneAndHalfStop)
-        ? QStringLiteral("1.5")
-        : (config.stopBits == QSerialPort::TwoStop ? QStringLiteral("2") : QStringLiteral("1"));
-    QString flowStr = QStringLiteral("None");
-    if (config.flowControl == QSerialPort::HardwareControl) {
-        flowStr = QStringLiteral("RTS/CTS");
-    } else if (config.flowControl == QSerialPort::SoftwareControl) {
-        flowStr = QStringLiteral("XON/XOFF");
-    }
     return QStringLiteral("%1 (%2, %3%4%5, Flow: %6)")
         .arg(config.portName)
         .arg(config.baudRate)
         .arg(config.dataBits)
-        .arg(parityChar)
-        .arg(stopStr)
-        .arg(flowStr);
+        .arg(io::parityToShortChar(config.parity))
+        .arg(io::stopBitsToString(config.stopBits))
+        .arg(io::flowControlToDisplayString(config.flowControl));
 }
 
 } // namespace
@@ -101,12 +84,14 @@ void SerialPage::setupUi() {
     connectionWidget_->addSectionHeaderWidget(controlStrip_);
     mainLayout->addWidget(connectionWidget_);
 
+    using namespace core::common::settings_keys;
+
     // 2. Central & Bottom Body: Monitor + GenericInputWidget in Persistent QSplitter
     monitor_ = new widgets::ByteMonitorWidget(settingsService_, this);
-    monitor_->setSettingsGroup(QStringLiteral("serial/traffic"));
+    monitor_->setSettingsGroup(QString::fromLatin1(groups::kSerialTraffic));
 
     inputWidget_ = new widgets::GenericInputWidget(settingsService_, this);
-    inputWidget_->setSettingsGroup(QStringLiteral("serial/input"));
+    inputWidget_->setSettingsGroup(QString::fromLatin1(groups::kSerialInput));
 
     auto* splitter = ui::common::createVerticalSessionSplitter(
         this, monitor_, inputWidget_, settingsService_, QStringLiteral("serial/ui/splitterState"));

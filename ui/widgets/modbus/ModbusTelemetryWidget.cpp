@@ -3,6 +3,7 @@
 #include "ModbusTelemetryWidget.h"
 #include "Config.h"
 #include "common/FileExporter.h"
+#include "core/common/AtomicFileWriter.h"
 #include "common/HexFormat.h"
 #include "common/ThemeUi.h"
 #include "modbus/base/ModbusFunctionTraits.h"
@@ -24,7 +25,6 @@
 #include <QTextEdit>
 #include <QSplitter>
 #include <QFileDialog>
-#include <QSaveFile>
 #include <QMessageBox>
 #include <QTextStream>
 #include <QJsonDocument>
@@ -981,22 +981,8 @@ bool ModbusTelemetryWidget::exportJsonToFile(const QString& filePath, QString* e
         arr.append(obj);
     }
 
-    QSaveFile file(filePath);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        if (error) *error = file.errorString();
-        return false;
-    }
     const QByteArray payload = QJsonDocument(arr).toJson();
-    if (file.write(payload) != payload.size() || file.error() != QFileDevice::NoError) {
-        if (error) *error = file.errorString();
-        file.cancelWriting();
-        return false;
-    }
-    if (!file.commit()) {
-        if (error) *error = file.errorString();
-        return false;
-    }
-    return true;
+    return ::core::common::writeBytesAtomic(filePath, payload, /*textMode=*/false, error);
 }
 
 bool ModbusTelemetryWidget::exportToFile(const QString& filePath, QString* error) const {

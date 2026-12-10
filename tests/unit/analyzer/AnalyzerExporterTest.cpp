@@ -10,13 +10,13 @@
 
 using namespace modbus::analyzer;
 
-TEST(AnalyzerExporterTest, WriteCsvChunk_WritesAndReportsSuccess) {
+TEST(AnalyzerExporterTest, WriteCsvFile_WritesAndReportsSuccess) {
     QTemporaryDir tempDir;
     ASSERT_TRUE(tempDir.isValid());
     QString error;
-    const bool ok = exporter::writeCsvChunk(tempDir.filePath("out.csv"),
-                                            {QStringLiteral("a,b"), QStringLiteral("\"q\"")},
-                                            /*firstChunk=*/true, &error);
+    const bool ok = exporter::writeCsvFile(tempDir.filePath("out.csv"),
+                                           {QStringLiteral("a,b"), QStringLiteral("\"q\"")},
+                                           &error);
     ASSERT_TRUE(ok) << error.toStdString();
 
     QFile file(tempDir.filePath("out.csv"));
@@ -140,6 +140,22 @@ TEST(AnalyzerExporterTest, CsvExportAndEscape) {
 
     QStringList lines = {"col1,col2", "val1,val2"};
     QString error;
-    bool writeOk = exporter::writeCsvChunk(csvPath, lines, true, &error);
+    bool writeOk = exporter::writeCsvFile(csvPath, lines, &error);
     EXPECT_TRUE(writeOk) << error.toStdString();
+}
+
+TEST(AnalyzerExporterTest, WriteCsvFile_FailureLeavesExistingFileUntouched) {
+    QTemporaryDir tempDir;
+    ASSERT_TRUE(tempDir.isValid());
+    const QString csvPath = tempDir.filePath("existing.csv");
+    ASSERT_TRUE(exporter::writeCsvFile(csvPath, {QStringLiteral("keep,me")}, nullptr));
+
+    QString error;
+    // Writing to an invalid directory target must fail without clobbering existing files.
+    EXPECT_FALSE(exporter::writeCsvFile(tempDir.path(), {QStringLiteral("bad")}, &error));
+    EXPECT_FALSE(error.isEmpty());
+
+    QFile verifyFile(csvPath);
+    ASSERT_TRUE(verifyFile.open(QIODevice::ReadOnly));
+    EXPECT_TRUE(QString::fromUtf8(verifyFile.readAll()).contains(QStringLiteral("keep,me")));
 }

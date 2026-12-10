@@ -222,3 +222,77 @@ TEST(SettingsService, DefaultsCoverModbusAsciiNamespace)
         EXPECT_FALSE(service.value(QString::fromLatin1(key)).isNull()) << key;
     }
 }
+
+TEST(SettingsService, CompositeKeysMatchReusableGroupFlatConstantsAndMigrationContracts)
+{
+    using namespace core::common::settings_keys;
+
+    // Exact 39 reusable-group flat constants verified against makeKey(groups::, suffixes::)
+    struct Pair {
+        const char* flat;
+        QString composed;
+    };
+    const Pair pairs[] = {
+        // modbus/tcp (3)
+        {kModbusTcpIp, makeKey(QLatin1StringView(groups::kModbusTcp), QLatin1StringView(suffixes::kIp))},
+        {kModbusTcpPort, makeKey(QLatin1StringView(groups::kModbusTcp), QLatin1StringView(suffixes::kPort))},
+        {kModbusTcpConnectionCollapsed, makeKey(QLatin1StringView(groups::kModbusTcp), QLatin1StringView(suffixes::kConnectionCollapsed))},
+        // modbus/rtu/serial (6)
+        {kModbusRtuBaudRate, makeKey(QLatin1StringView(groups::kModbusRtuSerial), QLatin1StringView(suffixes::kBaudRate))},
+        {kModbusRtuDataBits, makeKey(QLatin1StringView(groups::kModbusRtuSerial), QLatin1StringView(suffixes::kDataBits))},
+        {kModbusRtuParity, makeKey(QLatin1StringView(groups::kModbusRtuSerial), QLatin1StringView(suffixes::kParity))},
+        {kModbusRtuStopBits, makeKey(QLatin1StringView(groups::kModbusRtuSerial), QLatin1StringView(suffixes::kStopBits))},
+        {kModbusRtuPortName, makeKey(QLatin1StringView(groups::kModbusRtuSerial), QLatin1StringView(suffixes::kPortName))},
+        {kModbusRtuConnectionCollapsed, makeKey(QLatin1StringView(groups::kModbusRtuSerial), QLatin1StringView(suffixes::kConnectionCollapsed))},
+        // network/client + network/udp (11)
+        {kNetworkClientIp, makeKey(QLatin1StringView(groups::kNetworkClient), QLatin1StringView(suffixes::kIp))},
+        {kNetworkClientPort, makeKey(QLatin1StringView(groups::kNetworkClient), QLatin1StringView(suffixes::kPort))},
+        {kNetworkClientConnectionCollapsed, makeKey(QLatin1StringView(groups::kNetworkClient), QLatin1StringView(suffixes::kConnectionCollapsed))},
+        {kNetworkClientTrafficAutoScroll, makeKey(QLatin1StringView(groups::kNetworkClientTraffic), QLatin1StringView(suffixes::kAutoScroll))},
+        {kNetworkClientTrafficShowTx, makeKey(QLatin1StringView(groups::kNetworkClientTraffic), QLatin1StringView(suffixes::kLegacyShowTx))},
+        {kNetworkClientTrafficShowRx, makeKey(QLatin1StringView(groups::kNetworkClientTraffic), QLatin1StringView(suffixes::kLegacyShowRx))},
+        {kNetworkClientInputFormat, makeKey(QLatin1StringView(groups::kNetworkClientInput), QLatin1StringView(suffixes::kFormat))},
+        {kNetworkClientInputIntervalMs, makeKey(QLatin1StringView(groups::kNetworkClientInput), QLatin1StringView(suffixes::kIntervalMs))},
+        {kNetworkClientInputCollapsed, makeKey(QLatin1StringView(groups::kNetworkClient), QLatin1StringView(suffixes::kInputCollapsed))},
+        {kNetworkUdpRemoteIp, makeKey(QLatin1StringView(groups::kNetworkUdp), QLatin1StringView(suffixes::kRemoteIp))},
+        {kNetworkUdpRemotePort, makeKey(QLatin1StringView(groups::kNetworkUdp), QLatin1StringView(suffixes::kRemotePort))},
+        // serial (12)
+        {kSerialBaudRate, makeKey(QLatin1StringView(groups::kSerial), QLatin1StringView(suffixes::kBaudRate))},
+        {kSerialDataBits, makeKey(QLatin1StringView(groups::kSerial), QLatin1StringView(suffixes::kDataBits))},
+        {kSerialParity, makeKey(QLatin1StringView(groups::kSerial), QLatin1StringView(suffixes::kParity))},
+        {kSerialStopBits, makeKey(QLatin1StringView(groups::kSerial), QLatin1StringView(suffixes::kStopBits))},
+        {kSerialPortName, makeKey(QLatin1StringView(groups::kSerial), QLatin1StringView(suffixes::kPortName))},
+        {kSerialConnectionCollapsed, makeKey(QLatin1StringView(groups::kSerial), QLatin1StringView(suffixes::kConnectionCollapsed))},
+        {kSerialTrafficAutoScroll, makeKey(QLatin1StringView(groups::kSerialTraffic), QLatin1StringView(suffixes::kAutoScroll))},
+        {kSerialTrafficShowTx, makeKey(QLatin1StringView(groups::kSerialTraffic), QLatin1StringView(suffixes::kLegacyShowTx))},
+        {kSerialTrafficShowRx, makeKey(QLatin1StringView(groups::kSerialTraffic), QLatin1StringView(suffixes::kLegacyShowRx))},
+        {kSerialInputFormat, makeKey(QLatin1StringView(groups::kSerialInput), QLatin1StringView(suffixes::kFormat))},
+        {kSerialInputIntervalMs, makeKey(QLatin1StringView(groups::kSerialInput), QLatin1StringView(suffixes::kIntervalMs))},
+        {kSerialInputCollapsed, makeKey(QLatin1StringView(groups::kSerial), QLatin1StringView(suffixes::kInputCollapsed))},
+        // modbus/ascii/serial (7)
+        {kModbusAsciiBaudRate, makeKey(QLatin1StringView(groups::kModbusAsciiSerial), QLatin1StringView(suffixes::kBaudRate))},
+        {kModbusAsciiDataBits, makeKey(QLatin1StringView(groups::kModbusAsciiSerial), QLatin1StringView(suffixes::kDataBits))},
+        {kModbusAsciiParity, makeKey(QLatin1StringView(groups::kModbusAsciiSerial), QLatin1StringView(suffixes::kParity))},
+        {kModbusAsciiStopBits, makeKey(QLatin1StringView(groups::kModbusAsciiSerial), QLatin1StringView(suffixes::kStopBits))},
+        {kModbusAsciiFlowControl, makeKey(QLatin1StringView(groups::kModbusAsciiSerial), QLatin1StringView(suffixes::kFlowControl))},
+        {kModbusAsciiPortName, makeKey(QLatin1StringView(groups::kModbusAsciiSerial), QLatin1StringView(suffixes::kPortName))},
+        {kModbusAsciiConnectionCollapsed, makeKey(QLatin1StringView(groups::kModbusAsciiSerial), QLatin1StringView(suffixes::kConnectionCollapsed))},
+    };
+    static_assert(std::size(pairs) == 39);
+    for (const auto& pair : pairs) {
+        EXPECT_EQ(pair.composed, QString::fromLatin1(pair.flat)) << pair.flat;
+    }
+
+    QTemporaryDir sandbox;
+    ASSERT_TRUE(sandbox.isValid());
+    infra::platform::PathResolver pathResolver = makeIsolatedResolver(sandbox.path());
+    ConfigFileGuard guard(pathResolver.resolveConfigDir());
+    infra::config::SettingsService service(pathResolver);
+
+    // Server/UDP traffic groups register autoScroll defaults, but never legacy showTx/showRx/showSys
+    // so ByteMonitorWidget legacy migration can still distinguish absent keys.
+    EXPECT_TRUE(service.value(makeKey(QLatin1StringView(groups::kNetworkServerTraffic), QLatin1StringView(suffixes::kAutoScroll))).toBool());
+    EXPECT_TRUE(service.value(makeKey(QLatin1StringView(groups::kNetworkUdpTraffic), QLatin1StringView(suffixes::kAutoScroll))).toBool());
+    EXPECT_FALSE(service.contains(makeKey(QLatin1StringView(groups::kNetworkServerTraffic), QLatin1StringView(suffixes::kLegacyShowTx))));
+    EXPECT_FALSE(service.contains(makeKey(QLatin1StringView(groups::kNetworkUdpTraffic), QLatin1StringView(suffixes::kLegacyShowSys))));
+}

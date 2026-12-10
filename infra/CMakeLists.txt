@@ -5,6 +5,8 @@ set_property(TARGET infra PROPERTY AUTOMOC ON)
 
 target_sources(infra PRIVATE
     # io
+    io/AtomicFileWriter.h
+    io/AtomicFileWriter.cpp
     io/BufferedWritingChannel.h
     io/BufferedWritingChannel.cpp
     io/ChannelBase.h

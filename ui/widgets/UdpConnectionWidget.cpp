@@ -45,6 +45,9 @@ UdpConnectionWidget::UdpConnectionWidget(infra::config::ISettingsService* settin
         remotePortLabel_ = new QLabel(this);
         remotePortEdit_ = new QSpinBox(this);
         remotePortEdit_->setObjectName(QStringLiteral("udpRemotePortSpin"));
+        // 0 = unset remote port sentinel (displayed as "-"), not a valid wire port;
+        // pre-send guard in ChannelSessionController classifies 0 as MissingUdpRemote,
+        // while valid remote ports satisfy config::Network::kMinTcpPort..kMaxTcpPort.
         remotePortEdit_->setRange(0, config::Network::kMaxTcpPort);
         remotePortEdit_->setValue(0);
         remotePortEdit_->setButtonSymbols(QAbstractSpinBox::NoButtons);
@@ -267,10 +270,10 @@ void UdpConnectionWidget::loadSettings() {
 
     const QString remoteIpKey = settingsGroup_.isEmpty()
         ? QString::fromLatin1(kNetworkUdpRemoteIp)
-        : (settingsGroup_ + QStringLiteral("/remoteIp"));
+        : makeKey(settingsGroup_, QLatin1StringView(suffixes::kRemoteIp));
     const QString remotePortKey = settingsGroup_.isEmpty()
         ? QString::fromLatin1(kNetworkUdpRemotePort)
-        : (settingsGroup_ + QStringLiteral("/remotePort"));
+        : makeKey(settingsGroup_, QLatin1StringView(suffixes::kRemotePort));
 
     remoteIpEdit_->setText(settingsService_->contains(remoteIpKey)
         ? settingsService_->value(remoteIpKey).toString()
@@ -286,10 +289,10 @@ void UdpConnectionWidget::saveSettings() {
 
     const QString remoteIpKey = settingsGroup_.isEmpty()
         ? QString::fromLatin1(kNetworkUdpRemoteIp)
-        : (settingsGroup_ + QStringLiteral("/remoteIp"));
+        : makeKey(settingsGroup_, QLatin1StringView(suffixes::kRemoteIp));
     const QString remotePortKey = settingsGroup_.isEmpty()
         ? QString::fromLatin1(kNetworkUdpRemotePort)
-        : (settingsGroup_ + QStringLiteral("/remotePort"));
+        : makeKey(settingsGroup_, QLatin1StringView(suffixes::kRemotePort));
 
     if (remoteIpEdit_) {
         settingsService_->setValue(remoteIpKey, remoteIpEdit_->text());

@@ -178,6 +178,7 @@ set(TEST_CORE_LOGIC_SOURCES
 )
 
 set(TEST_QT_CORE_SOURCES
+    unit/infra/AtomicFileWriterTest.cpp
     unit/io/UdpChannelTest.cpp
     unit/ui/ChannelSessionControllerTest.cpp
     unit/modbus/application/ModbusPagePresenterTest.cpp

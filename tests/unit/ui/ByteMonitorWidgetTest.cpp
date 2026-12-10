@@ -333,4 +333,20 @@ TEST(ByteMonitorWidgetTest, FilterComboWarnErrAndAutoScrollButtonThemeToggle) {
     EXPECT_TRUE(pauseBtn->styleSheet().contains(expectedWarnHex));
 }
 
+TEST(ByteMonitorWidgetTest, LegacyShowTxRxSysFlagsMigrateToFilterPresetWhenPresetMissing) {
+    tests::mocks::FakeSettingsService settings;
+    using namespace core::common::settings_keys;
+    const QString group = QString::fromLatin1(groups::kNetworkServerTraffic);
+    settings.setValue(makeKey(group, QLatin1StringView(suffixes::kLegacyShowTx)), true);
+    settings.setValue(makeKey(group, QLatin1StringView(suffixes::kLegacyShowRx)), false);
+    settings.setValue(makeKey(group, QLatin1StringView(suffixes::kLegacyShowSys)), false);
+
+    ui::widgets::ByteMonitorWidget widget(&settings);
+    widget.setSettingsGroup(group);
+
+    auto* filterCombo = widget.findChild<QComboBox*>(QStringLiteral("byteMonitorFilterCombo"));
+    ASSERT_NE(filterCombo, nullptr);
+    EXPECT_EQ(filterCombo->currentData().toInt(), 1); // TX only derived from legacy flags
+}
+
 } // namespace

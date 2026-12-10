@@ -31,11 +31,10 @@ bool saveMetadataJson(const QString& filePath,
 
 ImportResult loadMetadataJson(const QString& filePath);
 
-// firstChunk: If true, truncates file and writes UTF-8 BOM; otherwise appends.
-bool writeCsvChunk(const QString& filePath,
-                   const QStringList& lines,
-                   bool firstChunk,
-                   QString* error = nullptr);
+// Writes UTF-8 CSV lines atomically with a leading UTF-8 BOM.
+bool writeCsvFile(const QString& filePath,
+                  const QStringList& lines,
+                  QString* error = nullptr);
 
 QString escapeCsvValue(const QString& value);
 

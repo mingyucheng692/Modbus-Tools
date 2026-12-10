@@ -3,7 +3,11 @@
 #include "UpdateManager.h"
 #include "../Config.h"
 #include "PlatformUpdateInstallStrategy.h"
+#include "ReleaseParser.h"
 #include "infra/platform/PathResolver.h"
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QFile>
@@ -18,6 +22,46 @@
 #include <spdlog/spdlog.h>
 
 namespace core::update {
+
+UpdateInfo buildUpdateInfo(const ReleaseInfo& release,
+                           const QString& currentVer,
+                           const QString& latestVersion,
+                           const QString& platform,
+                           const QString& fallbackPageUrl) {
+    QString releaseUrl = QString::fromStdString(release.htmlUrl);
+    if (releaseUrl.isEmpty()) {
+        releaseUrl = fallbackPageUrl;
+    }
+
+    const QJsonDocument document = QJsonDocument::fromJson(QByteArray::fromStdString(release.jsonBody));
+    const QJsonArray assets = document.object().value(QStringLiteral("assets")).toArray();
+    const auto artifactLayout = release_asset::layoutForPackage(latestVersion, platform);
+
+    QString updateOnlyUrl;
+    QString updateOnlySha256;
+    QString checksumsUrl;
+    for (const QJsonValue& assetValue : assets) {
+        if (!assetValue.isObject()) {
+            continue;
+        }
+        const QJsonObject asset = assetValue.toObject();
+        const QString assetName = asset.value(QStringLiteral("name")).toString();
+        const QString assetUrl = asset.value(QStringLiteral("browser_download_url")).toString();
+        if (!artifactLayout.updateOnlyAssetName.isEmpty() &&
+            assetName.compare(artifactLayout.updateOnlyAssetName, Qt::CaseInsensitive) == 0) {
+            updateOnlyUrl = assetUrl;
+            updateOnlySha256 = release_asset::digestSha256(asset);
+        } else if (assetName.compare(QStringLiteral("sha256sums.txt"), Qt::CaseInsensitive) == 0) {
+            checksumsUrl = assetUrl;
+        }
+    }
+
+    const auto fullPkg = release_asset::resolveFullPackageUrl(assets, artifactLayout, releaseUrl);
+    return UpdateInfo{
+        currentVer, latestVersion, updateOnlyUrl, updateOnlySha256, checksumsUrl,
+        fullPkg.url, releaseUrl, fullPkg.sha256, artifactLayout.guidance
+    };
+}
 
 namespace {
 

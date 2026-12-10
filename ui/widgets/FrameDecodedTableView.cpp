@@ -452,7 +452,7 @@ bool FrameDecodedTableView::exportCsvToFile(const QString& filePath, QString* er
     }
 
     const QStringList lines = buildDecodedCsvLines(headers, cellRows);
-    return exporter::writeCsvChunk(filePath, lines, true, error);
+    return exporter::writeCsvFile(filePath, lines, error);
 }
 
 void FrameDecodedTableView::exportCsv()

@@ -21,7 +21,7 @@ fi
 # Enforce flags (flipped to true after respective milestones:
 #   G1 after T5+T6+T6b, G3a/G3b/G3c after T20+T21, G2 after T30).
 ENFORCE_G1=true
-ENFORCE_G2=false
+ENFORCE_G2=true
 ENFORCE_G3A=true
 ENFORCE_G3B=true
 ENFORCE_G3C=true

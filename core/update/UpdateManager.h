@@ -23,6 +23,8 @@ class PathResolver;
 
 namespace core::update {
 
+struct ReleaseInfo;
+
 enum class UpdateInstallMode {
     AutomaticInstaller,
     DownloadOnly
@@ -57,6 +59,14 @@ struct UpdateInfo {
     /// layout table (single platform-delta point, no UI-level OS branches).
     UpdateGuidance guidance = UpdateGuidance::OpenDownloadPage;
 };
+
+/// Assembles an UpdateInfo snapshot from parsed release metadata, platform
+/// asset layout rules, and fallback release page URL.
+[[nodiscard]] UpdateInfo buildUpdateInfo(const ReleaseInfo& release,
+                                         const QString& currentVer,
+                                         const QString& latestVersion,
+                                         const QString& platform,
+                                         const QString& fallbackPageUrl);
 
 // Role: Manages update download, checksum verification, and updater launch.
 // Thread-safety: Single-threaded; bound to the GUI thread.

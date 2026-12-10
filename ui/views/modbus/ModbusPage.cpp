@@ -3,6 +3,7 @@
 #include "ModbusPage.h"
 #include "Config.h"
 #include "common/SettingsController.h"
+#include "common/SettingsKeys.h"
 #include "infra/config/ISettingsService.h"
 #include "../../application/modbus/ModbusPagePresenter.h"
 #include "../../common/ConnectionAlert.h"
@@ -133,12 +134,13 @@ void ModbusPage::setupConnectionBar() {
     connectionStack_->setFrameShape(QFrame::NoFrame);
     connectionStack_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
 
+    using namespace core::common::settings_keys;
     tcpConnectionWidget_ = new widgets::TcpConnectionWidget(widgets::TcpRole::Client, settingsService_, connectionStack_);
-    tcpConnectionWidget_->setSettingsGroup(QStringLiteral("modbus/tcp"));
+    tcpConnectionWidget_->setSettingsGroup(QString::fromLatin1(groups::kModbusTcp));
     connectionStack_->addWidget(tcpConnectionWidget_);
 
     serialConnectionWidget_ = new widgets::SerialConnectionWidget(settingsService_, connectionStack_);
-    serialConnectionWidget_->setSettingsGroup(QStringLiteral("modbus/rtu/serial"));
+    serialConnectionWidget_->setSettingsGroup(QString::fromLatin1(groups::kModbusRtuSerial));
     connectionStack_->addWidget(serialConnectionWidget_);
 
     connectionStack_->setCurrentIndex(0);
@@ -384,10 +386,11 @@ void ModbusPage::switchToProtocol(::modbus::base::ModbusMode mode) {
 
 void ModbusPage::applyProtocolSettingsGroup(::modbus::base::ModbusMode mode) {
     if (!serialConnectionWidget_) return;
+    using namespace core::common::settings_keys;
     if (mode == ::modbus::base::ModbusMode::RTU) {
-        serialConnectionWidget_->setSettingsGroup(QStringLiteral("modbus/rtu/serial"));
+        serialConnectionWidget_->setSettingsGroup(QString::fromLatin1(groups::kModbusRtuSerial));
     } else if (mode == ::modbus::base::ModbusMode::ASCII) {
-        serialConnectionWidget_->setSettingsGroup(QStringLiteral("modbus/ascii/serial"));
+        serialConnectionWidget_->setSettingsGroup(QString::fromLatin1(groups::kModbusAsciiSerial));
     }
 }
 

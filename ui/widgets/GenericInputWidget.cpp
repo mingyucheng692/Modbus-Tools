@@ -4,6 +4,7 @@
 #include "Config.h"
 #include "common/ByteCodec.h"
 #include "common/HexFormat.h"
+#include "common/SettingsKeys.h"
 #include "common/ThemeUi.h"
 #include "infra/config/ISettingsService.h"
 #include <QButtonGroup>
@@ -405,14 +406,19 @@ void GenericInputWidget::loadSettings() {
     if (settingsGroup_.isEmpty() || !settingsService_) {
         return;
     }
-    const QString format = settingsService_->value(settingsGroup_ + "/format").toString().toLower();
-    const int intervalMs = settingsService_->contains(settingsGroup_ + "/intervalMs")
-        ? settingsService_->value(settingsGroup_ + "/intervalMs").toInt()
+    using namespace core::common::settings_keys;
+    const QString format = settingsService_->value(
+        makeKey(settingsGroup_, QLatin1StringView(suffixes::kFormat))).toString().toLower();
+    const QString intervalKey = makeKey(settingsGroup_, QLatin1StringView(suffixes::kIntervalMs));
+    const int intervalMs = settingsService_->contains(intervalKey)
+        ? settingsService_->value(intervalKey).toInt()
         : config::GenericIo::kDefaultInputIntervalMs;
-    const int lineEnding = settingsService_->contains(settingsGroup_ + "/lineEnding")
-        ? settingsService_->value(settingsGroup_ + "/lineEnding").toInt() : 0;
-    const int encoding = settingsService_->contains(settingsGroup_ + "/encoding")
-        ? settingsService_->value(settingsGroup_ + "/encoding").toInt() : 0;
+    const QString lineEndingKey = makeKey(settingsGroup_, QLatin1StringView(suffixes::kLineEnding));
+    const int lineEnding = settingsService_->contains(lineEndingKey)
+        ? settingsService_->value(lineEndingKey).toInt() : 0;
+    const QString encodingKey = makeKey(settingsGroup_, QLatin1StringView(suffixes::kEncoding));
+    const int encoding = settingsService_->contains(encodingKey)
+        ? settingsService_->value(encodingKey).toInt() : 0;
 
     {
         QSignalBlocker b1(hexBtn_);
@@ -446,13 +452,14 @@ void GenericInputWidget::saveSettings() {
     if (settingsGroup_.isEmpty() || !settingsService_) {
         return;
     }
+    using namespace core::common::settings_keys;
     const QString format = (hexBtn_ && hexBtn_->isChecked())
         ? QStringLiteral("hex") : QStringLiteral("ascii");
-    settingsService_->setValue(settingsGroup_ + "/format", format);
-    settingsService_->setValue(settingsGroup_ + "/autoSend", autoSendBtn_->isChecked());
-    settingsService_->setValue(settingsGroup_ + "/intervalMs", intervalSpin_->value());
-    settingsService_->setValue(settingsGroup_ + "/lineEnding", lineEndingCombo_->currentData().toInt());
-    settingsService_->setValue(settingsGroup_ + "/encoding", encodingCombo_->currentData().toInt());
+    settingsService_->setValue(makeKey(settingsGroup_, QLatin1StringView(suffixes::kFormat)), format);
+    settingsService_->setValue(makeKey(settingsGroup_, QLatin1StringView(suffixes::kAutoSend)), autoSendBtn_->isChecked());
+    settingsService_->setValue(makeKey(settingsGroup_, QLatin1StringView(suffixes::kIntervalMs)), intervalSpin_->value());
+    settingsService_->setValue(makeKey(settingsGroup_, QLatin1StringView(suffixes::kLineEnding)), lineEndingCombo_->currentData().toInt());
+    settingsService_->setValue(makeKey(settingsGroup_, QLatin1StringView(suffixes::kEncoding)), encodingCombo_->currentData().toInt());
 }
 
 bool GenericInputWidget::tryBuildPayload(QByteArray* out, QString* errorOut) const {
@@ -674,8 +681,9 @@ void GenericInputWidget::saveHistory() {
         v2List.append(map);
         legacyList.append(entry.text);
     }
-    settingsService_->setValue(settingsGroup_ + "/sendHistoryV2", v2List);
-    settingsService_->setValue(settingsGroup_ + "/sendHistory", legacyList);
+    using namespace core::common::settings_keys;
+    settingsService_->setValue(makeKey(settingsGroup_, QLatin1StringView(suffixes::kSendHistoryV2)), v2List);
+    settingsService_->setValue(makeKey(settingsGroup_, QLatin1StringView(suffixes::kSendHistory)), legacyList);
 }
 
 void GenericInputWidget::loadHistory() {
@@ -684,7 +692,8 @@ void GenericInputWidget::loadHistory() {
         rebuildHistoryMenu();
         return;
     }
-    const QString v2Key = settingsGroup_ + "/sendHistoryV2";
+    using namespace core::common::settings_keys;
+    const QString v2Key = makeKey(settingsGroup_, QLatin1StringView(suffixes::kSendHistoryV2));
     if (settingsService_->contains(v2Key)) {
         const QVariantList items = settingsService_->value(v2Key).toList();
         for (const QVariant& item : items) {
@@ -702,7 +711,7 @@ void GenericInputWidget::loadHistory() {
         rebuildHistoryMenu();
         return;
     }
-    const QString legacyKey = settingsGroup_ + "/sendHistory";
+    const QString legacyKey = makeKey(settingsGroup_, QLatin1StringView(suffixes::kSendHistory));
     if (settingsService_->contains(legacyKey)) {
         const QStringList items = settingsService_->value(legacyKey).toStringList();
         for (const QString& text : items) {

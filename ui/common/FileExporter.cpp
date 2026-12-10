@@ -1,53 +1,26 @@
 // Copyright (c) 2025 - present mingyucheng692. Licensed under the MIT License.
 
 #include "FileExporter.h"
+#include "core/common/AtomicFileWriter.h"
 #include <QCoreApplication>
-#include <QSaveFile>
-#include <QStringConverter>
-#include <QTextStream>
 
 namespace ui::common {
 
 namespace {
 
-bool writeLinesStream(QIODevice& device, const QStringList& lines, QString* error) {
-    QTextStream out(&device);
-    out.setEncoding(QStringConverter::Utf8);
-    for (const QString& line : lines) {
-        out << line << '\n';
-    }
-    out.flush();
-    if (out.status() != QTextStream::Ok) {
-        if (error) {
-            *error = QCoreApplication::translate("ui::common::FileExporter", "Failed while writing text stream");
-        }
-        return false;
-    }
-    return true;
-}
-
 bool exportAtomicOverwrite(const QString& filePath, const QStringList& lines, QString* error) {
-    QSaveFile file(filePath);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-        if (error) {
-            *error = file.errorString();
-        }
-        return false;
+    QString writerError;
+    if (::core::common::writeLinesAtomic(filePath, lines, /*withUtf8Bom=*/false, &writerError)) {
+        return true;
     }
-    if (!writeLinesStream(file, lines, error) || file.error() != QFileDevice::NoError) {
-        if (error && error->isEmpty()) {
-            *error = file.errorString();
+    if (error) {
+        if (writerError == QLatin1String("Failed while writing text stream")) {
+            *error = QCoreApplication::translate("ui::common::FileExporter", "Failed while writing text stream");
+        } else {
+            *error = writerError;
         }
-        file.cancelWriting();
-        return false;
     }
-    if (!file.commit()) {
-        if (error) {
-            *error = file.errorString();
-        }
-        return false;
-    }
-    return true;
+    return false;
 }
 
 } // namespace

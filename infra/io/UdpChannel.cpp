@@ -1,6 +1,7 @@
 // Copyright (c) 2025 - present mingyucheng692. Licensed under the MIT License.
 
 #include "UdpChannel.h"
+#include "core/Config.h"
 #include <QThread>
 #include <QMetaObject>
 #include <spdlog/spdlog.h>
@@ -59,7 +60,7 @@ void UdpChannel::setRemotePeer(const QString& remoteIp, int remotePort)
         return;
     }
 
-    if (trimmedIp.isEmpty() || remotePort <= 0 || remotePort > 65535) {
+    if (trimmedIp.isEmpty() || remotePort < ::config::Network::kMinTcpPort || remotePort > ::config::Network::kMaxTcpPort) {
         remoteAddress_.clear();
         remotePort_ = 0;
         return;

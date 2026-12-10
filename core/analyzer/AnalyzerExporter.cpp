@@ -2,11 +2,11 @@
 
 #include "AnalyzerExporter.h"
 #include "Config.h"
+#include "infra/io/AtomicFileWriter.h"
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QFile>
-#include <QTextStream>
 
 namespace modbus::analyzer {
 
@@ -33,19 +33,8 @@ bool exporter::saveMetadataJson(const QString& filePath,
     }
     root.insert(QStringLiteral("items"), items);
 
-    QFile file(filePath);
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        if (error) *error = file.errorString();
-        return false;
-    }
-
     const QByteArray jsonBytes = QJsonDocument(root).toJson(QJsonDocument::Indented);
-    if (file.write(jsonBytes) != jsonBytes.size()) {
-        if (error) *error = file.errorString();
-        return false;
-    }
-
-    return true;
+    return ::infra::io::writeBytesAtomic(filePath, jsonBytes, /*textMode=*/false, error);
 }
 
 ImportResult exporter::loadMetadataJson(const QString& filePath) {
@@ -99,39 +88,10 @@ ImportResult exporter::loadMetadataJson(const QString& filePath) {
     return result;
 }
 
-bool exporter::writeCsvChunk(const QString& filePath,
-                                     const QStringList& lines,
-                                     bool firstChunk,
-                                     QString* error) {
-    QFile file(filePath);
-    QIODevice::OpenMode mode = QIODevice::WriteOnly | QIODevice::Text;
-    mode |= firstChunk ? QIODevice::Truncate : QIODevice::Append;
-    
-    if (!file.open(mode)) {
-        if (error) *error = file.errorString();
-        return false;
-    }
-
-    QTextStream stream(&file);
-    if (firstChunk) {
-        stream.setGenerateByteOrderMark(true);
-    }
-    for (const QString& line : lines) {
-        stream << line << '\n';
-    }
-    stream.flush();
-    if (stream.status() != QTextStream::Ok || file.error() != QFileDevice::NoError) {
-        // Disk-full / IO failures surface only on flush; silently returning
-        // true would corrupt the exported archive.
-        if (error) {
-            *error = file.errorString().isEmpty()
-                ? QStringLiteral("CSV write failed (stream status %1)").arg(static_cast<int>(stream.status()))
-                : file.errorString();
-        }
-        return false;
-    }
-
-    return true;
+bool exporter::writeCsvFile(const QString& filePath,
+                                    const QStringList& lines,
+                                    QString* error) {
+    return ::infra::io::writeLinesAtomic(filePath, lines, /*withUtf8Bom=*/true, error);
 }
 
 QString exporter::escapeCsvValue(const QString& value) {

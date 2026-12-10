@@ -138,6 +138,8 @@ void SettingsService::initializeDefaults() {
     defaults_.insert(kNetworkClientInputCollapsed, false);
     defaults_.insert(kNetworkUdpRemoteIp, QString());
     defaults_.insert(kNetworkUdpRemotePort, 0);
+    defaults_.insert(makeKey(QLatin1StringView(groups::kNetworkServerTraffic), QLatin1StringView(suffixes::kAutoScroll)), true);
+    defaults_.insert(makeKey(QLatin1StringView(groups::kNetworkUdpTraffic), QLatin1StringView(suffixes::kAutoScroll)), true);
 
     // Serial Page defaults (Scheme A)
     defaults_.insert(kSerialBaudRate, QString::fromLatin1(::config::Serial::kDefaultBaudRateText));
