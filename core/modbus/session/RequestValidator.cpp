@@ -4,6 +4,7 @@
 #include "../base/ModbusAddressRange.h"
 #include "../base/ModbusEndianCodec.h"
 #include "../base/ModbusFrame.h"
+#include "../base/ModbusFunctionTraits.h"
 #include "../base/ModbusPduBuilder.h"
 #include "Config.h"
 #include <QCoreApplication>
@@ -12,6 +13,8 @@
 
 namespace modbus::session::request_validator {
 
+// Layered slave-id policy: enforces protocol floor (rejects > kMaxSlaveId only for RTU;
+// TCP allows 0..255). Application-layer validateBroadcastGate() adds an unconditional <= 247 policy.
 Result validate(const base::Pdu& request, int slaveId, base::ModbusMode mode)
 {
     if (mode == base::ModbusMode::RTU &&
@@ -102,7 +105,7 @@ Result validate(const base::Pdu& request, int slaveId, base::ModbusMode mode)
             if (quantity > config::Modbus::kMaxWriteCoilsQuantity) {
                 return {false, QCoreApplication::translate("modbus::session::RequestValidator", "Write coil quantity exceeds limit: %1").arg(quantity)};
             }
-            const int expectedByteCount = (static_cast<int>(quantity) + 7) / 8;
+            const int expectedByteCount = base::function_traits::coilByteCount(quantity);
             if (declaredByteCount != expectedByteCount) {
                 return {false, QCoreApplication::translate("modbus::session::RequestValidator", "Write coil byte count mismatch: declared %1, expected %2")
                     .arg(declaredByteCount)
@@ -132,7 +135,7 @@ Result validate(const base::Pdu& request, int slaveId, base::ModbusMode mode)
     }
 
     const int rtuAduLength = 4 + data.size();
-    if (rtuAduLength > 256) {
+    if (rtuAduLength > config::Modbus::kMaxRtuAduSize) {
         return {false, QCoreApplication::translate("modbus::session::RequestValidator", "RTU ADU length exceeds limit: %1").arg(rtuAduLength)};
     }
 

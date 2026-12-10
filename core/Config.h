@@ -47,14 +47,14 @@ struct Serial {
 };
 
 struct Modbus {
-    /// Maximum ADU (Application Data Unit) size in bytes.
-    /// Per Modbus spec, the maximum PDU is 253 bytes; with 7 bytes MBAP overhead
-    /// for TCP (Transaction ID 2 + Protocol ID 2 + Length 2 + Unit ID 1) the max
-    /// TCP ADU = 7 + 253 = 260. For RTU, 1 slave + 253 PDU + 2 CRC = 256.
-    /// 260 safely covers either transport.
+    /// Maximum ADU (Application Data Unit) size in bytes per Modbus specification:
+    /// maximum PDU = 253 bytes (1 FC byte + kMaxPduDataLength 252).
+    /// - TCP ADU limit: 7 MBAP + 253 PDU = 260 bytes (kMaxAduSize).
+    /// - RTU ADU limit: 1 slave + 253 PDU + 2 CRC = 256 bytes (kMaxRtuAduSize).
     /// NOTE: For the MBAP Length field limit, use
     /// config::Modbus::kMaxTcpMbapLength (= 254 = Unit ID 1 + PDU 253).
     static constexpr int kMaxAduSize = 260;
+    static constexpr int kMaxRtuAduSize = 256;
 
     static constexpr int kDefaultSlaveId = 1;
     static constexpr int kMinSlaveId = 0;
@@ -96,6 +96,8 @@ struct Modbus {
     static constexpr int kMaxTcpBufferedBytes = 1024;
     static constexpr int kMaxTcpMbapLength = 254;
     static constexpr int kMaxPduDataLength = 252;
+    /// Modbus specification: max wire PDU = 253 (1 FC byte + kMaxPduDataLength).
+    static constexpr int kMaxPduSize = kMaxPduDataLength + 1;
 };
 
 struct Logging {

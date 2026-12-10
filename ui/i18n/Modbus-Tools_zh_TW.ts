@@ -495,8 +495,8 @@
     </message>
     <message>
         <location filename="../application/modbus/RequestSubmissionService.cpp" line="160"/>
-        <source>Wire PDU length (%1 bytes) exceeds maximum 253 bytes</source>
-        <translation>報文 PDU 長度（%1 位元組）超過最大限制 253 位元組</translation>
+        <source>Wire PDU length (%1 bytes) exceeds maximum %2 bytes</source>
+        <translation>報文 PDU 長度（%1 位元組）超過最大限制 %2 位元組</translation>
     </message>
     <message>
         <location filename="../application/modbus/RequestSubmissionService.cpp" line="170"/>

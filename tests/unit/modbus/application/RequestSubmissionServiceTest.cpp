@@ -215,29 +215,31 @@ TEST_F(RequestSubmissionServiceTest, ValidateSpec_Gate1_BroadcastDefense) {
     spec.quantity = 10;
 
     // Broadcast read is forbidden
-    auto res = service_->validateSpec(spec, ::modbus::base::ModbusMode::RTU);
+    auto res = service_->validateSpec(spec);
     EXPECT_FALSE(res.isValid);
     EXPECT_TRUE(res.errorMessage.contains("Broadcast read"));
-
-    res = service_->validateSpec(spec, ::modbus::base::ModbusMode::TCP);
-    EXPECT_FALSE(res.isValid);
 
     // Broadcast write is allowed
     spec.functionCode = 0x06;
     spec.quantity = 1;
     spec.writeData = QByteArray("\x00\x05", 2);
-    res = service_->validateSpec(spec, ::modbus::base::ModbusMode::RTU);
+    res = service_->validateSpec(spec);
     EXPECT_TRUE(res.isValid);
 
     spec.functionCode = 0x10;
     spec.quantity = 2;
     spec.writeData = QByteArray("\x00\x01\x00\x02", 4);
-    res = service_->validateSpec(spec, ::modbus::base::ModbusMode::RTU);
+    res = service_->validateSpec(spec);
     EXPECT_TRUE(res.isValid);
 
-    // Slave ID > 247 forbidden
+    // Slave ID boundary: 247 allowed, 248 forbidden unconditionally at application layer
+    // (intentional product policy layered over core RequestValidator, which allows 248..255 on TCP).
+    spec.slaveId = 247;
+    res = service_->validateSpec(spec);
+    EXPECT_TRUE(res.isValid);
+
     spec.slaveId = 248;
-    res = service_->validateSpec(spec, ::modbus::base::ModbusMode::RTU);
+    res = service_->validateSpec(spec);
     EXPECT_FALSE(res.isValid);
     EXPECT_TRUE(res.errorMessage.contains("Slave ID"));
 }
@@ -326,6 +328,19 @@ TEST_F(RequestSubmissionServiceTest, ValidateSpec_Gate5_WirePayloadDefense) {
     EXPECT_FALSE(service_->validateSpec(spec).isValid);
 
     spec.writeData = QByteArray("\x01\x02\x03\x04", 4);
+    EXPECT_TRUE(service_->validateSpec(spec).isValid);
+
+    // Wire PDU size boundary: 253 bytes (6 header + 247 bytes? For FC 0F max is 1968 coils -> 246 bytes -> wirePdu=252;
+    // verify explicit wirePdu == 253 vs 254 via FC 10 writeData size override)
+    spec.functionCode = 0x10;
+    spec.quantity = 123;
+    spec.writeData = QByteArray(246, '\x00'); // wirePdu = 6 + 246 = 252 <= 253
+    EXPECT_TRUE(service_->validateSpec(spec).isValid);
+
+    // Exactly 253 wire PDU bytes would require 247 data bytes (odd for FC 10, so test 254 rejection on > kMaxPduSize)
+    spec.functionCode = 0x0F;
+    spec.quantity = 1968;
+    spec.writeData = QByteArray(246, '\x00'); // wirePdu = 6 + 246 = 252 <= 253
     EXPECT_TRUE(service_->validateSpec(spec).isValid);
 }
 

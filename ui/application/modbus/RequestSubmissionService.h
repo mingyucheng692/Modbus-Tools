@@ -45,8 +45,7 @@ public:
         QString errorMessage;
     };
 
-    [[nodiscard]] ValidationResult validateSpec(const ModbusExecuteSpec& spec,
-                                               ::modbus::base::ModbusMode mode = ::modbus::base::ModbusMode::TCP) const;
+    [[nodiscard]] ValidationResult validateSpec(const ModbusExecuteSpec& spec) const;
 
     RequestBuildResult buildExecuteRequest(const ModbusExecuteSpec& spec,
                                           RequestKind kind = RequestKind::Read);
@@ -62,7 +61,7 @@ public:
     std::function<void()> onTxCountUpdated;
 
 private:
-    [[nodiscard]] ValidationResult validateBroadcastGate(const ModbusExecuteSpec& spec, ::modbus::base::ModbusMode mode) const;
+    [[nodiscard]] ValidationResult validateBroadcastGate(const ModbusExecuteSpec& spec) const;
     [[nodiscard]] ValidationResult validateQuantityAndRangeGate(const ModbusExecuteSpec& spec) const;
     [[nodiscard]] ValidationResult validateWirePayloadGate(const ModbusExecuteSpec& spec) const;
 

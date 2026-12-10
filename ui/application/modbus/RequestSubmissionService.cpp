@@ -1,6 +1,8 @@
 // Copyright (c) 2025 - present mingyucheng692. Licensed under the MIT License.
 
 #include "RequestSubmissionService.h"
+#include "modbus/base/ModbusAddressRange.h"
+#include "modbus/base/ModbusEndianCodec.h"
 #include <QCoreApplication>
 #include <limits>
 
@@ -68,9 +70,11 @@ TraceId RequestSubmissionService::nextTraceId() {
     return traceIdCounter_.fetch_add(1, std::memory_order_relaxed);
 }
 
+// Layered slave-id policy: application layer enforces kMaxSlaveId (247) unconditionally across
+// all transports as a product-level safety cap. Core request_validator::validate() enforces the
+// IEC 61158 protocol floor (rejecting > 247 only in RTU; TCP allows 0..255). Do not merge.
 RequestSubmissionService::ValidationResult RequestSubmissionService::validateBroadcastGate(
-    const ModbusExecuteSpec& spec, ::modbus::base::ModbusMode mode) const {
-    Q_UNUSED(mode);
+    const ModbusExecuteSpec& spec) const {
     if (spec.slaveId > config::Modbus::kMaxSlaveId) {
         return {false, QCoreApplication::translate("RequestSubmissionService",
             "Slave ID (%1) exceeds maximum (%2)").arg(spec.slaveId).arg(config::Modbus::kMaxSlaveId)};
@@ -108,8 +112,7 @@ RequestSubmissionService::ValidationResult RequestSubmissionService::validateQua
             "Single write quantity must be 1")};
     }
 
-    const uint32_t endAddress = static_cast<uint32_t>(spec.startAddress) + spec.quantity;
-    if (endAddress > 65536U) {
+    if (!address_range::isAddressRangeValid(spec.startAddress, spec.quantity)) {
         return {false, QCoreApplication::translate("RequestSubmissionService",
             "Address range overflow: start=%1, quantity=%2 exceeds 65536")
             .arg(spec.startAddress).arg(spec.quantity)};
@@ -125,8 +128,12 @@ RequestSubmissionService::ValidationResult RequestSubmissionService::validateWir
             return {false, QCoreApplication::translate("RequestSubmissionService",
                 "FC 05 write data payload must be exactly 2 bytes")};
         }
-        const uint16_t coilVal = (static_cast<uint8_t>(spec.writeData[0]) << 8) |
-                                  static_cast<uint8_t>(spec.writeData[1]);
+        // Triage #19 (Appendix A, case 1: spec.writeData.size() == 2 guarded above)
+        uint16_t coilVal = 0;
+        if (!readBigEndian(spec.writeData, 0, coilVal)) {
+            return {false, QCoreApplication::translate("RequestSubmissionService",
+                "FC 05 write data payload must be exactly 2 bytes")};
+        }
         if (coilVal != kCoilOffValue && coilVal != kCoilOnValue) {
             return {false, QCoreApplication::translate("RequestSubmissionService",
                 "FC 05 coil value must strictly be 0x0000 (OFF) or 0xFF00 (ON)")};
@@ -137,7 +144,7 @@ RequestSubmissionService::ValidationResult RequestSubmissionService::validateWir
                 "FC 06 write data payload must be exactly 2 bytes")};
         }
     } else if (spec.functionCode == 0x0F) {
-        const int expectedBytes = (spec.quantity + 7) / 8;
+        const int expectedBytes = function_traits::coilByteCount(spec.quantity);
         if (spec.writeData.size() != expectedBytes) {
             return {false, QCoreApplication::translate("RequestSubmissionService",
                 "FC 0F write coils payload size (%1) does not match expected (%2) bytes")
@@ -156,15 +163,17 @@ RequestSubmissionService::ValidationResult RequestSubmissionService::validateWir
     if (function_traits::isMultipleWrite(spec.functionCode)) {
         wirePdu = 6 + spec.writeData.size();
     }
-    if (wirePdu > 253) {
+    if (wirePdu > ::config::Modbus::kMaxPduSize) {
         return {false, QCoreApplication::translate("RequestSubmissionService",
-            "Wire PDU length (%1 bytes) exceeds maximum 253 bytes").arg(wirePdu)};
+            "Wire PDU length (%1 bytes) exceeds maximum %2 bytes")
+            .arg(wirePdu)
+            .arg(::config::Modbus::kMaxPduSize)};
     }
     return {true, QString()};
 }
 
 RequestSubmissionService::ValidationResult RequestSubmissionService::validateSpec(
-    const ModbusExecuteSpec& spec, ::modbus::base::ModbusMode mode) const {
+    const ModbusExecuteSpec& spec) const {
     if (spec.isRawMode) {
         if (spec.rawAdu.isEmpty()) {
             return {false, QCoreApplication::translate("RequestSubmissionService",
@@ -177,7 +186,7 @@ RequestSubmissionService::ValidationResult RequestSubmissionService::validateSpe
         return {true, QString()};
     }
 
-    auto g1 = validateBroadcastGate(spec, mode);
+    auto g1 = validateBroadcastGate(spec);
     if (!g1.isValid) return g1;
 
     auto g2 = validateQuantityAndRangeGate(spec);

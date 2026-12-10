@@ -346,7 +346,7 @@ void ModbusPagePresenter::executeRequest(const ModbusExecuteSpec& spec) {
 
 void ModbusPagePresenter::handleRawExecute(const ModbusExecuteSpec& spec) {
     if (!requestService_) return;
-    auto val = requestService_->validateSpec(spec, mode_);
+    auto val = requestService_->validateSpec(spec);
     if (!val.isValid) {
         if (trafficLogController_) {
             trafficLogController_->logError(val.errorMessage);
@@ -445,7 +445,7 @@ bool ModbusPagePresenter::validatePollingPreconditions(const ModbusExecuteSpec& 
         }
     }
     if (requestService_) {
-        auto val = requestService_->validateSpec(spec, mode_);
+        auto val = requestService_->validateSpec(spec);
         if (!val.isValid) {
             if (trafficLogController_) trafficLogController_->logError(val.errorMessage);
             if (view_) view_->showStatusMessage(val.errorMessage, true);
