@@ -7,6 +7,7 @@
 #include <QStringList>
 #include <QVector>
 #include <cstdint>
+#include <optional>
 #include "analyzer/AnalyzerCommon.h"
 #include "modbus/base/ModbusAddressMapping.h"
 #include "modbus/base/ModbusTypes.h"
@@ -88,6 +89,32 @@ struct FrameSummaryData {
     const QVector<uint16_t>& rowAddresses,
     const QVector<int>& selectedRowsSorted,
     const QVector<bool>& rowEditable);
+
+/// Returns true iff updating addr's customType to `type` changes the stored value.
+[[nodiscard]] bool wouldChangeMetadataType(
+    const QMap<uint16_t, DataMetadata>& map,
+    uint16_t addr,
+    std::optional<RegisterDataType> type);
+
+[[nodiscard]] QMap<uint16_t, DataMetadata> setMetadataType(
+    QMap<uint16_t, DataMetadata> map,
+    uint16_t addr,
+    std::optional<RegisterDataType> type);
+
+/// Sets scale for addr; returns map unchanged without inserting when scale is non-finite or zero.
+[[nodiscard]] QMap<uint16_t, DataMetadata> setMetadataScale(
+    QMap<uint16_t, DataMetadata> map,
+    uint16_t addr,
+    double scale);
+
+[[nodiscard]] QMap<uint16_t, DataMetadata> setMetadataDescription(
+    QMap<uint16_t, DataMetadata> map,
+    uint16_t addr,
+    const QString& text);
+
+/// Clears customType for every entry while preserving scale and description.
+[[nodiscard]] QMap<uint16_t, DataMetadata> resetAllRegisterTypes(
+    QMap<uint16_t, DataMetadata> map);
 
 [[nodiscard]] QStringList buildDecodedCsvLines(const QStringList& headers,
                                                const QVector<QStringList>& cellRows);

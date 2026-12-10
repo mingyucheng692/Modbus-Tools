@@ -33,6 +33,7 @@
 #include "modbus/base/ModbusFunctionTraits.h"
 #include "modbus/base/ModbusLrc.h"
 #include "modbus/base/ModbusPduBuilder.h"
+#include "modbus/base/ModbusRawFrame.h"
 
 namespace ui::widgets::modbus {
 
@@ -70,55 +71,6 @@ public:
     [[nodiscard]] QSize sizeHint() const override { return QSize(100, 28); }
     [[nodiscard]] QSize minimumSizeHint() const override { return QSize(0, 24); }
 };
-
-bool isHexDigitChar(QChar ch) noexcept {
-    const ushort code = ch.unicode();
-    return (code >= '0' && code <= '9')
-        || (code >= 'A' && code <= 'F')
-        || (code >= 'a' && code <= 'f');
-}
-
-QByteArray parseAsciiBinaryPayload(const QString& text) {
-    const QString trimmed = text.trimmed();
-    if (trimmed.isEmpty()) {
-        return {};
-    }
-    if (trimmed.startsWith(QLatin1Char(':'))) {
-        QString cleaned;
-        cleaned.reserve(trimmed.size());
-        for (int i = 1; i < trimmed.size(); ++i) {
-            const QChar ch = trimmed.at(i);
-            if (ch.isSpace()) {
-                continue;
-            }
-            if (!isHexDigitChar(ch)) {
-                return {};
-            }
-            cleaned.append(ch);
-        }
-        if (cleaned.isEmpty() || (cleaned.size() % 2) != 0) {
-            return {};
-        }
-        return QByteArray::fromHex(cleaned.toLatin1());
-    }
-    return ::modbus::base::data_codec::parseHex(trimmed);
-}
-
-QByteArray buildRawWirePayload(const QString& text, ::modbus::parser::ProtocolType protocol) {
-    if (protocol == ::modbus::parser::ProtocolType::Ascii) {
-        const QByteArray bin = parseAsciiBinaryPayload(text);
-        if (bin.isEmpty()) {
-            return {};
-        }
-        QByteArray wire;
-        wire.reserve(1 + bin.size() * 2 + 2);
-        wire.append(':');
-        wire.append(bin.toHex().toUpper());
-        wire.append("\r\n");
-        return wire;
-    }
-    return ::modbus::base::data_codec::parseHex(text);
-}
 
 } // namespace
 
@@ -211,7 +163,11 @@ QByteArray ModbusWorkbenchWidget::currentWriteData(uint8_t fc, uint16_t qty) con
 
     if (isRawMode_) {
         spec.isRawMode = true;
-        spec.rawAdu = buildRawWirePayload(rawTextEdit_->toPlainText(), protocolType_);
+        const auto framing = (protocolType_ == ::modbus::parser::ProtocolType::Ascii)
+            ? ::modbus::base::raw_frame::Framing::Ascii
+            : ::modbus::base::raw_frame::Framing::Binary;
+        spec.rawAdu = ::modbus::base::raw_frame::toWirePayload(
+            ::modbus::base::raw_frame::parsePayload(rawTextEdit_->toPlainText(), framing), framing);
         return spec;
     }
 
@@ -951,7 +907,9 @@ bool ModbusWorkbenchWidget::confirmWritePoll(uint8_t fc) {
 void ModbusWorkbenchWidget::onPollIntervalChanged(int val) { emit pollIntervalChanged(val); }
 
 void ModbusWorkbenchWidget::onAddMbapClicked() {
-    const QByteArray raw = ::modbus::base::data_codec::parseHex(rawTextEdit_->toPlainText());
+    // Historical behavior: protocol-agnostic lenient hex parsing.
+    const QByteArray raw = ::modbus::base::raw_frame::parsePayload(
+        rawTextEdit_->toPlainText(), ::modbus::base::raw_frame::Framing::Binary);
     if (raw.isEmpty()) return;
     const auto fc = static_cast<::modbus::base::FunctionCode>(static_cast<uint8_t>(raw[0]));
     const ::modbus::base::Pdu pdu(fc, raw.mid(1));
@@ -960,15 +918,18 @@ void ModbusWorkbenchWidget::onAddMbapClicked() {
 }
 
 void ModbusWorkbenchWidget::onAddCrcClicked() {
-    QByteArray adu = ::modbus::base::data_codec::parseHex(rawTextEdit_->toPlainText());
+    // Historical behavior: protocol-agnostic lenient hex parsing.
+    QByteArray adu = ::modbus::base::raw_frame::parsePayload(
+        rawTextEdit_->toPlainText(), ::modbus::base::raw_frame::Framing::Binary);
     ::modbus::base::appendModbusRtuCrc(adu);
     rawTextEdit_->setPlainText(adu.toHex(' ').toUpper());
 }
 
 void ModbusWorkbenchWidget::onAddLrcClicked() {
-    QByteArray adu = (protocolType_ == ::modbus::parser::ProtocolType::Ascii)
-        ? parseAsciiBinaryPayload(rawTextEdit_->toPlainText())
-        : ::modbus::base::data_codec::parseHex(rawTextEdit_->toPlainText());
+    const auto framing = (protocolType_ == ::modbus::parser::ProtocolType::Ascii)
+        ? ::modbus::base::raw_frame::Framing::Ascii
+        : ::modbus::base::raw_frame::Framing::Binary;
+    QByteArray adu = ::modbus::base::raw_frame::parsePayload(rawTextEdit_->toPlainText(), framing);
     if (adu.isEmpty()) return;
     ::modbus::base::appendModbusAsciiLrc(adu);
     if (protocolType_ == ::modbus::parser::ProtocolType::Ascii) {
@@ -982,13 +943,15 @@ void ModbusWorkbenchWidget::onCleanHexClicked() {
     const QString text = rawTextEdit_->toPlainText();
     if (protocolType_ == ::modbus::parser::ProtocolType::Ascii
         && text.trimmed().startsWith(QLatin1Char(':'))) {
-        const QByteArray raw = parseAsciiBinaryPayload(text);
+        const QByteArray raw = ::modbus::base::raw_frame::parsePayload(
+            text, ::modbus::base::raw_frame::Framing::Ascii);
         if (!raw.isEmpty()) {
             rawTextEdit_->setPlainText(QStringLiteral(":%1").arg(QString::fromLatin1(raw.toHex().toUpper())));
         }
         return;
     }
-    QByteArray raw = ::modbus::base::data_codec::parseHex(text);
+    QByteArray raw = ::modbus::base::raw_frame::parsePayload(
+        text, ::modbus::base::raw_frame::Framing::Binary);
     rawTextEdit_->setPlainText(raw.toHex(' ').toUpper());
 }
 
@@ -1038,7 +1001,11 @@ void ModbusWorkbenchWidget::validateWriteData(bool& valid, QString& errorMsg) {
 
 bool ModbusWorkbenchWidget::validateInputs() {
     if (isRawMode_) {
-        const QByteArray raw = buildRawWirePayload(rawTextEdit_->toPlainText(), protocolType_);
+        const auto framing = (protocolType_ == ::modbus::parser::ProtocolType::Ascii)
+            ? ::modbus::base::raw_frame::Framing::Ascii
+            : ::modbus::base::raw_frame::Framing::Binary;
+        const QByteArray raw = ::modbus::base::raw_frame::toWirePayload(
+            ::modbus::base::raw_frame::parsePayload(rawTextEdit_->toPlainText(), framing), framing);
         const bool rawValid = !raw.isEmpty();
         if (executeBtn_) executeBtn_->setEnabled(isPolling_ || (rawValid && guardState_.rawSendEnabled));
         lastValidationHint_ = rawValid

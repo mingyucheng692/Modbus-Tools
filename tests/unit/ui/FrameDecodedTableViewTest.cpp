@@ -195,3 +195,27 @@ TEST(FrameDecodedTableViewTest, MultiDecodeTooltipCustomHighlightAddressBaseAndP
     EXPECT_NE(lightCustomFg, darkCustomFg);
     EXPECT_NE(lightSubFg, darkSubFg);
 }
+
+TEST(FrameDecodedTableViewTest, DescriptionEditDoesNotTriggerRerenderOrStateChange) {
+    ui::widgets::FrameDecodedTableView table;
+    table.renderData(makeValidHoldingRegisterResult(),
+                     ::modbus::analyzer::RegisterDataType::UInt16,
+                     ::modbus::base::RegisterOrder::ABCD,
+                     ::modbus::address::AddressBase::Offset0Based);
+    ASSERT_EQ(table.rowCount(), 2);
+
+    auto* valueItemBefore = table.item(0, 6);
+    auto* descItem = table.item(0, 7);
+    ASSERT_NE(valueItemBefore, nullptr);
+    ASSERT_NE(descItem, nullptr);
+
+    QSignalSpy metadataSpy(&table, &ui::widgets::FrameDecodedTableView::metadataChanged);
+    QSignalSpy stateSpy(&table, &ui::widgets::FrameDecodedTableView::selectionStateChanged);
+
+    descItem->setText(QStringLiteral("Phase A Voltage"));
+    EXPECT_EQ(metadataSpy.count(), 1);
+    EXPECT_EQ(stateSpy.count(), 0);
+    // Item pointer remains identical because col 7 edits do not re-render the table.
+    EXPECT_EQ(table.item(0, 6), valueItemBefore);
+    EXPECT_EQ(table.metadataMap().value(0).description, QStringLiteral("Phase A Voltage"));
+}

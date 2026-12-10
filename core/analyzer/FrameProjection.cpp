@@ -531,6 +531,53 @@ QMap<uint16_t, DataMetadata> resetSelectedRegisterTypes(
     return metadata;
 }
 
+bool wouldChangeMetadataType(
+    const QMap<uint16_t, DataMetadata>& map,
+    uint16_t addr,
+    std::optional<RegisterDataType> type) {
+    return map.value(addr).customType != type;
+}
+
+QMap<uint16_t, DataMetadata> setMetadataType(
+    QMap<uint16_t, DataMetadata> map,
+    uint16_t addr,
+    std::optional<RegisterDataType> type) {
+    DataMetadata meta = map.value(addr);
+    meta.customType = type;
+    map.insert(addr, meta);
+    return map;
+}
+
+QMap<uint16_t, DataMetadata> setMetadataScale(
+    QMap<uint16_t, DataMetadata> map,
+    uint16_t addr,
+    double scale) {
+    if (!std::isfinite(scale) || std::fpclassify(scale) == FP_ZERO) {
+        return map;
+    }
+    DataMetadata meta = map.value(addr);
+    meta.scale = scale;
+    map.insert(addr, meta);
+    return map;
+}
+
+QMap<uint16_t, DataMetadata> setMetadataDescription(
+    QMap<uint16_t, DataMetadata> map,
+    uint16_t addr,
+    const QString& text) {
+    DataMetadata meta = map.value(addr);
+    meta.description = text;
+    map.insert(addr, meta);
+    return map;
+}
+
+QMap<uint16_t, DataMetadata> resetAllRegisterTypes(QMap<uint16_t, DataMetadata> map) {
+    for (auto it = map.begin(); it != map.end(); ++it) {
+        it.value().customType = std::nullopt;
+    }
+    return map;
+}
+
 QStringList buildDecodedCsvLines(const QStringList& headers, const QVector<QStringList>& cellRows) {
     QStringList lines;
     lines.reserve(cellRows.size() + 1);

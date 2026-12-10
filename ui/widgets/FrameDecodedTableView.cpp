@@ -266,7 +266,6 @@ void FrameDecodedTableView::onItemChanged(QTableWidgetItem* itemChanged)
     if (col != 4 && col != 5 && col != 7) return;
 
     const uint16_t address = rowAddress(itemChanged->row());
-    DataMetadata meta = metadataByAddress_.value(address);
 
     if (col == 4) {
         const QVariant typeVal = itemChanged->data(Qt::UserRole);
@@ -274,11 +273,10 @@ void FrameDecodedTableView::onItemChanged(QTableWidgetItem* itemChanged)
             (typeVal.isValid() && typeVal.toInt() >= 0)
                 ? std::optional<RegisterDataType>(static_cast<RegisterDataType>(typeVal.toInt()))
                 : std::nullopt;
-        if (meta.customType == newType) {
+        if (!wouldChangeMetadataType(metadataByAddress_, address, newType)) {
             return;
         }
-        meta.customType = newType;
-        metadataByAddress_.insert(address, meta);
+        metadataByAddress_ = setMetadataType(std::move(metadataByAddress_), address, newType);
         if (currentResult_.isValid) {
             renderData(currentResult_, renderedGlobalType_, registerOrder_, addressBase_);
         }
@@ -288,21 +286,20 @@ void FrameDecodedTableView::onItemChanged(QTableWidgetItem* itemChanged)
     } else if (col == 5) {
         bool ok = false;
         const double parsedScale = itemChanged->text().toDouble(&ok);
-        if (!ok || !std::isfinite(parsedScale) || parsedScale == 0.0) {
+        if (!ok || !std::isfinite(parsedScale) || std::fpclassify(parsedScale) == FP_ZERO) {
             QSignalBlocker blocker(this);
-            itemChanged->setText(QString::number(meta.scale, 'g', 12));
+            itemChanged->setText(QString::number(metadataByAddress_.value(address).scale, 'g', 12));
             return;
         }
-        meta.scale = parsedScale;
-        metadataByAddress_.insert(address, meta);
+        metadataByAddress_ = setMetadataScale(std::move(metadataByAddress_), address, parsedScale);
         if (currentResult_.isValid) {
             renderData(currentResult_, renderedGlobalType_, registerOrder_, addressBase_);
         }
         emit metadataChanged();
         return;
     } else if (col == 7) {
-        meta.description = itemChanged->text();
-        metadataByAddress_.insert(address, meta);
+        metadataByAddress_ = setMetadataDescription(std::move(metadataByAddress_), address, itemChanged->text());
+        // Preserve behavior: description edits do not trigger table re-render or notifyStateChanged().
         emit metadataChanged();
     }
 }
@@ -325,9 +322,7 @@ void FrameDecodedTableView::resetSelectedToDefault()
 
 void FrameDecodedTableView::resetAllToDefault()
 {
-    for (auto it = metadataByAddress_.begin(); it != metadataByAddress_.end(); ++it) {
-        it.value().customType = std::nullopt;
-    }
+    metadataByAddress_ = resetAllRegisterTypes(std::move(metadataByAddress_));
     if (currentResult_.isValid) {
         renderData(currentResult_, renderedGlobalType_, registerOrder_, addressBase_);
     }

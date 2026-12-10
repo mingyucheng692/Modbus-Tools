@@ -136,6 +136,7 @@ set(TEST_CORE_LOGIC_SOURCES
     unit/analyzer/ValueFormatterTest.cpp
     unit/analyzer/AnalyzerExporterTest.cpp
     unit/analyzer/FrameBuilderModelTest.cpp
+    unit/analyzer/FrameProjectionTest.cpp
     unit/analyzer/Ieee754ConverterModelTest.cpp
     unit/io/BufferedWritingChannelTest.cpp
     unit/io/ChannelOperationWorkerTest.cpp
@@ -154,10 +155,12 @@ set(TEST_CORE_LOGIC_SOURCES
     unit/modbus/base/ModbusFunctionTraitsTest.cpp
     unit/modbus/base/ModbusPduTest.cpp
     unit/modbus/base/ModbusPduBuilderTest.cpp
+    unit/modbus/base/ModbusRawFrameTest.cpp
     unit/modbus/base/ModbusProtocolChecksTest.cpp
     unit/modbus/base/RegisterValueDecoderTest.cpp
     unit/common/TrafficStatsTest.cpp
     unit/common/ByteCodecTest.cpp
+    unit/common/HexFormatTest.cpp
     unit/modbus/dispatch/WorkerLogDemotionTest.cpp
     unit/modbus/dispatch/ModbusWorkerLifecycleTest.cpp
     unit/modbus/parser/ParserRobustnessTest.cpp

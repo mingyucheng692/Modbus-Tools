@@ -15,6 +15,8 @@ target_sources(core PRIVATE
     modbus/base/ModbusLrc.h
     modbus/base/ModbusPduBuilder.h
     modbus/base/ModbusPduBuilder.cpp
+    modbus/base/ModbusRawFrame.h
+    modbus/base/ModbusRawFrame.cpp
     modbus/base/ModbusAduBuilder.h
     modbus/base/ModbusAduBuilder.cpp
     modbus/base/ModbusDataCodec.h
@@ -88,6 +90,8 @@ target_sources(core PRIVATE
     common/Result.h
     common/ByteCodec.h
     common/ByteCodec.cpp
+    common/HexFormat.h
+    common/HexFormat.cpp
     common/TrContext.h
     common/LogDedupe.h
     common/ThreadGuard.h
