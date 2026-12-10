@@ -144,7 +144,7 @@ void WorkerReleaseCoordinator::requestRelease(StackHandle handle,
 
     // Bounded async shutdown: if completion does not arrive in time, finalize
     // safely without forcibly terminating threads.
-    const int budget = timeoutMs > 0 ? timeoutMs : kDefaultTimeoutMs;
+    const int budget = timeoutMs > 0 ? timeoutMs : kDefaultReleaseTimeoutMs;
     pending->timeoutTimer = new QTimer(this);
     pending->timeoutTimer->setSingleShot(true);
     QObject::connect(pending->timeoutTimer, &QTimer::timeout, this,

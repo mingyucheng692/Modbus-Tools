@@ -15,47 +15,6 @@ QByteArray data_helper::parseHex(const QString& input) {
     return QByteArray::fromHex(cleaned.toLatin1());
 }
 
-QByteArray data_helper::parseDecimalList(const QString& input, bool& ok) {
-    ok = true;
-    QByteArray result;
-    QStringList parts = input.split(QRegularExpression("[\\s,;]+"), Qt::SkipEmptyParts);
-    if (parts.isEmpty()) {
-        ok = false;
-        return result;
-    }
-    for (const auto& part : parts) {
-        bool partOk = false;
-        uint value = part.toUInt(&partOk, 10);
-        if (!partOk || value > 65535) {
-            ok = false;
-            return QByteArray();
-        }
-        // Big-endian register packing
-        result.append(static_cast<char>((value >> 8) & 0xFF));
-        result.append(static_cast<char>(value & 0xFF));
-    }
-    return result;
-}
-
-QByteArray data_helper::parseBinary(const QString& input) {
-    QString bits = input;
-    bits.remove(QRegularExpression("[^0-1]"));
-    if (bits.isEmpty()) return QByteArray();
-    
-    int bitCount = bits.size();
-    int byteCount = (bitCount + 7) / 8;
-    QByteArray result(byteCount, 0);
-    
-    // Modbus Coils: Address (N) maps to Bit (N % 8) of Byte (N / 8)
-    // The first coil (base address) is the Least Significant Bit of the first byte.
-    for (int i = 0; i < bitCount; ++i) {
-        if (bits[i] == '1') {
-            result[i / 8] = result[i / 8] | (1 << (i % 8));
-        }
-    }
-    return result;
-}
-
 int data_helper::parseSmartInt(const QString& input, bool* ok) {
     if (ok) *ok = false;
     QString s = input.trimmed();
@@ -84,69 +43,6 @@ int data_helper::parseSmartInt(const QString& input, bool* ok) {
 
     if (ok) *ok = parseOk;
     return val;
-}
-
-std::optional<QString> data_helper::convertPastedText(const QString& text, int targetRadix) {
-    const QString trimmed = text.trimmed();
-    if (trimmed.isEmpty() || (targetRadix != 10 && targetRadix != 16)) {
-        return std::nullopt;
-    }
-
-    const QStringList parts = trimmed.split(QRegularExpression(QStringLiteral("[\\s,;]+")), Qt::SkipEmptyParts);
-    if (parts.isEmpty()) {
-        return std::nullopt;
-    }
-
-    QStringList convertedParts;
-    convertedParts.reserve(parts.size());
-
-    for (const QString& part : parts) {
-        const bool has0x = part.startsWith(QLatin1String("0x"), Qt::CaseInsensitive);
-        const bool hasH = part.endsWith(QLatin1Char('h'), Qt::CaseInsensitive) ||
-                          part.endsWith(QLatin1Char('H'), Qt::CaseInsensitive);
-        if (has0x && hasH) {
-            return std::nullopt;
-        }
-
-        QString coreStr = part;
-        bool isExplicitHex = false;
-        if (has0x) {
-            coreStr = part.mid(2);
-            isExplicitHex = true;
-        } else if (hasH) {
-            coreStr = part.left(part.length() - 1);
-            isExplicitHex = true;
-        }
-
-        coreStr = coreStr.trimmed();
-        if (coreStr.isEmpty()) {
-            return std::nullopt;
-        }
-
-        bool ok = false;
-        uint32_t val = 0;
-        if (isExplicitHex) {
-            val = coreStr.toUInt(&ok, 16);
-        } else {
-            bool hasHexAlpha = false;
-            for (const QChar& ch : coreStr) {
-                if ((ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F')) {
-                    hasHexAlpha = true;
-                    break;
-                }
-            }
-            val = hasHexAlpha ? coreStr.toUInt(&ok, 16) : coreStr.toUInt(&ok, 10);
-        }
-
-        if (!ok || val > 65535U) {
-            return std::nullopt;
-        }
-
-        convertedParts.append(targetRadix == 16 ? QString::number(val, 16).toUpper()
-                                                : QString::number(val, 10));
-    }
-
-    return convertedParts.join(QLatin1Char(' '));
 }
 
 QString data_helper::convertRadix(const QString& text, int fromRadix, int toRadix) {

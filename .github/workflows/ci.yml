@@ -270,6 +270,11 @@ jobs:
             exit 1
           }
 
+      - name: Validate layered architecture guards
+        if: runner.os == 'Linux' && steps.ci_options.outputs.should_run == 'true'
+        shell: bash
+        run: bash scripts/ci_guards.sh
+
       - name: Build release bundle (Windows)
         if: runner.os == 'Windows' && steps.ci_options.outputs.should_run == 'true'
         run: >

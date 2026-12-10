@@ -7,6 +7,7 @@
 namespace modbus::trace {
 
 // Trace id of the request currently being processed on this thread (thread_local).
+// Note: Distinct from core/common/TrContext.h (compile-time i18n translation context wrapper).
 // Set by ModbusWorker::handleSubmit() and read by RequestExecutor/StateMachine log sites.
 inline thread_local quint64 currentTraceId = 0;
 

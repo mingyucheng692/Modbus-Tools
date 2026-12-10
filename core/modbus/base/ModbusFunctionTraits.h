@@ -84,6 +84,12 @@ namespace modbus::base::function_traits {
     return maxAllowedQuantity(static_cast<FunctionCode>(fc));
 }
 
+/// Wire packing: number of bytes holding `quantity` coil bits
+/// (LSB-first, last byte zero-padded). 0 -> 0.
+[[nodiscard]] constexpr int coilByteCount(uint16_t quantity) noexcept {
+    return (static_cast<int>(quantity) + 7) / 8;
+}
+
 [[nodiscard]] constexpr bool isBroadcastAllowed(uint8_t slaveId, FunctionCode fc) noexcept {
     if (slaveId != 0) {
         return true;
@@ -104,6 +110,10 @@ namespace modbus::base::function_traits {
     return raw >= 0x01 && raw <= 0x03;
 }
 
+/// Raw logic-layer function code names (unlocalized English literals for logs/tests).
+/// Intentionally separate from display-layer mappings (FrameBuilderModel::formatFunctionCodeName
+/// for localized "Name (0xXX)" labels, and ModbusFrameParser.cpp getExceptionString for
+/// localized exception text) — different contracts; do not merge.
 [[nodiscard]] constexpr const char* functionCodeName(FunctionCode fc) noexcept {
     switch (fc) {
     case FunctionCode::ReadCoils:              return "Read Coils";
@@ -122,6 +132,9 @@ namespace modbus::base::function_traits {
     return functionCodeName(static_cast<FunctionCode>(fc));
 }
 
+/// Raw logic-layer exception code names (unlocalized English literals for logs/tests).
+/// Intentionally separate from display-layer ModbusFrameParser.cpp getExceptionString();
+/// see functionCodeName() above — do not merge.
 [[nodiscard]] constexpr const char* exceptionCodeName(ExceptionCode ec) noexcept {
     switch (ec) {
     case ExceptionCode::IllegalFunction:           return "Illegal Function";

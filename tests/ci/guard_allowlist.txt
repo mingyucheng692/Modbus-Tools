@@ -1,0 +1,21 @@
+# Explicit allowlist for CI layered guards (plan7 T32).
+# Format: <rule> | <file>:<line> | <reason>
+# Wildcards are strictly forbidden; every entry must state exact file, line(s), and justification.
+
+# G1: Bare modbus:: forward-declaration block (declarations themselves, not namespace references)
+G1 | ui/application/analyzer/FrameAnalyzerPresenter.h:25-27 | Forward-declaration block: namespace modbus::parser { class FrameParseWorker; }
+
+# G3b: Non-hex zero-padding (binary or variable-width bitfield formatting, excluded from hexPadded)
+G3b | core/analyzer/FrameBuilderModel.cpp:83 | Binary bit-string zero-padding to 16 bits in parseBuilderRegisters (base 2, not hex)
+G3b | ui/common/ModbusDataHelper.cpp:85 | Binary radix zero-padding to 16 bits in convertRadix (base 2, not hex)
+G3b | core/analyzer/Ieee754ConverterModel.cpp:316 | Variable-width mantissa hex padding via spec.fracHexDigits in buildBitfieldProjection
+G3b | core/analyzer/Ieee754ConverterModel.cpp:330 | Variable-width binary exponent padding via spec.expBits (base 2, not hex)
+G3b | core/analyzer/Ieee754ConverterModel.cpp:331 | Variable-width binary fraction padding via spec.fracBits (base 2, not hex)
+
+# Note on G3c: The following 5 symbols are intentionally retained by design and excluded
+# via exact identifier filtering in G3c (no wildcard allowlist entry needed):
+#   - formatHexParseError (ui/widgets/GenericInputWidget.cpp:35)
+#   - formatHexAsciiPreview (ui/common/ByteCodec.h:53)
+#   - formatHexBytes (core/analyzer/Ieee754ConverterModel.cpp:29 — removed in T20)
+#   - formatHexValue (core/analyzer/ValueFormatter.h:66)
+#   - formatHexCopy (core/analyzer/FrameBuilderModel.h:55)

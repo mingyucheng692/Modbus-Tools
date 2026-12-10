@@ -69,8 +69,11 @@ std::optional<Pdu> pdu_builder::buildWriteRequest(FunctionCode fc, int startAddr
         // value: 0xFF00 = ON, 0x0000 = OFF
         bool value = false;
         if (rawData.size() >= 2) {
-            uint16_t raw = (static_cast<uint16_t>(static_cast<uint8_t>(rawData[0])) << 8)
-                         | static_cast<uint8_t>(rawData[1]);
+            // Triage #3 (Appendix A, case 1: rawData.size() >= 2 guarded above)
+            uint16_t raw = 0;
+            if (!readBigEndian(rawData, 0, raw)) {
+                return std::nullopt;
+            }
             value = (raw == 0xFF00);
         } else if (rawData.size() == 1) {
             value = (static_cast<uint8_t>(rawData[0]) != 0x00);
@@ -83,8 +86,10 @@ std::optional<Pdu> pdu_builder::buildWriteRequest(FunctionCode fc, int startAddr
         if (rawData.size() == 1) {
             val = static_cast<uint8_t>(rawData[0]);
         } else if (rawData.size() >= 2) {
-            val = (static_cast<uint16_t>(static_cast<uint8_t>(rawData[0])) << 8)
-                | static_cast<uint8_t>(rawData[1]);
+            // Triage #4 (Appendix A, case 1: rawData.size() >= 2 guarded above)
+            if (!readBigEndian(rawData, 0, val)) {
+                return std::nullopt;
+            }
         }
         return buildWriteSingleRegister(startAddress, val, errorOut);
     }

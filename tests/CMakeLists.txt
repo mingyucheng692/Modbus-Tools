@@ -154,7 +154,7 @@ set(TEST_CORE_LOGIC_SOURCES
     unit/modbus/base/ModbusPduBuilderTest.cpp
     unit/modbus/base/ModbusProtocolChecksTest.cpp
     unit/modbus/base/RegisterValueDecoderTest.cpp
-    unit/modbus/base/TrafficMetricsTest.cpp
+    unit/common/TrafficStatsTest.cpp
     unit/modbus/dispatch/WorkerLogDemotionTest.cpp
     unit/modbus/dispatch/ModbusWorkerLifecycleTest.cpp
     unit/modbus/parser/ParserRobustnessTest.cpp

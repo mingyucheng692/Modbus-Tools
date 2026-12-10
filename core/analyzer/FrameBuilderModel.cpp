@@ -331,6 +331,10 @@ FunctionFormRules evaluateFormRules(base::FunctionCode fc) noexcept {
     return {true, 1, 123, true};
 }
 
+// Display-layer i18n function code name with " (0xXX)" suffix via trBld().
+// Intentionally separate from modbus::base::function_traits::functionCodeName (raw
+// logic-layer literals) and ModbusFrameParser.cpp getExceptionString (localized
+// exception text) — different contracts; do not merge.
 QString formatFunctionCodeName(base::FunctionCode fc) {
     switch (fc) {
     case base::FunctionCode::ReadCoils: return trBld("Read Coils (0x01)");

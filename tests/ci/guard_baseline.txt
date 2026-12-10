@@ -1,0 +1,231 @@
+# Guard baseline snapshot (plan7 T32, post-T1 HEAD).
+# Generated deterministically; every entry is annotated as [待清理 (...)] or [预期保留].
+# BASELINE G1=88 G2=59 G3a=20 G3b=41 G3c=10
+
+=== G1 (88) ===
+[待清理 (T6b)] ui/MainWindow.cpp:382:        const auto newAddrBase = static_cast<modbus::address::AddressBase>(s.addressBase);
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.cpp:116:    qRegisterMetaType<modbus::parser::ProtocolType>();
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.cpp:117:    qRegisterMetaType<modbus::parser::ParseResult>();
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.cpp:118:    qRegisterMetaType<modbus::base::RegisterOrder>();
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.cpp:122:    parseWorker_ = std::shared_ptr<modbus::parser::FrameParseWorker>(
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.cpp:123:        new modbus::parser::FrameParseWorker(),
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.cpp:124:        &core::common::ThreadGuard::releaseWorker<modbus::parser::FrameParseWorker>);
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.cpp:127:    connect(parseWorker_.get(), &modbus::parser::FrameParseWorker::parseFinished,
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.cpp:19:using modbus::analyzer::RegisterDataType;
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.cpp:20:using modbus::base::RegisterOrder;
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.cpp:21:using modbus::parser::FrameType;
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.cpp:22:using modbus::parser::ParseResult;
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.cpp:23:using modbus::parser::ProtocolType;
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.cpp:288:ParseResult FrameAnalyzerPresenter::parseLivePdu(const modbus::base::Pdu& pdu,
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.cpp:298:    modbus::parser::parsePdu(result, pdu.toByteArray(), startAddress, 0);
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.cpp:302:modbus::analyzer::value_formatter::FrameDecodeEvaluation FrameAnalyzerPresenter::evaluateCapability(
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.cpp:305:    return modbus::analyzer::value_formatter::evaluateFrameDecodeCapability(result, isTx);
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.cpp:308:modbus::analyzer::StructureNode FrameAnalyzerPresenter::buildStructureTree(
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.cpp:311:    return modbus::analyzer::buildFrameStructureTree(result, isLiveMode);
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.cpp:314:modbus::analyzer::FrameSummaryData FrameAnalyzerPresenter::buildSummary(
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.cpp:317:    return modbus::analyzer::buildFrameSummary(result, isLiveMode);
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.cpp:322:    const modbus::analyzer::ImportResult raw = modbus::analyzer::exporter::loadMetadataJson(filePath);
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.cpp:331:        const auto parsedType = modbus::analyzer::stringToRegisterDataType(raw.displayMode);
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.cpp:346:                                                  const QMap<uint16_t, modbus::analyzer::DataMetadata>& metadata,
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.cpp:348:    return modbus::analyzer::exporter::saveMetadataJson(
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.cpp:349:        filePath, startAddressText, modbus::analyzer::registerDataTypeToString(decodeType), metadata, error);
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.h:102:                                            modbus::analyzer::RegisterDataType decodeType,
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.h:103:                                            const QMap<uint16_t, modbus::analyzer::DataMetadata>& metadata,
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.h:106:    void recordHistory(const modbus::parser::ParseResult& result);
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.h:108:    [[nodiscard]] const QList<modbus::parser::ParseResult>& historyEntries() const noexcept {
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.h:111:    [[nodiscard]] std::optional<modbus::parser::ParseResult> historyEntryAt(int row) const;
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.h:116:    void parseFinished(modbus::parser::ParseResult result, quint64 requestId);
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.h:119:    [[nodiscard]] QString formatHistoryLabel(const modbus::parser::ParseResult& result) const;
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.h:124:    std::shared_ptr<modbus::parser::FrameParseWorker> parseWorker_;
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.h:126:    QList<modbus::parser::ParseResult> historyEntries_;
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.h:61:                      modbus::parser::ProtocolType type,
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.h:63:                      modbus::base::RegisterOrder order,
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.h:68:                                                  modbus::parser::ProtocolType protocol);
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.h:78:                                         modbus::parser::ProtocolType protocol,
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.h:80:                                         modbus::base::RegisterOrder order,
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.h:86:    [[nodiscard]] modbus::parser::ParseResult parseLivePdu(const modbus::base::Pdu& pdu,
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.h:87:                                                           modbus::parser::ProtocolType protocol,
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.h:90:    [[nodiscard]] modbus::analyzer::value_formatter::FrameDecodeEvaluation evaluateCapability(
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.h:91:        const modbus::parser::ParseResult& result) const;
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.h:92:    [[nodiscard]] modbus::analyzer::StructureNode buildStructureTree(
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.h:93:        const modbus::parser::ParseResult& result,
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.h:95:    [[nodiscard]] modbus::analyzer::FrameSummaryData buildSummary(
+[待清理 (T5)] ui/application/analyzer/FrameAnalyzerPresenter.h:96:        const modbus::parser::ParseResult& result,
+[待清理 (T6b)] ui/views/analyzer/FrameAnalyzerView.cpp:354:    registerOrderCombo_->addItem(QStringLiteral("ABCD"), static_cast<int>(modbus::base::RegisterOrder::ABCD));
+[待清理 (T6b)] ui/views/analyzer/FrameAnalyzerView.cpp:355:    registerOrderCombo_->addItem(QStringLiteral("BADC"), static_cast<int>(modbus::base::RegisterOrder::BADC));
+[待清理 (T6b)] ui/views/analyzer/FrameAnalyzerView.cpp:356:    registerOrderCombo_->addItem(QStringLiteral("CDAB"), static_cast<int>(modbus::base::RegisterOrder::CDAB));
+[待清理 (T6b)] ui/views/analyzer/FrameAnalyzerView.cpp:357:    registerOrderCombo_->addItem(QStringLiteral("DCBA"), static_cast<int>(modbus::base::RegisterOrder::DCBA));
+[待清理 (T6b)] ui/views/analyzer/FrameAnalyzerView.cpp:475:    registerOrder_ = static_cast<modbus::base::RegisterOrder>(registerOrderCombo_->itemData(index).toInt());
+[待清理 (T6b)] ui/views/analyzer/FrameAnalyzerView.cpp:920:void FrameAnalyzerView::processLivePdu(const modbus::base::Pdu& pdu, ProtocolType protocol, uint16_t addr)
+[待清理 (T6b)] ui/views/converter/ModbusFrameBuilderWidget.cpp:162:    for (const auto fc : {modbus::base::FunctionCode::ReadCoils,
+[待清理 (T6b)] ui/views/converter/ModbusFrameBuilderWidget.cpp:163:                          modbus::base::FunctionCode::ReadDiscreteInputs,
+[待清理 (T6b)] ui/views/converter/ModbusFrameBuilderWidget.cpp:164:                          modbus::base::FunctionCode::ReadHoldingRegisters,
+[待清理 (T6b)] ui/views/converter/ModbusFrameBuilderWidget.cpp:165:                          modbus::base::FunctionCode::ReadInputRegisters,
+[待清理 (T6b)] ui/views/converter/ModbusFrameBuilderWidget.cpp:166:                          modbus::base::FunctionCode::WriteSingleCoil,
+[待清理 (T6b)] ui/views/converter/ModbusFrameBuilderWidget.cpp:167:                          modbus::base::FunctionCode::WriteSingleRegister,
+[待清理 (T6b)] ui/views/converter/ModbusFrameBuilderWidget.cpp:168:                          modbus::base::FunctionCode::WriteMultipleCoils,
+[待清理 (T6b)] ui/views/converter/ModbusFrameBuilderWidget.cpp:169:                          modbus::base::FunctionCode::WriteMultipleRegisters}) {
+[待清理 (T6b)] ui/views/converter/ModbusFrameBuilderWidget.cpp:179:    addressBaseCombo_->addItem(tr("0-Based"), static_cast<int>(modbus::address::AddressBase::Offset0Based));
+[待清理 (T6b)] ui/views/converter/ModbusFrameBuilderWidget.cpp:180:    addressBaseCombo_->addItem(tr("1-Based"), static_cast<int>(modbus::address::AddressBase::PlcAddress1Based));
+[待清理 (T6b)] ui/views/converter/ModbusFrameBuilderWidget.cpp:489:            const auto fc = static_cast<modbus::base::FunctionCode>(functionCombo_->itemData(i).toInt());
+[待清理 (T6b)] ui/views/converter/ModbusFrameBuilderWidget.cpp:506:    const auto fc = static_cast<modbus::base::FunctionCode>(functionCombo_->currentData().toInt());
+[待清理 (T6b)] ui/views/converter/ModbusFrameBuilderWidget.cpp:514:            if (fc == modbus::base::FunctionCode::WriteSingleCoil) {
+[待清理 (T6b)] ui/views/converter/ModbusFrameBuilderWidget.cpp:516:            } else if (fc == modbus::base::FunctionCode::WriteSingleRegister) {
+[待清理 (T6b)] ui/views/converter/ModbusFrameBuilderWidget.cpp:518:            } else if (fc == modbus::base::FunctionCode::WriteMultipleCoils) {
+[待清理 (T6b)] ui/views/converter/ModbusFrameBuilderWidget.cpp:525:            } else if (fc == modbus::base::FunctionCode::WriteMultipleRegisters) {
+[待清理 (T6b)] ui/views/converter/ModbusFrameBuilderWidget.cpp:552:        (addressBaseCombo_->currentData().toInt() == static_cast<int>(modbus::address::AddressBase::PlcAddress1Based));
+[待清理 (T6b)] ui/views/converter/ModbusFrameBuilderWidget.cpp:565:        ? static_cast<modbus::base::FunctionCode>(functionCombo_->currentData().toInt())
+[待清理 (T6b)] ui/views/converter/ModbusFrameBuilderWidget.cpp:566:        : modbus::base::FunctionCode::ReadHoldingRegisters;
+[待清理 (T6b)] ui/views/converter/ModbusFrameBuilderWidget.cpp:578:        if (fc == modbus::base::FunctionCode::WriteSingleCoil) {
+[待清理 (T6b)] ui/views/converter/ModbusFrameBuilderWidget.cpp:580:        } else if (fc == modbus::base::FunctionCode::WriteSingleRegister) {
+[待清理 (T6b)] ui/views/converter/ModbusFrameBuilderWidget.cpp:582:        } else if (fc == modbus::base::FunctionCode::WriteMultipleCoils) {
+[待清理 (T6b)] ui/views/converter/ModbusFrameBuilderWidget.cpp:603:        static_cast<modbus::base::FunctionCode>(functionCombo_->currentData().toInt()),
+[待清理 (T6b)] ui/views/converter/ModbusFrameBuilderWidget.cpp:604:        static_cast<modbus::address::AddressBase>(addressBaseCombo_->currentData().toInt()),
+[待清理 (T6b)] ui/widgets/FrameDecodedTableView.cpp:227:                                       modbus::base::RegisterOrder order,
+[待清理 (T6b)] ui/widgets/FrameDecodedTableView.cpp:228:                                       modbus::address::AddressBase addressBase)
+[待清理 (T6b)] ui/widgets/FrameDecodedTableView.cpp:24:using namespace modbus::parser;
+[待清理 (T6b)] ui/widgets/FrameDecodedTableView.cpp:25:using namespace modbus::analyzer;
+[待清理 (T6b)] ui/widgets/RegisterTypeDelegate.cpp:26:    combo->addItem(QStringLiteral("UInt16"), static_cast<int>(modbus::analyzer::RegisterDataType::UInt16));
+[待清理 (T6b)] ui/widgets/RegisterTypeDelegate.cpp:27:    combo->addItem(QStringLiteral("Int16"), static_cast<int>(modbus::analyzer::RegisterDataType::Int16));
+[待清理 (T6b)] ui/widgets/RegisterTypeDelegate.cpp:28:    combo->addItem(QStringLiteral("Float32"), static_cast<int>(modbus::analyzer::RegisterDataType::Float32));
+[待清理 (T6b)] ui/widgets/RegisterTypeDelegate.cpp:29:    combo->addItem(QStringLiteral("Int32"), static_cast<int>(modbus::analyzer::RegisterDataType::Int32));
+[待清理 (T6b)] ui/widgets/RegisterTypeDelegate.cpp:30:    combo->addItem(QStringLiteral("UInt32"), static_cast<int>(modbus::analyzer::RegisterDataType::UInt32));
+[待清理 (T6b)] ui/widgets/RegisterTypeDelegate.cpp:31:    combo->addItem(QStringLiteral("Float64"), static_cast<int>(modbus::analyzer::RegisterDataType::Float64));
+
+=== G2 (59) ===
+[待清理 (T30)] ui/widgets/BaseConnectionWidget.cpp:25:        section_->setSettingsKey(settingsGroup_ + QStringLiteral("/ui/connectionSettingsCollapsed"));
+[待清理 (T29)] ui/widgets/ByteMonitorWidget.cpp:63:    if (settings->contains(group + "/filterPreset")) {
+[待清理 (T29)] ui/widgets/ByteMonitorWidget.cpp:64:        return settings->value(group + "/filterPreset").toInt();
+[待清理 (T29)] ui/widgets/ByteMonitorWidget.cpp:66:    const bool showTx = settings->contains(group + "/showTx")
+[待清理 (T29)] ui/widgets/ByteMonitorWidget.cpp:67:        ? settings->value(group + "/showTx").toBool() : true;
+[待清理 (T29)] ui/widgets/ByteMonitorWidget.cpp:68:    const bool showRx = settings->contains(group + "/showRx")
+[待清理 (T29)] ui/widgets/ByteMonitorWidget.cpp:69:        ? settings->value(group + "/showRx").toBool() : true;
+[待清理 (T29)] ui/widgets/ByteMonitorWidget.cpp:70:    const bool showSys = settings->contains(group + "/showSys")
+[待清理 (T29)] ui/widgets/ByteMonitorWidget.cpp:71:        ? settings->value(group + "/showSys").toBool() : true;
+[待清理 (T29)] ui/widgets/ByteMonitorWidget.cpp:890:    const int displayMode = settingsService_->value(settingsGroup_ + "/displayMode").toInt();
+[待清理 (T29)] ui/widgets/ByteMonitorWidget.cpp:891:    const int timestampFormat = settingsService_->value(settingsGroup_ + "/timestampFormat").toInt();
+[待清理 (T29)] ui/widgets/ByteMonitorWidget.cpp:892:    const int rxEncoding = settingsService_->contains(settingsGroup_ + "/rxEncoding")
+[待清理 (T29)] ui/widgets/ByteMonitorWidget.cpp:893:        ? settingsService_->value(settingsGroup_ + "/rxEncoding").toInt() : 0;
+[待清理 (T29)] ui/widgets/ByteMonitorWidget.cpp:894:    const bool autoScroll = settingsService_->contains(settingsGroup_ + "/autoScroll")
+[待清理 (T29)] ui/widgets/ByteMonitorWidget.cpp:895:        ? settingsService_->value(settingsGroup_ + "/autoScroll").toBool() : true;
+[待清理 (T29)] ui/widgets/ByteMonitorWidget.cpp:925:    settingsService_->setValue(settingsGroup_ + "/displayMode", static_cast<int>(displayMode_));
+[待清理 (T29)] ui/widgets/ByteMonitorWidget.cpp:926:    settingsService_->setValue(settingsGroup_ + "/timestampFormat", static_cast<int>(timestampFormat_));
+[待清理 (T29)] ui/widgets/ByteMonitorWidget.cpp:927:    settingsService_->setValue(settingsGroup_ + "/rxEncoding", static_cast<int>(rxEncoding_));
+[待清理 (T29)] ui/widgets/ByteMonitorWidget.cpp:928:    settingsService_->setValue(settingsGroup_ + "/filterPreset", static_cast<int>(filterPreset_));
+[待清理 (T29)] ui/widgets/ByteMonitorWidget.cpp:929:    settingsService_->setValue(settingsGroup_ + "/autoScroll", autoScrollBtn_->isChecked());
+[待清理 (T30)] ui/widgets/GenericInputWidget.cpp:407:    const QString format = settingsService_->value(settingsGroup_ + "/format").toString().toLower();
+[待清理 (T30)] ui/widgets/GenericInputWidget.cpp:408:    const int intervalMs = settingsService_->contains(settingsGroup_ + "/intervalMs")
+[待清理 (T30)] ui/widgets/GenericInputWidget.cpp:409:        ? settingsService_->value(settingsGroup_ + "/intervalMs").toInt()
+[待清理 (T30)] ui/widgets/GenericInputWidget.cpp:411:    const int lineEnding = settingsService_->contains(settingsGroup_ + "/lineEnding")
+[待清理 (T30)] ui/widgets/GenericInputWidget.cpp:412:        ? settingsService_->value(settingsGroup_ + "/lineEnding").toInt() : 0;
+[待清理 (T30)] ui/widgets/GenericInputWidget.cpp:413:    const int encoding = settingsService_->contains(settingsGroup_ + "/encoding")
+[待清理 (T30)] ui/widgets/GenericInputWidget.cpp:414:        ? settingsService_->value(settingsGroup_ + "/encoding").toInt() : 0;
+[待清理 (T30)] ui/widgets/GenericInputWidget.cpp:450:    settingsService_->setValue(settingsGroup_ + "/format", format);
+[待清理 (T30)] ui/widgets/GenericInputWidget.cpp:451:    settingsService_->setValue(settingsGroup_ + "/autoSend", autoSendBtn_->isChecked());
+[待清理 (T30)] ui/widgets/GenericInputWidget.cpp:452:    settingsService_->setValue(settingsGroup_ + "/intervalMs", intervalSpin_->value());
+[待清理 (T30)] ui/widgets/GenericInputWidget.cpp:453:    settingsService_->setValue(settingsGroup_ + "/lineEnding", lineEndingCombo_->currentData().toInt());
+[待清理 (T30)] ui/widgets/GenericInputWidget.cpp:454:    settingsService_->setValue(settingsGroup_ + "/encoding", encodingCombo_->currentData().toInt());
+[待清理 (T30)] ui/widgets/GenericInputWidget.cpp:676:    settingsService_->setValue(settingsGroup_ + "/sendHistoryV2", v2List);
+[待清理 (T30)] ui/widgets/GenericInputWidget.cpp:677:    settingsService_->setValue(settingsGroup_ + "/sendHistory", legacyList);
+[待清理 (T30)] ui/widgets/GenericInputWidget.cpp:686:    const QString v2Key = settingsGroup_ + "/sendHistoryV2";
+[待清理 (T30)] ui/widgets/GenericInputWidget.cpp:704:    const QString legacyKey = settingsGroup_ + "/sendHistory";
+[待清理 (T30)] ui/widgets/NetworkConnectionWidget.cpp:100:    const QString ipKey = settingsGroup_ + QStringLiteral("/ip");
+[待清理 (T30)] ui/widgets/NetworkConnectionWidget.cpp:101:    const QString portKey = settingsGroup_ + QStringLiteral("/port");
+[待清理 (T30)] ui/widgets/NetworkConnectionWidget.cpp:114:    settingsService_->setValue(settingsGroup_ + QStringLiteral("/ip"), ipEdit_->text());
+[待清理 (T30)] ui/widgets/NetworkConnectionWidget.cpp:115:    settingsService_->setValue(settingsGroup_ + QStringLiteral("/port"), portEdit_->value());
+[待清理 (T30)] ui/widgets/NetworkConnectionWidget.cpp:75:    const QString key = settingsGroup_ + QStringLiteral("/port");
+[待清理 (T30)] ui/widgets/SerialConnectionWidget.cpp:282:        ? settingsService_->value(settingsGroup_ + QStringLiteral("/portName")).toString()
+[待清理 (T30)] ui/widgets/SerialConnectionWidget.cpp:535:            : (settingsGroup_ + QStringLiteral("/ui/connectionSettingsCollapsed"));
+[待清理 (T30)] ui/widgets/SerialConnectionWidget.cpp:554:    const QString baudKey = group + QStringLiteral("/baudRate");
+[待清理 (T30)] ui/widgets/SerialConnectionWidget.cpp:555:    const QString dataBitsKey = group + QStringLiteral("/dataBits");
+[待清理 (T30)] ui/widgets/SerialConnectionWidget.cpp:556:    const QString parityKey = group + QStringLiteral("/parity");
+[待清理 (T30)] ui/widgets/SerialConnectionWidget.cpp:557:    const QString stopBitsKey = group + QStringLiteral("/stopBits");
+[待清理 (T30)] ui/widgets/SerialConnectionWidget.cpp:558:    const QString portKey = group + QStringLiteral("/portName");
+[待清理 (T30)] ui/widgets/SerialConnectionWidget.cpp:559:    const QString flowKey = group + QStringLiteral("/flowControl");
+[待清理 (T30)] ui/widgets/SerialConnectionWidget.cpp:621:    const QString baudKey = group + QStringLiteral("/baudRate");
+[待清理 (T30)] ui/widgets/SerialConnectionWidget.cpp:622:    const QString dataBitsKey = group + QStringLiteral("/dataBits");
+[待清理 (T30)] ui/widgets/SerialConnectionWidget.cpp:623:    const QString parityKey = group + QStringLiteral("/parity");
+[待清理 (T30)] ui/widgets/SerialConnectionWidget.cpp:624:    const QString stopBitsKey = group + QStringLiteral("/stopBits");
+[待清理 (T30)] ui/widgets/SerialConnectionWidget.cpp:625:    const QString portKey = group + QStringLiteral("/portName");
+[待清理 (T30)] ui/widgets/SerialConnectionWidget.cpp:626:    const QString flowKey = group + QStringLiteral("/flowControl");
+[待清理 (T30)] ui/widgets/UdpConnectionWidget.cpp:270:        : (settingsGroup_ + QStringLiteral("/remoteIp"));
+[待清理 (T30)] ui/widgets/UdpConnectionWidget.cpp:273:        : (settingsGroup_ + QStringLiteral("/remotePort"));
+[待清理 (T30)] ui/widgets/UdpConnectionWidget.cpp:289:        : (settingsGroup_ + QStringLiteral("/remoteIp"));
+[待清理 (T30)] ui/widgets/UdpConnectionWidget.cpp:292:        : (settingsGroup_ + QStringLiteral("/remotePort"));
+
+=== G3a (20) ===
+[待清理 (T20)] core/analyzer/FrameBuilderModel.cpp:185:    return QString::fromLatin1(bytes.toHex(' ')).toUpper();
+[待清理 (T20)] core/analyzer/FrameBuilderModel.cpp:406:            ? QString::fromLatin1(adu.toHex(' ')).toUpper()
+[待清理 (T20)] core/analyzer/FrameBuilderModel.cpp:411:        : QString::fromLatin1(adu.toHex()).toUpper();
+[待清理 (T20)] core/analyzer/FrameProjection.cpp:25:                          : QString::fromLatin1(data.toHex(' ').toUpper());
+[待清理 (T20)] core/analyzer/ValueFormatter.cpp:123:    const QString hexString = QString(rawBytes.toHex()).toUpper();
+[待清理 (T20)] core/analyzer/ValueFormatter.cpp:142:    const QString hexString = QString(rawBytes.toHex()).toUpper();
+[待清理 (T20)] core/modbus/base/ModbusAduBuilder.cpp:70:    adu.append(raw.toHex().toUpper());
+[待清理 (T20)] core/modbus/parser/ModbusFrameParser.cpp:24:    return frame.toByteArray().toHex(' ').toUpper();
+[待清理 (T21)] ui/application/analyzer/FrameAnalyzerPresenter.cpp:395:        .arg(type, status, QString::fromLatin1(result.rawFrame.toHex().toUpper().left(16)) + QStringLiteral("..."));
+[待清理 (T21)] ui/application/modbus/TrafficLogController.cpp:134:        .arg(QString(data.toHex(' ').toUpper()));
+[待清理 (T21)] ui/widgets/modbus/ModbusTelemetryWidget.cpp:651:    const QString hexStr = row->event.payload.toHex(' ').toUpper();
+[待清理 (T18 — buildRawWirePayload 迁入 core)] ui/widgets/modbus/ModbusWorkbenchWidget.cpp:113:        wire.append(bin.toHex().toUpper());
+[待清理 (T21)] ui/widgets/modbus/ModbusWorkbenchWidget.cpp:1150:            ? QString::fromUtf8(adu.trimmed()) : adu.toHex(' ').toUpper());
+[待清理 (T21)] ui/widgets/modbus/ModbusWorkbenchWidget.cpp:956:    rawTextEdit_->setPlainText(adu.toHex(' ').toUpper());
+[待清理 (T21)] ui/widgets/modbus/ModbusWorkbenchWidget.cpp:962:    rawTextEdit_->setPlainText(adu.toHex(' ').toUpper());
+[待清理 (T21)] ui/widgets/modbus/ModbusWorkbenchWidget.cpp:972:        rawTextEdit_->setPlainText(QStringLiteral(":%1").arg(QString::fromLatin1(adu.toHex().toUpper())));
+[待清理 (T21)] ui/widgets/modbus/ModbusWorkbenchWidget.cpp:974:        rawTextEdit_->setPlainText(adu.toHex(' ').toUpper());
+[待清理 (T21)] ui/widgets/modbus/ModbusWorkbenchWidget.cpp:984:            rawTextEdit_->setPlainText(QStringLiteral(":%1").arg(QString::fromLatin1(raw.toHex().toUpper())));
+[待清理 (T21)] ui/widgets/modbus/ModbusWorkbenchWidget.cpp:989:    rawTextEdit_->setPlainText(raw.toHex(' ').toUpper());
+[待清理 (T21)] ui/widgets/modbus/TelemetryTableModel.cpp:306:    return QString::fromLatin1(payload.toHex(' ').toUpper());
+
+=== G3b (41) ===
+[待清理 (T20)] core/analyzer/FrameBuilderModel.cpp:189:    return QString::number(value, 16).toUpper().rightJustified(4, QLatin1Char('0'));
+[待清理 (T20)] core/analyzer/FrameBuilderModel.cpp:243:    const QString devHex = QString::number(slaveOrUnitId, 16).toUpper().rightJustified(2, QLatin1Char('0'));
+[待清理 (T20)] core/analyzer/FrameBuilderModel.cpp:305:    const QString devHex = QString::number(slaveOrUnitId, 16).toUpper().rightJustified(2, QLatin1Char('0'));
+[待清理 (T20)] core/analyzer/FrameBuilderModel.cpp:348:    default: return QStringLiteral("0x%1").arg(static_cast<int>(fc), 2, 16, QLatin1Char('0')).toUpper();
+[待清理 (T20)] core/analyzer/FrameBuilderModel.cpp:423:                            .arg(QString::number(static_cast<uint8_t>(adu.at(i)), 16).rightJustified(2, QLatin1Char('0')).toUpper()));
+[待清理 (T20)] core/analyzer/FrameProjection.cpp:138:                .arg(QStringLiteral("0x%1").arg(result.checksum, 4, 16, QChar('0')).toUpper())
+[待清理 (T20)] core/analyzer/FrameProjection.cpp:147:                .arg(QStringLiteral("0x%1").arg(result.checksum, 2, 16, QChar('0')).toUpper())
+[待清理 (T20)] core/analyzer/FrameProjection.cpp:176:    const QString fcHex = QStringLiteral("0x%1").arg(static_cast<int>(result.functionCode), 2, 16, QChar('0')).toUpper();
+[待清理 (T20)] core/analyzer/FrameProjection.cpp:188:            QStringLiteral("0x%1").arg(static_cast<int>(result.exceptionCode), 2, 16, QChar('0')).toUpper(),
+[待清理 (T20)] core/analyzer/FrameProjection.cpp:227:        .arg(QString::number(itemData.address, 16).toUpper().rightJustified(4, QLatin1Char('0')));
+[待清理 (T20)] core/analyzer/FrameProjection.cpp:335:            .arg(static_cast<int>(result.exceptionCode), 2, 16, QChar('0')).toUpper();
+[待清理 (T20)] core/analyzer/FrameProjection.cpp:367:        .arg(static_cast<int>(result.functionCode), 2, 16, QChar('0')).toUpper();
+[待清理 (T20)] core/analyzer/Ieee754ConverterModel.cpp:190:        const QString wordHex = QString::number(w, 16).toUpper().rightJustified(4, QLatin1Char('0'));
+[待清理 (T20)] core/analyzer/Ieee754ConverterModel.cpp:33:        parts << QString::number(bytes[i], 16).toUpper().rightJustified(2, QLatin1Char('0'));
+[待清理 (T20)] core/analyzer/ValueFormatter.cpp:133:    const QString rawHex = QString("%1").arg(masked, digits, 16, QChar('0')).toUpper();
+[待清理 (T20)] core/modbus/base/ModbusAddressMapping.cpp:170:            return QStringLiteral("0x%1").arg(QString::number(pduAddress, 16).toUpper().rightJustified(4, QLatin1Char('0')));
+[待清理 (T20)] core/modbus/base/ModbusAddressMapping.cpp:178:        return QStringLiteral("0x%1").arg(QString::number(displayVal, 16).toUpper().rightJustified(4, QLatin1Char('0')));
+[待清理 (T20)] core/modbus/base/ModbusAduBuilder.cpp:92:                "Unsupported function code 0x%1").arg(fc, 2, 16, QLatin1Char('0'));
+[待清理 (T20)] core/modbus/base/ModbusPduBuilder.cpp:39:                            .arg(static_cast<int>(static_cast<uint8_t>(fc)), 2, 16, QLatin1Char('0'))
+[待清理 (T20)] core/modbus/parser/ModbusFrameParser.cpp:19:    return QString("%1").arg(functionCode, 2, 16, QChar('0')).toUpper();
+[待清理 (T20)] core/modbus/parser/ModbusFrameParser.cpp:223:                               .arg(fields.calculatedCrc, 4, 16, QChar('0'))
+[待清理 (T20)] core/modbus/parser/ModbusFrameParser.cpp:224:                               .arg(fields.receivedCrc, 4, 16, QChar('0'))
+[待清理 (T20)] core/modbus/parser/ModbusFrameParser.cpp:243:                               .arg(fields.calculatedCrc, 4, 16, QChar('0'))
+[待清理 (T20)] core/modbus/parser/ModbusFrameParser.cpp:244:                               .arg(fields.receivedCrc, 4, 16, QChar('0'))
+[待清理 (T20)] core/modbus/parser/ModbusFrameParser.cpp:516:                    item.hexString = QString("%1").arg(val, 4, 16, QChar('0')).toUpper();
+[待清理 (T20)] core/modbus/parser/ModbusFrameParser.cpp:591:        item.hexString = QString("%1").arg(val, 4, 16, QChar('0')).toUpper();
+[待清理 (T20)] core/modbus/parser/ModbusFrameParser.cpp:688:                    item.hexString = QString("%1").arg(val, 4, 16, QChar('0')).toUpper();
+[待清理 (T20)] core/modbus/parser/ModbusFrameParser.cpp:769:        item.hexString = QString("%1").arg(swapped, 4, 16, QChar('0')).toUpper();
+[待清理 (T20)] core/modbus/session/RequestValidator.cpp:135:            .arg(static_cast<int>(request.functionCode()), 2, 16, QChar('0'))
+[待清理 (T20)] core/modbus/session/RequestValidator.cpp:85:                .arg(value, 4, 16, QChar('0'))
+[待清理 (T21)] ui/application/modbus/ModbusPagePresenter.cpp:592:            .arg(static_cast<int>(response.exceptionCode), 2, 16, QChar('0'));
+[待清理 (T21)] ui/common/ByteCodec.cpp:34:            out.append(QString::number(code, 16).rightJustified(2, QLatin1Char('0')).toUpper());
+[待清理 (T21)] ui/common/ByteCodec.cpp:37:            out.append(QString::number(code, 16).rightJustified(4, QLatin1Char('0')).toUpper());
+[待清理 (T21)] ui/widgets/modbus/ModbusTelemetryWidget.cpp:848:    const auto fcHex = QString::number(static_cast<int>(pr.functionCode), 16).rightJustified(2, QLatin1Char('0')).toUpper();
+[待清理 (T21)] ui/widgets/modbus/ModbusTelemetryWidget.cpp:852:        const auto tidHex = QString::number(pr.transactionId, 16).rightJustified(4, QLatin1Char('0')).toUpper();
+[待清理 (T21)] ui/widgets/modbus/ModbusTelemetryWidget.cpp:853:        const auto pidHex = QString::number(pr.protocolId, 16).rightJustified(4, QLatin1Char('0')).toUpper();
+[待清理 (T21)] ui/widgets/modbus/ModbusTelemetryWidget.cpp:866:        const auto exHex = QString::number(static_cast<int>(pr.exceptionCode), 16).rightJustified(2, QLatin1Char('0')).toUpper();
+[待清理 (T21)] ui/widgets/modbus/ModbusWorkbenchWidget.cpp:1011:        const auto hexStr = QString::number(pduAddress_, 16).rightJustified(4, QLatin1Char('0')).toUpper();
+[待清理 (T21)] ui/widgets/modbus/ModbusWorkbenchWidget.cpp:944:            .arg(fc, 2, 16, QLatin1Char('0')),
+[待清理 (T21)] ui/widgets/modbus/ModbusWorkbenchWidget.cpp:996:        const auto hexStr = QString::number(pduAddress_, 16).rightJustified(4, QLatin1Char('0')).toUpper();
+[待清理 (T21)] ui/widgets/modbus/TelemetryRowView.h:64:            .arg(static_cast<int>(exceptionCode), 2, 16, QChar('0')).toUpper();
+
+=== G3c (10) ===
+[待清理 (T21)] tests/unit/ui/common/ByteCodecTest.cpp:28:    EXPECT_TRUE(formatHex(QByteArray()).isEmpty());
+[待清理 (T21)] tests/unit/ui/common/ByteCodecTest.cpp:30:    EXPECT_EQ(formatHex(payload, true), QStringLiteral("01 AB 0F"));
+[待清理 (T21)] tests/unit/ui/common/ByteCodecTest.cpp:31:    EXPECT_EQ(formatHex(payload, false), QStringLiteral("01 ab 0f"));
+[待清理 (T21)] ui/common/ByteCodec.cpp:81:QString formatHex(QByteArrayView data, bool uppercase) {
+[待清理 (T21)] ui/common/ByteCodec.h:41:[[nodiscard]] QString formatHex(QByteArrayView data, bool uppercase = true);
+[待清理 (T21)] ui/widgets/ByteMonitorWidget.cpp:656:            : ui::common::byte_codec::formatHex(entry.rawBytes);
+[待清理 (T21)] ui/widgets/ByteMonitorWidget.cpp:796:            ui::common::byte_codec::formatHex(data),
+[待清理 (T21)] ui/widgets/ByteMonitorWidget.cpp:799:    return ui::common::byte_codec::formatHex(data);
+[待清理 (T21)] ui/widgets/GenericInputWidget.cpp:390:    inputEdit_->setPlainText(ui::common::byte_codec::formatHex(parsed.value()));
+[待清理 (T21)] ui/widgets/GenericInputWidget.cpp:515:            ? ui::common::byte_codec::formatHex(data)

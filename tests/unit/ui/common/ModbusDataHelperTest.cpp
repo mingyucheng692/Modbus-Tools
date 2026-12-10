@@ -11,27 +11,6 @@ TEST(ModbusDataHelperTest, ParseHex) {
     EXPECT_EQ(data_helper::parseHex("G1 23"), QByteArray::fromHex("0123"));
 }
 
-TEST(ModbusDataHelperTest, ParseDecimalList) {
-    bool ok = false;
-    QByteArray result = data_helper::parseDecimalList("123, 456; 789", ok);
-    EXPECT_TRUE(ok);
-    EXPECT_EQ(result.size(), 6);
-    EXPECT_EQ(static_cast<unsigned char>(result[0]), 0x00);
-    EXPECT_EQ(static_cast<unsigned char>(result[1]), 123);
-    EXPECT_EQ(static_cast<unsigned char>(result[2]), 0x01);
-    EXPECT_EQ(static_cast<unsigned char>(result[3]), 0xC8);
-    
-    data_helper::parseDecimalList("70000", ok);
-    EXPECT_FALSE(ok);
-}
-
-TEST(ModbusDataHelperTest, ParseBinary) {
-    QByteArray result = data_helper::parseBinary("1 1 0 1 0 0 0 0 1");
-    EXPECT_EQ(result.size(), 2);
-    EXPECT_EQ(static_cast<unsigned char>(result[0]), 0x0B);
-    EXPECT_EQ(static_cast<unsigned char>(result[1]), 0x01);
-}
-
 TEST(ModbusDataHelperTest, ParseSmartInt) {
     bool ok = false;
     EXPECT_EQ(data_helper::parseSmartInt("0x12", &ok), 0x12);
@@ -55,37 +34,6 @@ TEST(ModbusDataHelperTest, ParseSmartInt) {
     EXPECT_FALSE(ok);
     data_helper::parseSmartInt("+10H", &ok);
     EXPECT_FALSE(ok);
-}
-
-TEST(ModbusDataHelperTest, ConvertPastedText) {
-    // Hex to Dec
-    auto decVal = data_helper::convertPastedText("0x12", 10);
-    ASSERT_TRUE(decVal.has_value());
-    EXPECT_EQ(*decVal, "18");
-
-    decVal = data_helper::convertPastedText("12H", 10);
-    ASSERT_TRUE(decVal.has_value());
-    EXPECT_EQ(*decVal, "18");
-
-    // Dec to Hex
-    auto hexVal = data_helper::convertPastedText("18", 16);
-    ASSERT_TRUE(hexVal.has_value());
-    EXPECT_EQ(*hexVal, "12");
-
-    hexVal = data_helper::convertPastedText("0x3E8", 16);
-    ASSERT_TRUE(hexVal.has_value());
-    EXPECT_EQ(*hexVal, "3E8");
-
-    // Multi-token list
-    auto multiDec = data_helper::convertPastedText("0x0A, 0x14", 10);
-    ASSERT_TRUE(multiDec.has_value());
-    EXPECT_EQ(*multiDec, "10 20");
-
-    // Invalid formats
-    EXPECT_FALSE(data_helper::convertPastedText("0x12H", 10).has_value());
-    EXPECT_FALSE(data_helper::convertPastedText("70000", 10).has_value()); // Overflow
-    EXPECT_FALSE(data_helper::convertPastedText("", 10).has_value());
-    EXPECT_FALSE(data_helper::convertPastedText("invalid", 10).has_value());
 }
 
 TEST(ModbusDataHelperTest, ConvertRadix) {

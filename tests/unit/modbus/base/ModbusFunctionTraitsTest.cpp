@@ -157,3 +157,21 @@ TEST(ModbusFunctionTraitsTest, DeterministicExceptionClassification) {
     EXPECT_FALSE(isDeterministicException(static_cast<ExceptionCode>(0xFF)));
 }
 
+TEST(ModbusFunctionTraitsTest, CoilByteCount) {
+    static_assert(coilByteCount(0) == 0);
+    static_assert(coilByteCount(1) == 1);
+    static_assert(coilByteCount(7) == 1);
+    static_assert(coilByteCount(8) == 1);
+    static_assert(coilByteCount(9) == 2);
+    static_assert(coilByteCount(1968) == 246);
+    static_assert(coilByteCount(2000) == 250);
+
+    EXPECT_EQ(coilByteCount(0), 0);
+    EXPECT_EQ(coilByteCount(1), 1);
+    EXPECT_EQ(coilByteCount(7), 1);
+    EXPECT_EQ(coilByteCount(8), 1);
+    EXPECT_EQ(coilByteCount(9), 2);
+    EXPECT_EQ(coilByteCount(2000), 250);
+    EXPECT_EQ(coilByteCount(1968), 246);
+}
+

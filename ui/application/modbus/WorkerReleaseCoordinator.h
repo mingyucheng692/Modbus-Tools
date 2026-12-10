@@ -54,11 +54,13 @@ public:
     explicit WorkerReleaseCoordinator(QObject* parent = nullptr);
     ~WorkerReleaseCoordinator() noexcept override;
 
-    /// Bounded default shutdown budget. If a worker stack has not fully
-    /// stopped within this window the Coordinator emits releaseTimedOut and
-    /// arms the force-finalize backstop; graceful completion is still
-    /// preferred, and a wedged release is finalized without terminate().
-    static constexpr int kDefaultTimeoutMs = 5000;
+    /// Bounded default shutdown budget (worker/channel async release timeout).
+    /// Semantically unrelated to config::Modbus::kDefaultTimeoutMs (1000 ms,
+    /// Modbus transaction timeout).
+    /// If a worker stack has not fully stopped within this window the Coordinator
+    /// emits releaseTimedOut and arms the force-finalize backstop; graceful
+    /// completion is still preferred, and a wedged release is finalized without terminate().
+    static constexpr int kDefaultReleaseTimeoutMs = 5000;
 
     /// Backstop budget for force-finalize: armed when channel shutdown begins
     /// or when the bounded timeout budget elapses. If the release still has

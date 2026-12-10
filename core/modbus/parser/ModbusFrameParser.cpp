@@ -24,6 +24,10 @@ QString formatFrameHex(QByteArrayView frame)
     return frame.toByteArray().toHex(' ').toUpper();
 }
 
+// Display-layer i18n exception descriptions via QCoreApplication::translate().
+// Intentionally separate from modbus::base::function_traits::exceptionCodeName (raw
+// logic-layer literals) and FrameBuilderModel::formatFunctionCodeName (localized
+// function-code labels) — different contracts; do not merge.
 QString getExceptionString(modbus::base::ExceptionCode code)
 {
     using namespace modbus::base;

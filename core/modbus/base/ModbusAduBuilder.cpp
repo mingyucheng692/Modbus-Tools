@@ -2,6 +2,7 @@
 
 #include "ModbusAduBuilder.h"
 #include "ModbusCrc.h"
+#include "ModbusEndianCodec.h"
 #include "ModbusLrc.h"
 #include "ModbusPduBuilder.h"
 #include "modbus/parser/ModbusFrameParser.h"
@@ -41,12 +42,12 @@ QByteArray buildTcpAdu(uint8_t unitId, const Pdu& pdu, uint16_t transactionId) {
     const auto length = static_cast<uint16_t>(1 + pduBytes.size());
     QByteArray adu;
     adu.reserve(7 + pduBytes.size());
-    adu.append(static_cast<char>((transactionId >> 8) & 0xFF));
-    adu.append(static_cast<char>(transactionId & 0xFF));
+    // Triage #1 (Appendix A, case 3: write-side local value)
+    appendBigEndian(adu, transactionId);
     adu.append('\0');
     adu.append('\0');
-    adu.append(static_cast<char>((length >> 8) & 0xFF));
-    adu.append(static_cast<char>(length & 0xFF));
+    // Triage #2 (Appendix A, case 3: write-side local value)
+    appendBigEndian(adu, length);
     adu.append(static_cast<char>(unitId));
     adu.append(pduBytes);
     return adu;
