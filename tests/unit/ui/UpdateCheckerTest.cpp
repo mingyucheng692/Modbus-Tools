@@ -7,6 +7,7 @@
 
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QNetworkReply>
 #include <QSignalSpy>
 #include <QtGlobal>
 
@@ -159,4 +160,20 @@ TEST(UpdateCheckerPayloadHandling, MalformedAndNonArrayPayloadsEmitCheckFailed)
     checker.handleReleasesPayload(QByteArrayLiteral("[]"));
     EXPECT_EQ(failedSpy.count(), 0);
     EXPECT_EQ(noUpdateSpy.count(), 1);
+}
+
+TEST(UpdateCheckerInFlightGuard, DuplicateCheckWhileInFlightIsIgnored)
+{
+    ui::common::UpdateChecker checker;
+    EXPECT_FALSE(checker.isCheckInProgress());
+
+    checker.checkForUpdates();
+    EXPECT_TRUE(checker.isCheckInProgress());
+    const auto repliesAfterFirst = checker.findChildren<QNetworkReply*>();
+    ASSERT_EQ(repliesAfterFirst.size(), 1);
+
+    checker.checkForUpdates();
+    EXPECT_EQ(checker.findChildren<QNetworkReply*>().size(), 1);
+
+    repliesAfterFirst.first()->abort();
 }

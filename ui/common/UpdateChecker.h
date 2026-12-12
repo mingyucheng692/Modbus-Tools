@@ -4,8 +4,10 @@
 
 #include <QObject>
 #include <QJsonArray>
+#include <QPointer>
 
 class QNetworkAccessManager;
+class QNetworkReply;
 class QString;
 
 namespace core::update {
@@ -26,6 +28,7 @@ public:
 
     /// Parses GitHub releases JSON payload and emits updateAvailable, noUpdateAvailable, or checkFailed.
     void handleReleasesPayload(const QByteArray& rawData);
+    [[nodiscard]] bool isCheckInProgress() const noexcept { return !activeReply_.isNull(); }
 
     static QString currentVersion();
     static QString packagePlatform();
@@ -46,6 +49,7 @@ signals:
 
 private:
     QNetworkAccessManager* networkManager_ = nullptr;
+    QPointer<QNetworkReply> activeReply_;
 };
 
 } // namespace ui::common

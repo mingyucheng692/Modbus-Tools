@@ -1038,6 +1038,24 @@ TEST_F(ModbusWorkbenchWidgetTest, WritePollWarningMessage_FormatsUppercaseHexFun
     EXPECT_TRUE(msg.contains(QStringLiteral("[FC 0x0F]"))) << msg.toStdString();
 }
 
+TEST_F(ModbusWorkbenchWidgetTest, AddCrcOnEmptyRawInput_RemainsEmpty) {
+    widget_->setMode(1);
+    widget_->setProtocolType(::modbus::parser::ProtocolType::Rtu);
+    auto* rawEdit = widget_->findChild<QPlainTextEdit*>(QStringLiteral("workbenchRawTextEdit"));
+    auto* addCrcBtn = widget_->findChild<QPushButton*>(QStringLiteral("workbenchAddCrcBtn"));
+    ASSERT_NE(rawEdit, nullptr);
+    ASSERT_NE(addCrcBtn, nullptr);
+    ASSERT_TRUE(addCrcBtn->isEnabled());
+
+    rawEdit->setPlainText(QStringLiteral("   "));
+    addCrcBtn->click();
+    EXPECT_EQ(rawEdit->toPlainText(), QStringLiteral("   "));
+
+    rawEdit->setPlainText(QStringLiteral("01 03 00 00 00 02"));
+    addCrcBtn->click();
+    EXPECT_EQ(rawEdit->toPlainText(), QStringLiteral("01 03 00 00 00 02 C4 0B"));
+}
+
 
 
 

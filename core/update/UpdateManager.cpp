@@ -178,12 +178,25 @@ UpdateInstallMode UpdateManager::installMode() const noexcept
     return installStrategy_->installMode(processRunner_.get());
 }
 
-void UpdateManager::startUpdate(const QUrl& updateUrl, 
-                                const QString& expectedSha, 
+void UpdateManager::startUpdate(const QUrl& updateUrl,
+                                const QString& expectedSha,
                                 const QString& checksumsUrl,
                                 const QString& latestVersion) {
-    cancelUpdate();
-    cancelToken_->store(false);
+    if (cancelToken_) {
+        cancelToken_->store(true);
+    }
+    const QPointer<QNetworkReply> previousReply = currentReply_;
+    currentReply_.clear();
+    if (previousReply) {
+        previousReply->disconnect(this);
+        previousReply->abort();
+        previousReply->deleteLater();
+    }
+    if (outputFile_ && outputFile_->isOpen()) {
+        outputFile_->close();
+    }
+    cancelToken_ = std::make_shared<std::atomic_bool>(false);
+    const auto runToken = cancelToken_;
     pendingLatestVersion_ = latestVersion;
 
     // Staging area lives next to the executable (portable-only deployment,
@@ -205,9 +218,13 @@ void UpdateManager::startUpdate(const QUrl& updateUrl,
 
     SPDLOG_INFO("UpdateManager: Starting download from {}", updateUrl.toString().toStdString());
 
-    downloadAsset(updateUrl, updateFilePath, [this, updateFilePath, expectedSha, checksumsUrl](bool success, const QString& error) {
+    downloadAsset(updateUrl, updateFilePath, runToken,
+                  [this, updateFilePath, expectedSha, checksumsUrl, runToken](bool success, const QString& error) {
+        if (runToken != cancelToken_) {
+            return;
+        }
         if (!success) {
-            if (!cancelToken_->load()) {
+            if (!runToken->load()) {
                 emit updateFailed(error);
             }
             return;
@@ -215,31 +232,46 @@ void UpdateManager::startUpdate(const QUrl& updateUrl,
 
         if (expectedSha.isEmpty() && !checksumsUrl.isEmpty()) {
             const QString checksumsPath = QFileInfo(updateFilePath).dir().filePath("sha256sums.txt");
-            downloadAsset(QUrl(checksumsUrl), checksumsPath, [this, updateFilePath, checksumsPath](bool csSuccess, const QString& csError) {
-                if (!csSuccess) {
-                    emit updateFailed(csError);
+            downloadAsset(QUrl(checksumsUrl), checksumsPath, runToken,
+                          [this, updateFilePath, checksumsPath, runToken](bool csSuccess, const QString& csError) {
+                if (runToken != cancelToken_) {
                     return;
                 }
-                processDownloadedUpdate(updateFilePath, QString(), checksumsPath);
+                if (!csSuccess) {
+                    if (!runToken->load()) {
+                        emit updateFailed(csError);
+                    }
+                    return;
+                }
+                processDownloadedUpdate(updateFilePath, QString(), checksumsPath, runToken);
             });
             return;
         }
 
         SPDLOG_INFO("UpdateManager: Download finished, starting verification...");
-        processDownloadedUpdate(updateFilePath, expectedSha, QString());
+        processDownloadedUpdate(updateFilePath, expectedSha, QString(), runToken);
     });
 }
 
 void UpdateManager::cancelUpdate() {
-    cancelToken_->store(true);
+    if (cancelToken_) {
+        cancelToken_->store(true);
+    }
     if (currentReply_) {
         currentReply_->abort();
     }
 }
 
-void UpdateManager::downloadAsset(const QUrl& url, const QString& filePath, const std::function<void(bool, const QString&)>& onFinished) {
+void UpdateManager::downloadAsset(const QUrl& url,
+                                  const QString& filePath,
+                                  const std::shared_ptr<std::atomic_bool>& runToken,
+                                  const std::function<void(bool, const QString&)>& onFinished) {
     if (currentReply_) {
-        currentReply_->abort();
+        const QPointer<QNetworkReply> staleReply = currentReply_;
+        currentReply_.clear();
+        staleReply->disconnect(this);
+        staleReply->abort();
+        staleReply->deleteLater();
     }
 
     outputFile_ = std::make_unique<QFile>(filePath);
@@ -250,32 +282,46 @@ void UpdateManager::downloadAsset(const QUrl& url, const QString& filePath, cons
 
     QNetworkRequest request(url);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
-    currentReply_ = networkManager_->get(request);
+    QPointer<QNetworkReply> reply = networkManager_->get(request);
+    currentReply_ = reply;
 
-    connect(currentReply_, &QNetworkReply::readyRead, this, [this]() {
-        if (currentReply_ && outputFile_) {
-            outputFile_->write(currentReply_->readAll());
+    connect(reply, &QNetworkReply::readyRead, this, [this, reply]() {
+        if (reply && reply == currentReply_ && outputFile_) {
+            outputFile_->write(reply->readAll());
         }
     });
 
-    connect(currentReply_, &QNetworkReply::downloadProgress, this, [this](qint64 received, qint64 total) {
-        if (total > 0) {
+    connect(reply, &QNetworkReply::downloadProgress, this, [this, reply](qint64 received, qint64 total) {
+        if (reply && reply == currentReply_ && total > 0) {
             emit downloadProgress(static_cast<int>((received * 100) / total));
         }
     });
 
-    connect(currentReply_, &QNetworkReply::finished, this, [this, onFinished]() {
-        onDownloadFinished(onFinished);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, runToken, onFinished]() {
+        onDownloadFinished(reply, runToken, onFinished);
     });
 }
 
-void UpdateManager::onDownloadFinished(const std::function<void(bool, const QString&)>& onFinished) {
-    if (!currentReply_) return;
-    const bool canceled = cancelToken_->load() || (currentReply_->error() == QNetworkReply::OperationCanceledError);
-    if (currentReply_->error() != QNetworkReply::NoError) {
-        QString error = currentReply_->errorString();
-        currentReply_->deleteLater();
-        outputFile_->close();
+void UpdateManager::onDownloadFinished(QPointer<QNetworkReply> reply,
+                                       const std::shared_ptr<std::atomic_bool>& runToken,
+                                       const std::function<void(bool, const QString&)>& onFinished) {
+    if (!reply) return;
+    const bool isCurrent = (reply == currentReply_) && (runToken == cancelToken_);
+    if (reply == currentReply_) {
+        currentReply_.clear();
+    }
+    reply->deleteLater();
+    if (!isCurrent) {
+        return;
+    }
+
+    const bool canceled = (runToken && runToken->load()) ||
+                          (reply->error() == QNetworkReply::OperationCanceledError);
+    if (reply->error() != QNetworkReply::NoError) {
+        const QString error = reply->errorString();
+        if (outputFile_) {
+            outputFile_->close();
+        }
         if (canceled) {
             emit updateCanceled();
         } else {
@@ -283,25 +329,34 @@ void UpdateManager::onDownloadFinished(const std::function<void(bool, const QStr
         }
         return;
     }
-    outputFile_->write(currentReply_->readAll());
-    outputFile_->close();
-    currentReply_->deleteLater();
+    if (outputFile_) {
+        outputFile_->write(reply->readAll());
+        outputFile_->close();
+    }
     onFinished(true, {});
 }
 
-void UpdateManager::processDownloadedUpdate(const QString& updateFilePath, const QString& expectedSha, const QString& checksumsPath) {
+void UpdateManager::processDownloadedUpdate(const QString& updateFilePath,
+                                            const QString& expectedSha,
+                                            const QString& checksumsPath,
+                                            const std::shared_ptr<std::atomic_bool>& runToken) {
     const QString fileName = QFileInfo(updateFilePath).fileName();
+    const QString latestVersion = pendingLatestVersion_;
     auto* watcher = new QFutureWatcher<ChecksumResult>(this);
     const QPointer<UpdateManager> weakThis(this);
 
-    connect(watcher, &QFutureWatcher<ChecksumResult>::finished, this, [this, watcher, weakThis, updateFilePath]() {
+    connect(watcher, &QFutureWatcher<ChecksumResult>::finished, this,
+            [this, watcher, weakThis, updateFilePath, latestVersion, runToken]() {
         const ChecksumResult res = watcher->result();
         watcher->deleteLater();
         if (!weakThis) {
             return;
         }
+        if (runToken != cancelToken_) {
+            return;
+        }
 
-        if (cancelToken_->load(std::memory_order_relaxed)) {
+        if (runToken && runToken->load(std::memory_order_relaxed)) {
             emit updateCanceled();
             return;
         }
@@ -322,7 +377,7 @@ void UpdateManager::processDownloadedUpdate(const QString& updateFilePath, const
 
         PreparedUpdateContext context;
         context.updateFilePath = updateFilePath;
-        context.latestVersion = pendingLatestVersion_;
+        context.latestVersion = latestVersion;
         context.expectedSha256 = res.expected;
         context.applicationFilePath = QCoreApplication::applicationFilePath();
 
@@ -338,8 +393,8 @@ void UpdateManager::processDownloadedUpdate(const QString& updateFilePath, const
         emit updateReadyToInstall(installArtifactPath);
     });
 
-    watcher->setFuture(QtConcurrent::run([updateFilePath, expectedSha, checksumsPath, fileName, cancelToken = cancelToken_]() {
-        return computeSha256WithCancel(updateFilePath, expectedSha, checksumsPath, fileName, cancelToken);
+    watcher->setFuture(QtConcurrent::run([updateFilePath, expectedSha, checksumsPath, fileName, runToken]() {
+        return computeSha256WithCancel(updateFilePath, expectedSha, checksumsPath, fileName, runToken);
     }));
 }
 

@@ -5,6 +5,13 @@
 #include "core/update/PlatformUpdateInstallStrategy.h"
 #include "core/update/PlatformReleaseAssetStrategy.h"
 #include "core/update/UpdateManager.h"
+#include "infra/platform/PathResolver.h"
+
+#include <QCryptographicHash>
+#include <QFile>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QUrl>
 
 namespace {
 
@@ -194,4 +201,56 @@ TEST(UpdateManagerInstallStrategy, StubStrategyRunsDownloadOnly)
                                          std::make_unique<StubLinuxStrategy>());
 
     EXPECT_EQ(manager.installMode(), core::update::UpdateInstallMode::DownloadOnly);
+}
+
+TEST(UpdateManagerLifecycle, RestartingUpdateSupersedesPreviousRunAndCompletesLatest)
+{
+    QTemporaryDir tempDir;
+    ASSERT_TRUE(tempDir.isValid());
+
+    const QString v1Path = tempDir.filePath(QStringLiteral("payload-v1.bin"));
+    const QString v2Path = tempDir.filePath(QStringLiteral("payload-v2.bin"));
+    {
+        QFile f1(v1Path);
+        ASSERT_TRUE(f1.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        f1.write(QByteArray(1024, 'A'));
+    }
+    const QByteArray v2Bytes(1024, 'B');
+    {
+        QFile f2(v2Path);
+        ASSERT_TRUE(f2.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        f2.write(v2Bytes);
+    }
+    const QString v2Sha = QString::fromLatin1(
+        QCryptographicHash::hash(v2Bytes, QCryptographicHash::Sha256).toHex());
+
+    const infra::platform::PathResolver resolver(tempDir.path());
+    auto processRunner = std::make_unique<FakeProcessRunner>();
+    auto installStrategy = std::make_unique<FakeInstallStrategy>();
+    installStrategy->installMode_ = core::update::UpdateInstallMode::AutomaticInstaller;
+    installStrategy->installArtifactPath_ = tempDir.filePath(QStringLiteral("task-v2.json"));
+    FakeInstallStrategy* installStrategyPtr = installStrategy.get();
+
+    core::update::UpdateManager manager(
+        nullptr, std::move(processRunner), std::move(installStrategy), &resolver);
+    QSignalSpy readySpy(&manager, &core::update::UpdateManager::updateReadyToInstall);
+    QSignalSpy failedSpy(&manager, &core::update::UpdateManager::updateFailed);
+    QSignalSpy canceledSpy(&manager, &core::update::UpdateManager::updateCanceled);
+
+    // Start run #1 with a deliberately mismatched SHA, then immediately supersede with valid run #2.
+    manager.startUpdate(QUrl::fromLocalFile(v1Path),
+                        QStringLiteral("0000000000000000000000000000000000000000000000000000000000000000"),
+                        QString(),
+                        QStringLiteral("1.0.0"));
+    manager.startUpdate(QUrl::fromLocalFile(v2Path),
+                        v2Sha,
+                        QString(),
+                        QStringLiteral("2.0.0"));
+
+    ASSERT_TRUE(readySpy.count() > 0 || readySpy.wait(5000));
+    EXPECT_EQ(readySpy.count(), 1);
+    EXPECT_EQ(failedSpy.count(), 0);
+    EXPECT_EQ(canceledSpy.count(), 0);
+    EXPECT_EQ(installStrategyPtr->lastPreparedContext_.latestVersion, QStringLiteral("2.0.0"));
+    EXPECT_EQ(installStrategyPtr->lastPreparedContext_.expectedSha256, v2Sha);
 }

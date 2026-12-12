@@ -47,6 +47,11 @@ UpdateChecker::UpdateChecker(QObject* parent)
 }
 
 void UpdateChecker::checkForUpdates() {
+    if (activeReply_) {
+        SPDLOG_DEBUG("UpdateChecker: Update check already in flight; ignoring duplicate request.");
+        return;
+    }
+
     SPDLOG_INFO("UpdateChecker: Checking for updates at {}", MODBUS_TOOLS_RELEASES_API_URL);
     QNetworkRequest request(QUrl(QStringLiteral(MODBUS_TOOLS_RELEASES_API_URL)));
     request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Modbus-Tools/%1").arg(currentVersion()));
@@ -54,7 +59,11 @@ void UpdateChecker::checkForUpdates() {
     request.setTransferTimeout(config::Update::kCheckTransferTimeoutMs);
 
     QNetworkReply* reply = networkManager_->get(request);
+    activeReply_ = reply;
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        if (activeReply_ == reply) {
+            activeReply_.clear();
+        }
         reply->deleteLater();
         if (reply->error() != QNetworkReply::NoError) {
             const QString error = reply->errorString();

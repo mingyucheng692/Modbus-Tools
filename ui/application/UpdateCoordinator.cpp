@@ -52,6 +52,7 @@ UpdateCoordinator::UpdateCoordinator(IUpdateInteractionView* view,
             });
     connect(updateManager_, &core::update::UpdateManager::updateCanceled,
             this, [this] {
+                checkingUpdateManually_ = false;
                 if (view_) view_->hideUpdateProgress();
             });
 }
@@ -62,6 +63,7 @@ void UpdateCoordinator::setCurrentLocale(const QString& locale) {
 
 void UpdateCoordinator::checkForUpdates() {
     if (updateAvailable_ && !pendingUpdateInfo_.latestVersion.isEmpty()) {
+        checkingUpdateManually_ = true;
         promptUpdateAction(common::UpdateChecker::currentVersion());
         return;
     }

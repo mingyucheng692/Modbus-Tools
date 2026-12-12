@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include "application/AnalyzerLinkCoordinator.h"
+#include "application/analyzer/FrameAnalyzerPresenter.h"
 #include "views/analyzer/FrameAnalyzerView.h"
 #include "views/modbus/ModbusPage.h"
 #include "widgets/modbus/ModbusTelemetryWidget.h"
@@ -10,6 +11,10 @@
 
 #include <QComboBox>
 #include <QFrame>
+#include <QLabel>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QSignalSpy>
 #include <QStackedWidget>
 #include <QTabWidget>
 #include <QTableWidget>
@@ -145,6 +150,100 @@ TEST(AnalyzerLinkCoordinatorTest, LiveModeShowsLiveBannerLocksStructureTabAndAll
     emit analyzerView.linkageStopRequested();
     EXPECT_EQ(topStack->currentIndex(), 0);
     EXPECT_TRUE(resultTabs->isTabEnabled(0));
+}
+
+TEST(AnalyzerLinkCoordinatorTest, LoadAndParseHexExitsLiveAndResetsCoordinatorToIdle) {
+    tests::mocks::FakeSettingsService settings;
+    ui::views::modbus::ModbusPage modbusPage(&settings);
+    ui::views::analyzer::FrameAnalyzerView analyzerView(&settings);
+    Coordinator coordinator;
+    coordinator.bind(&modbusPage, &analyzerView);
+
+    emit modbusPage.linkageToggled(true);
+    ASSERT_EQ(coordinator.state(), LinkState::Live);
+    const ::modbus::base::Pdu livePdu(
+        ::modbus::base::FunctionCode::ReadHoldingRegisters,
+        QByteArray::fromHex("020064"));
+    emit modbusPage.linkageDataReceived(livePdu, ::modbus::parser::ProtocolType::Rtu, 10);
+
+    analyzerView.loadAndParseHex(QStringLiteral("01 03 02 00 64 B9 AF"));
+
+    EXPECT_EQ(coordinator.state(), LinkState::Idle);
+    EXPECT_FALSE(modbusPage.telemetryWidget()->isLinkageActive());
+}
+
+TEST(AnalyzerLinkCoordinatorTest, ValidationFailureInvalidatesInFlightParseResult) {
+    tests::mocks::FakeSettingsService settings;
+    ui::views::analyzer::FrameAnalyzerView analyzerView(&settings);
+
+    auto* presenter = analyzerView.findChild<ui::application::analyzer::FrameAnalyzerPresenter*>();
+    auto* inputEditor = analyzerView.findChild<QPlainTextEdit*>();
+    auto* parseBtn = analyzerView.findChild<QPushButton*>(QStringLiteral("frameAnalyzerParseBtn"));
+    auto* summaryBanner = analyzerView.findChild<QLabel*>(QStringLiteral("frameAnalyzerSummaryBanner"));
+    auto* table = analyzerView.findChild<QTableWidget*>();
+    ASSERT_NE(presenter, nullptr);
+    ASSERT_NE(inputEditor, nullptr);
+    ASSERT_NE(parseBtn, nullptr);
+    ASSERT_NE(summaryBanner, nullptr);
+    ASSERT_NE(table, nullptr);
+
+    QSignalSpy parseSpy(presenter, &ui::application::analyzer::FrameAnalyzerPresenter::parseFinished);
+    inputEditor->setPlainText(QStringLiteral("01 03 02 00 64 B9 AF"));
+    parseBtn->click();
+    ASSERT_FALSE(parseBtn->isEnabled());
+
+    // Immediately trigger submitParse() validation failure while the first parse is in flight.
+    analyzerView.loadAndParseHex(QStringLiteral("   "));
+    const QString errorText = summaryBanner->text();
+    EXPECT_FALSE(errorText.isEmpty());
+    EXPECT_NE(errorText, QStringLiteral("Parsing..."));
+    EXPECT_TRUE(parseBtn->isEnabled());
+
+    ASSERT_TRUE(parseSpy.count() > 0 || parseSpy.wait(2000));
+    EXPECT_EQ(table->rowCount(), 0);
+    EXPECT_EQ(summaryBanner->text(), errorText);
+    EXPECT_TRUE(parseBtn->isEnabled());
+}
+
+TEST(AnalyzerLinkCoordinatorTest, LivePduDuringInFlightManualParseCancelsManualAndRendersLive) {
+    tests::mocks::FakeSettingsService settings;
+    ui::views::modbus::ModbusPage modbusPage(&settings);
+    ui::views::analyzer::FrameAnalyzerView analyzerView(&settings);
+    Coordinator coordinator;
+    coordinator.bind(&modbusPage, &analyzerView);
+
+    auto* presenter = analyzerView.findChild<ui::application::analyzer::FrameAnalyzerPresenter*>();
+    auto* inputEditor = analyzerView.findChild<QPlainTextEdit*>();
+    auto* parseBtn = analyzerView.findChild<QPushButton*>(QStringLiteral("frameAnalyzerParseBtn"));
+    auto* topStack = analyzerView.findChild<QStackedWidget*>();
+    auto* liveBanner = analyzerView.findChild<QFrame*>(QStringLiteral("frameAnalyzerLiveBanner"));
+    auto* table = analyzerView.findChild<QTableWidget*>();
+    ASSERT_NE(presenter, nullptr);
+    ASSERT_NE(inputEditor, nullptr);
+    ASSERT_NE(parseBtn, nullptr);
+    ASSERT_NE(topStack, nullptr);
+    ASSERT_NE(liveBanner, nullptr);
+    ASSERT_NE(table, nullptr);
+
+    QSignalSpy parseSpy(presenter, &ui::application::analyzer::FrameAnalyzerPresenter::parseFinished);
+    inputEditor->setPlainText(QStringLiteral("01 03 02 00 64 B9 AF"));
+    parseBtn->click();
+
+    // Live 2-register PDU arrives while 1-register manual parse is still in flight.
+    emit modbusPage.linkageToggled(true);
+    const ::modbus::base::Pdu livePdu(
+        ::modbus::base::FunctionCode::ReadHoldingRegisters,
+        QByteArray::fromHex("04006400C8"));
+    emit modbusPage.linkageDataReceived(livePdu, ::modbus::parser::ProtocolType::Rtu, 20);
+
+    EXPECT_EQ(topStack->currentWidget(), liveBanner);
+    EXPECT_EQ(table->rowCount(), 2);
+    EXPECT_TRUE(parseBtn->isEnabled());
+
+    ASSERT_TRUE(parseSpy.count() > 0 || parseSpy.wait(2000));
+    EXPECT_EQ(topStack->currentWidget(), liveBanner);
+    EXPECT_EQ(table->rowCount(), 2);
+    EXPECT_TRUE(parseBtn->isEnabled());
 }
 
 } // namespace

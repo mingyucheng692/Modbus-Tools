@@ -176,4 +176,34 @@ TEST_F(UpdateCoordinatorTest, DownloadFailureDuringManualCheckShowsWarning) {
     EXPECT_EQ(view_.lastWarningMessage, QStringLiteral("Download failed"));
 }
 
+TEST_F(UpdateCoordinatorTest, CachedAutoUpdateManualStart_DownloadFailureShowsWarning) {
+    settingsController_->setUpdateCheckFrequency(config::App::kUpdateCheckStartup);
+    coordinator_->triggerAutoCheckIfNeeded();
+    updateChecker_.emitUpdateAvailable(QStringLiteral("1.0.0"),
+                                       QStringLiteral("1.1.0"),
+                                       QStringLiteral("https://example.com/update-only.zip"),
+                                       QStringLiteral("sha256"),
+                                       QStringLiteral("https://example.com/checksums.txt"),
+                                       QStringLiteral("https://example.com/setup.exe"),
+                                       QStringLiteral("https://example.com/releases"));
+    ASSERT_TRUE(coordinator_->updateAvailable());
+
+    view_.promptChoice = ui::application::UpdatePromptChoice::StartSilentUpdate;
+    coordinator_->checkForUpdates();
+    EXPECT_EQ(view_.promptUpdateActionCallCount, 1);
+
+    updateManager_.emitUpdateFailed(QStringLiteral("Network timeout"));
+    EXPECT_EQ(view_.showUpdateWarningMessageCallCount, 1);
+    EXPECT_EQ(view_.lastWarningMessage, QStringLiteral("Network timeout"));
+}
+
+TEST_F(UpdateCoordinatorTest, CancelUpdateResetsManualFlagSoLateFailureIsSilent) {
+    coordinator_->checkForUpdates();
+    updateManager_.emitUpdateCanceled();
+    EXPECT_EQ(view_.hideUpdateProgressCallCount, 1);
+
+    updateManager_.emitUpdateFailed(QStringLiteral("Stale failure"));
+    EXPECT_EQ(view_.showUpdateWarningMessageCallCount, 0);
+}
+
 } // namespace

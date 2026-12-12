@@ -110,13 +110,17 @@ signals:
 private:
     void processDownloadedUpdate(const QString& updateFilePath,
                                  const QString& expectedSha,
-                                 const QString& checksumsPath);
+                                 const QString& checksumsPath,
+                                 const std::shared_ptr<std::atomic_bool>& runToken);
 
     void downloadAsset(const QUrl& url,
                        const QString& filePath,
+                       const std::shared_ptr<std::atomic_bool>& runToken,
                        const std::function<void(bool, const QString&)>& onFinished);
 
-    void onDownloadFinished(const std::function<void(bool, const QString&)>& onFinished);
+    void onDownloadFinished(QPointer<QNetworkReply> reply,
+                            const std::shared_ptr<std::atomic_bool>& runToken,
+                            const std::function<void(bool, const QString&)>& onFinished);
 
     /// Update staging dir via the injected resolver; falls back to a
     /// default resolver rooted at applicationDirPath() when none was

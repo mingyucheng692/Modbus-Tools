@@ -114,6 +114,7 @@ private:
     void createConfigMenu();
     void createHistoryDrawer();
     void submitParse(bool recordHistory, bool autoSelectTab, bool lockActionButtons);
+    void cancelPendingManualParse();
     void onInputPasted();
     void retranslateUi();
     void retranslateInputControls();

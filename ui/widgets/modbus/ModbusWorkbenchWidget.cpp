@@ -926,6 +926,7 @@ void ModbusWorkbenchWidget::onAddCrcClicked() {
     // Historical behavior: protocol-agnostic lenient hex parsing.
     QByteArray adu = ::modbus::base::raw_frame::parsePayload(
         rawTextEdit_->toPlainText(), ::modbus::base::raw_frame::Framing::Binary);
+    if (adu.isEmpty()) return;
     ::modbus::base::appendModbusRtuCrc(adu);
     rawTextEdit_->setPlainText(::core::common::hex::hexSpaced(adu));
 }

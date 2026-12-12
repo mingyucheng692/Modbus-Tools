@@ -575,6 +575,7 @@ void FrameAnalyzerView::pasteAndParseFromText(const QString& text)
 {
     const QString trimmed = text.trimmed();
     if (trimmed.isEmpty()) {
+        cancelPendingManualParse();
         setSummaryStrip(tr("Clipboard is empty"), SummaryTone::Error);
         return;
     }
@@ -594,7 +595,11 @@ void FrameAnalyzerView::onPasteAndParseClicked()
 
 void FrameAnalyzerView::loadAndParseHex(const QString& hex)
 {
+    const bool wasLive = isLiveMode_;
     exitLiveMode();
+    if (wasLive) {
+        emit linkageStopRequested();
+    }
     isUpdatingProgrammatically_ = true;
     if (protocolCombo_) protocolCombo_->setCurrentIndex(0);
     if (startAddrEdit_) {
@@ -606,15 +611,22 @@ void FrameAnalyzerView::loadAndParseHex(const QString& hex)
     onParseClicked();
 }
 
+void FrameAnalyzerView::cancelPendingManualParse()
+{
+    pendingRequests_.clear();
+    if (presenter_) {
+        (void)presenter_->nextRequestId();
+    }
+    parseInProgress_ = false;
+    if (parseBtn_) parseBtn_->setEnabled(true);
+    if (pasteAndParseBtn_) pasteAndParseBtn_->setEnabled(true);
+}
+
 void FrameAnalyzerView::onClearClicked()
 {
     const bool wasLive = isLiveMode_;
     if (autoReparseTimer_) autoReparseTimer_->stop();
-    pendingRequests_.clear();
-    if (presenter_) (void)presenter_->nextRequestId();
-    parseInProgress_ = false;
-    if (parseBtn_) parseBtn_->setEnabled(true);
-    if (pasteAndParseBtn_) pasteAndParseBtn_->setEnabled(true);
+    cancelPendingManualParse();
     currentResult_ = ParseResult{};
     lastLiveResult_ = ParseResult{};
     if (inputEditor_) inputEditor_->clear();
@@ -636,6 +648,7 @@ void FrameAnalyzerView::submitParse(bool recordHistory, bool autoSelectTab, bool
     const ProtocolType type = protocolCombo_->currentData().value<ProtocolType>();
     if (!presenter_->submitManualParse(inputEditor_->toPlainText(), type, startAddrEdit_->text(),
                                        registerOrder_, &validationError)) {
+        cancelPendingManualParse();
         if (structureTree_) structureTree_->clearTree();
         if (dataTable_) dataTable_->clearTable();
         updateResetButtonState(0, dataTable_ ? dataTable_->hasCustomTypes() : false);
@@ -655,7 +668,7 @@ void FrameAnalyzerView::submitParse(bool recordHistory, bool autoSelectTab, bool
 void FrameAnalyzerView::onParseFinished(const ParseResult& result, quint64 requestId)
 {
     const PendingRequestOptions options = pendingRequests_.take(requestId);
-    if (!presenter_ || requestId != presenter_->latestRequestId()) return;
+    if (!presenter_ || isLiveMode_ || requestId != presenter_->latestRequestId()) return;
 
     parseInProgress_ = false;
     if (parseBtn_) parseBtn_->setEnabled(true);
@@ -919,9 +932,12 @@ QMap<uint16_t, DataMetadata> FrameAnalyzerView::metadataSnapshot() const
 
 void FrameAnalyzerView::processLivePdu(const ::modbus::base::Pdu& pdu, ProtocolType protocol, uint16_t addr)
 {
+    if (!presenter_) return;
+    if (parseInProgress_) {
+        cancelPendingManualParse();
+    }
     isLiveMode_ = true;
     setTopMode(true);
-    if (parseInProgress_ || !presenter_) return;
 
     const ParseResult result = presenter_->parseLivePdu(pdu, protocol, addr);
     const FrameSummaryData summary = presenter_->buildSummary(result, true);
