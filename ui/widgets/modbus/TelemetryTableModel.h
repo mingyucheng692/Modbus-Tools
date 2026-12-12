@@ -55,9 +55,12 @@ public:
 
     [[nodiscard]] uint64_t nextRowId() noexcept { return nextRowId_++; }
     void retranslate();
+    [[nodiscard]] static QString directionLabel(::ui::common::TrafficDirection dir);
     [[nodiscard]] static QString displayStatusText(const TelemetryRowView& row);
     [[nodiscard]] static QString formatPayloadForDisplay(
         const QByteArray& payload, ::modbus::parser::ProtocolType protocol);
+    [[nodiscard]] QStringList buildCsvLines() const;
+    [[nodiscard]] QByteArray buildJsonBytes() const;
 
 private:
     std::deque<TelemetryRowView> rows_;

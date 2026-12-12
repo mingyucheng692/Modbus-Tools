@@ -103,12 +103,15 @@ TEST(FrameDecodedTableViewTest, ScaleValidationRejectsNonFiniteAndZeroValues) {
 
 TEST(FrameDecodedTableViewTest, ExportCsvToFileHandlesNullCellsAndWritesCleanly) {
     ui::widgets::FrameDecodedTableView table;
+    QMap<uint16_t, ::modbus::analyzer::DataMetadata> meta;
+    meta[0].description = QStringLiteral("Bus Voltage");
+    table.setMetadataMap(meta);
     table.renderData(makeValidHoldingRegisterResult(),
                      ::modbus::analyzer::RegisterDataType::UInt16,
                      ::modbus::base::RegisterOrder::ABCD,
                      ::modbus::address::AddressBase::Offset0Based);
     ASSERT_GE(table.rowCount(), 1);
-    // Simulate missing/null item in a cell.
+    // Simulate missing/null item in a cell: export must still use authoritative FrameProjection data.
     delete table.takeItem(0, 7);
 
     QTemporaryDir tempDir;
@@ -121,6 +124,7 @@ TEST(FrameDecodedTableViewTest, ExportCsvToFileHandlesNullCellsAndWritesCleanly)
     ASSERT_TRUE(file.open(QIODevice::ReadOnly | QIODevice::Text));
     const QString content = QString::fromUtf8(file.readAll());
     EXPECT_TRUE(content.contains(QStringLiteral("42F6")));
+    EXPECT_TRUE(content.contains(QStringLiteral("Bus Voltage")));
 }
 
 TEST(ModbusSettingsDialogTest, OutOfRangeLogLevelFallsBackToInfoAndTogglesRetryControls) {

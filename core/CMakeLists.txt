@@ -79,6 +79,8 @@ target_sources(core PRIVATE
     update/PlatformUpdateInstallStrategy.cpp
     update/UpdaterIntegrity.h
     update/UpdaterIntegrity.cpp
+    update/UpdateChecker.h
+    update/UpdateChecker.cpp
     update/UpdateCommandTemplate.h
     update/UpdateCommandTemplate.cpp
     update/UpdateManager.h

@@ -20,6 +20,7 @@
 #include "Config.h"
 #include "core/modbus/base/ModbusFunctionTraits.h"
 #include "ui/widgets/modbus/ModbusWorkbenchWidget.h"
+#include "ui/application/modbus/WorkbenchSettings.h"
 #include "tests/mocks/UiTestDoubles.h"
 #include "core/common/SettingsKeys.h"
 
@@ -1054,6 +1055,31 @@ TEST_F(ModbusWorkbenchWidgetTest, AddCrcOnEmptyRawInput_RemainsEmpty) {
     rawEdit->setPlainText(QStringLiteral("01 03 00 00 00 02"));
     addCrcBtn->click();
     EXPECT_EQ(rawEdit->toPlainText(), QStringLiteral("01 03 00 00 00 02 C4 0B"));
+}
+
+TEST(WorkbenchSettingsTest, PersistedWriteFunctionCodesFallBackToFc03OnLoad) {
+    using namespace core::common::settings_keys;
+    tests::mocks::FakeSettingsService settings;
+
+    for (uint8_t writeFc : {uint8_t{0x05}, uint8_t{0x06}, uint8_t{0x0F}, uint8_t{0x10}}) {
+        ui::application::modbus::WorkbenchSettingsSnapshot saved;
+        saved.functionCode = writeFc;
+        saved.slaveId = 7;
+        saved.addressRadix = 16;
+        saved.registerDataRadix = 2;
+        saved.rawText = QStringLiteral("01 03");
+        ui::application::modbus::saveWorkbenchSettings(&settings, saved);
+
+        const auto loaded = ui::application::modbus::loadWorkbenchSettings(&settings);
+        EXPECT_EQ(loaded.functionCode, 0x03) << static_cast<int>(writeFc);
+        EXPECT_EQ(loaded.slaveId, 7);
+        EXPECT_EQ(loaded.addressRadix, 16);
+        EXPECT_EQ(loaded.registerDataRadix, 2);
+        EXPECT_EQ(loaded.rawText, QStringLiteral("01 03"));
+    }
+
+    settings.setValue(kModbusWorkbenchFunctionCode, 0x04);
+    EXPECT_EQ(ui::application::modbus::loadWorkbenchSettings(&settings).functionCode, 0x04);
 }
 
 

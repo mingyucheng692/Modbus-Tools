@@ -1792,7 +1792,7 @@ Choose update method:</source>
     </message>
 </context>
 <context>
-    <name>ui::common::UpdateChecker</name>
+    <name>core::update::UpdateChecker</name>
     <message>
         <location filename="../common/UpdateChecker.cpp" line="114"/>
         <source>Invalid release metadata JSON: %1</source>

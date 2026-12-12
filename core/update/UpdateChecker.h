@@ -2,8 +2,8 @@
 
 #pragma once
 
-#include <QObject>
 #include <QJsonArray>
+#include <QObject>
 #include <QPointer>
 
 class QNetworkAccessManager;
@@ -11,12 +11,13 @@ class QNetworkReply;
 class QString;
 
 namespace core::update {
+
 struct ReleaseInfo;
 struct UpdateInfo;
-}
 
-namespace ui::common {
-
+/// Role: Fetches GitHub release metadata over QtNetwork and emits update availability signals.
+/// Thread-safety: Single-threaded (bound to owner thread; QNetworkReply callbacks delivered on owner thread).
+/// Ownership: QObject-owned by caller (MainWindow) or test harness.
 class UpdateChecker : public QObject {
     Q_OBJECT
 
@@ -52,4 +53,4 @@ private:
     QPointer<QNetworkReply> activeReply_;
 };
 
-} // namespace ui::common
+} // namespace core::update

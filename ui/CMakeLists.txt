@@ -84,8 +84,6 @@ target_sources(ui PRIVATE
     common/ThemeUi.cpp
     common/ThemeUi.h
     common/TrafficEvent.h
-    common/UpdateChecker.cpp
-    common/UpdateChecker.h
     application/AppLifecycleCoordinator.cpp
     application/AppLifecycleCoordinator.h
     application/ChannelSessionController.cpp
@@ -110,6 +108,8 @@ target_sources(ui PRIVATE
     application/modbus/ModbusTypes.h
     application/modbus/WorkerReleaseCoordinator.cpp
     application/modbus/WorkerReleaseCoordinator.h
+    application/modbus/WorkbenchSettings.cpp
+    application/modbus/WorkbenchSettings.h
     assets.qrc
     MainWindow.h
     MainWindow.cpp

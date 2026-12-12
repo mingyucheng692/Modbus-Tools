@@ -64,7 +64,7 @@ public:
     [[nodiscard]] ::ui::application::modbus::ModbusExecuteSpec currentSpec() const;
     [[nodiscard]] const ::ui::application::modbus::ExecutionGuardState& executionGuardState() const noexcept { return guardState_; }
     [[nodiscard]] bool isRawMode() const noexcept { return isRawMode_; }
-    [[nodiscard]] bool isPolling() const noexcept { return isPolling_; }
+    [[nodiscard]] bool isPolling() const noexcept { return guardState_.pollingActive; }
     [[nodiscard]] int pollingIntervalMs() const noexcept;
     [[nodiscard]] uint8_t slaveId() const noexcept;
     [[nodiscard]] uint8_t functionCode() const noexcept;
@@ -187,7 +187,6 @@ private:
 
     // State variables
     bool isRawMode_ = false;
-    bool isPolling_ = false;
     bool userConfirmedWritePoll_ = false;
     uint16_t pduAddress_ = 0;
     int addressRadix_ = 10;

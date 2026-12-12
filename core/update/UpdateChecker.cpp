@@ -2,10 +2,10 @@
 
 #include "UpdateChecker.h"
 
-#include "../../core/Config.h"
-#include "../../core/update/PlatformReleaseAssetStrategy.h"
-#include "../../core/update/ReleaseParser.h"
-#include "../../core/update/UpdateManager.h"
+#include "Config.h"
+#include "PlatformReleaseAssetStrategy.h"
+#include "ReleaseParser.h"
+#include "UpdateManager.h"
 
 #include <QCoreApplication>
 #include <QJsonDocument>
@@ -37,9 +37,9 @@ namespace {
 #define MODBUS_TOOLS_PLATFORM "windows-x86_64"
 #endif
 
-}
+} // namespace
 
-namespace ui::common {
+namespace core::update {
 
 UpdateChecker::UpdateChecker(QObject* parent)
     : QObject(parent),
@@ -88,7 +88,7 @@ void UpdateChecker::handleReleasesPayload(const QByteArray& rawData) {
     }
 
     const std::string jsonStr(rawData.constData(), rawData.size());
-    const auto releases = core::update::release_parser::parseReleases(jsonStr, includePrereleaseOptIn());
+    const auto releases = release_parser::parseReleases(jsonStr, includePrereleaseOptIn());
     if (releases.empty()) {
         emit noUpdateAvailable(currentVersion());
         return;
@@ -96,23 +96,23 @@ void UpdateChecker::handleReleasesPayload(const QByteArray& rawData) {
 
     const auto latestRelease = std::max_element(
         releases.cbegin(), releases.cend(),
-        [](const core::update::ReleaseInfo& lhs, const core::update::ReleaseInfo& rhs) {
-            return core::update::release_parser::compareVersions(lhs.tagName, rhs.tagName) < 0;
+        [](const ReleaseInfo& lhs, const ReleaseInfo& rhs) {
+            return release_parser::compareVersions(lhs.tagName, rhs.tagName) < 0;
         });
 
     const QString latestVersion = QString::fromStdString(
-        core::update::release_parser::normalizeVersion(latestRelease->tagName));
+        release_parser::normalizeVersion(latestRelease->tagName));
     if (latestVersion.isEmpty()) {
         emit checkFailed(tr("Release tag is missing"));
         return;
     }
 
     const QString curVer = currentVersion();
-    const int cmp = core::update::release_parser::compareVersions(latestRelease->tagName, curVer.toStdString());
+    const int cmp = release_parser::compareVersions(latestRelease->tagName, curVer.toStdString());
     if (cmp > 0) {
         SPDLOG_INFO("UpdateChecker: New version available: v{} (Current: v{})",
                     latestVersion.toStdString(), curVer.toStdString());
-        emit updateAvailable(core::update::buildUpdateInfo(
+        emit updateAvailable(buildUpdateInfo(
             *latestRelease, curVer, latestVersion, packagePlatform(), releasePageUrl()));
         return;
     }
@@ -146,4 +146,4 @@ bool UpdateChecker::includePrereleaseOptIn() {
            value.compare(QLatin1String("true"), Qt::CaseInsensitive) == 0;
 }
 
-} // namespace ui::common
+} // namespace core::update

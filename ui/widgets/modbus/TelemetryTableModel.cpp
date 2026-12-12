@@ -1,8 +1,12 @@
 // Copyright (c) 2025 - present mingyucheng692. Licensed under the MIT License.
 
 #include "TelemetryTableModel.h"
+#include "analyzer/AnalyzerExporter.h"
 #include "common/HexFormat.h"
 #include <QFontDatabase>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 
 namespace ui::widgets::modbus {
 
@@ -280,6 +284,18 @@ void TelemetryTableModel::retranslate() {
     emit dataChanged(index(0, ColStatus), index(rowCount() - 1, ColStatus), {Qt::DisplayRole});
 }
 
+QString TelemetryTableModel::directionLabel(::ui::common::TrafficDirection dir) {
+    switch (dir) {
+    case ::ui::common::TrafficDirection::Tx:
+        return QStringLiteral("TX");
+    case ::ui::common::TrafficDirection::Rx:
+        return QStringLiteral("RX");
+    case ::ui::common::TrafficDirection::None:
+        return QStringLiteral("SYS");
+    }
+    return QStringLiteral("SYS");
+}
+
 QString TelemetryTableModel::displayStatusText(const TelemetryRowView& row) {
     if (row.statusKind != RowStatusKind::Custom) {
         return translateRowStatus(row.statusKind, row.exceptionCode);
@@ -305,6 +321,44 @@ QString TelemetryTableModel::formatPayloadForDisplay(
         }
     }
     return ::core::common::hex::hexSpaced(payload);
+}
+
+QStringList TelemetryTableModel::buildCsvLines() const {
+    using ::modbus::analyzer::exporter::escapeCsvValue;
+    QStringList lines;
+    lines.reserve(static_cast<qsizetype>(rows_.size()) + 1);
+    lines.append(QStringLiteral("RowId,Timestamp,Direction,Length,PayloadHex,Status"));
+    for (const auto& r : rows_) {
+        const QString payloadOrSummary =
+            (r.event.direction == ::ui::common::TrafficDirection::None || r.event.payload.isEmpty())
+                ? r.event.summary
+                : formatPayloadForDisplay(r.event.payload, protocolType_);
+        lines.append(QStringLiteral("%1,%2,%3,%4,%5,%6")
+                         .arg(r.rowId)
+                         .arg(escapeCsvValue(r.event.timestamp.toLocalTime().toString(QStringLiteral("hh:mm:ss.zzz"))))
+                         .arg(directionLabel(r.event.direction))
+                         .arg(r.event.payload.size())
+                         .arg(escapeCsvValue(payloadOrSummary))
+                         .arg(escapeCsvValue(displayStatusText(r))));
+    }
+    return lines;
+}
+
+QByteArray TelemetryTableModel::buildJsonBytes() const {
+    QJsonArray arr;
+    for (const auto& r : rows_) {
+        QJsonObject obj;
+        obj[QStringLiteral("id")] = static_cast<qint64>(r.rowId);
+        obj[QStringLiteral("timestamp")] = r.event.timestamp.toLocalTime().toString(Qt::ISODateWithMs);
+        obj[QStringLiteral("direction")] = directionLabel(r.event.direction);
+        obj[QStringLiteral("payloadHex")] = QString::fromLatin1(r.event.payload.toHex());
+        if (protocolType_ == ::modbus::parser::ProtocolType::Ascii && !r.event.payload.isEmpty()) {
+            obj[QStringLiteral("payloadAscii")] = formatPayloadForDisplay(r.event.payload, protocolType_);
+        }
+        obj[QStringLiteral("status")] = displayStatusText(r);
+        arr.append(obj);
+    }
+    return QJsonDocument(arr).toJson();
 }
 
 } // namespace ui::widgets::modbus

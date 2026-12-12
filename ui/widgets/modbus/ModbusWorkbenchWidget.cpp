@@ -23,10 +23,10 @@
 #include <QResizeEvent>
 
 #include "Config.h"
+#include "application/modbus/WorkbenchSettings.h"
 #include "common/HexFormat.h"
 #include "common/ThemeUi.h"
 #include "infra/config/ISettingsService.h"
-#include "core/common/SettingsKeys.h"
 #include "modbus/base/ModbusAddressRange.h"
 #include "modbus/base/ModbusAduBuilder.h"
 #include "modbus/base/ModbusCrc.h"
@@ -42,36 +42,71 @@ namespace {
 
 class WorkbenchScrollArea : public QScrollArea {
 public:
-    explicit WorkbenchScrollArea(QWidget* parent = nullptr) : QScrollArea(parent) {}
+    using QScrollArea::QScrollArea;
     [[nodiscard]] QSize sizeHint() const override { return widget() ? widget()->sizeHint() : QScrollArea::sizeHint(); }
-    [[nodiscard]] QSize minimumSizeHint() const override { return QSize(0, 0); }
+    [[nodiscard]] QSize minimumSizeHint() const override { return {0, 0}; }
 };
 
 class DynamicStackedLayout : public QStackedLayout {
 public:
     using QStackedLayout::QStackedLayout;
-    [[nodiscard]] bool hasHeightForWidth() const override {
-        return currentWidget() && currentWidget()->hasHeightForWidth();
-    }
+    [[nodiscard]] bool hasHeightForWidth() const override { return currentWidget() && currentWidget()->hasHeightForWidth(); }
     [[nodiscard]] int heightForWidth(int width) const override {
-        return (currentWidget() && currentWidget()->hasHeightForWidth())
-            ? currentWidget()->heightForWidth(width)
-            : (currentWidget() ? currentWidget()->sizeHint().height() : 0);
+        auto* w = currentWidget();
+        return (w && w->hasHeightForWidth()) ? w->heightForWidth(width) : (w ? w->sizeHint().height() : 0);
     }
-    [[nodiscard]] QSize sizeHint() const override {
-        return currentWidget() ? currentWidget()->sizeHint() : QStackedLayout::sizeHint();
-    }
-    [[nodiscard]] QSize minimumSize() const override {
-        return currentWidget() ? currentWidget()->minimumSizeHint() : QStackedLayout::minimumSize();
-    }
+    [[nodiscard]] QSize sizeHint() const override { return currentWidget() ? currentWidget()->sizeHint() : QStackedLayout::sizeHint(); }
+    [[nodiscard]] QSize minimumSize() const override { return currentWidget() ? currentWidget()->minimumSizeHint() : QStackedLayout::minimumSize(); }
 };
 
 class FramePreviewEdit : public QPlainTextEdit {
 public:
     using QPlainTextEdit::QPlainTextEdit;
-    [[nodiscard]] QSize sizeHint() const override { return QSize(100, 28); }
-    [[nodiscard]] QSize minimumSizeHint() const override { return QSize(0, 24); }
+    [[nodiscard]] QSize sizeHint() const override { return {100, 28}; }
+    [[nodiscard]] QSize minimumSizeHint() const override { return {0, 24}; }
 };
+
+QPushButton* addCheckableButton(QWidget* parent, QButtonGroup* group, const QString& objName,
+                                int id, bool checked, int minWidth = 0) {
+    auto* btn = new QPushButton(parent);
+    btn->setObjectName(objName);
+    btn->setCheckable(true);
+    btn->setChecked(checked);
+    if (minWidth > 0) btn->setMinimumWidth(minWidth);
+    group->addButton(btn, id);
+    return btn;
+}
+
+template <typename LayoutT>
+LayoutT* makeTightLayout(QWidget* parent = nullptr, int spacing = 0) {
+    auto* layout = parent ? new LayoutT(parent) : new LayoutT();
+    layout->setContentsMargins(0, 0, 0, 0);
+    if (spacing > 0) layout->setSpacing(spacing);
+    return layout;
+}
+
+QLabel* makeNamedLabel(QWidget* parent, const QString& objName, bool wordWrap = false, bool hidden = false) {
+    auto* lbl = new QLabel(parent);
+    if (!objName.isEmpty()) lbl->setObjectName(objName);
+    if (wordWrap) lbl->setWordWrap(true);
+    if (hidden) lbl->hide();
+    return lbl;
+}
+
+QSpinBox* makeNoButtonSpin(QWidget* parent, const QString& objName, int minVal, int maxVal, int initVal) {
+    auto* spin = new QSpinBox(parent);
+    spin->setObjectName(objName);
+    spin->setButtonSymbols(QAbstractSpinBox::NoButtons);
+    spin->setRange(minVal, maxVal);
+    spin->setValue(initVal);
+    return spin;
+}
+
+::modbus::base::raw_frame::Framing framingForProtocol(::modbus::parser::ProtocolType protocol) noexcept {
+    return (protocol == ::modbus::parser::ProtocolType::Ascii)
+        ? ::modbus::base::raw_frame::Framing::Ascii
+        : ::modbus::base::raw_frame::Framing::Binary;
+}
 
 } // namespace
 
@@ -101,12 +136,11 @@ QSize ModbusWorkbenchWidget::sizeHint() const {
 
 void ModbusWorkbenchWidget::setExecutionGuards(const ::ui::application::modbus::ExecutionGuardState& guards) {
     guardState_ = guards;
-    isPolling_ = guards.pollingActive;
-    if (pollToggleBtn_->isChecked() != isPolling_) {
+    if (pollToggleBtn_->isChecked() != guardState_.pollingActive) {
         const QSignalBlocker blocker(pollToggleBtn_);
-        pollToggleBtn_->setChecked(isPolling_);
+        pollToggleBtn_->setChecked(guardState_.pollingActive);
     }
-    if (!isPolling_) {
+    if (!guardState_.pollingActive) {
         writePollWarningBadge_->hide();
         userConfirmedWritePoll_ = false;
     }
@@ -140,19 +174,17 @@ void ModbusWorkbenchWidget::setConfirmWritePollHandler(std::function<bool(uint8_
 }
 
 QByteArray ModbusWorkbenchWidget::currentWriteData(uint8_t fc, uint16_t qty) const {
-    if (fc == 0x05) {
-        return ::modbus::base::coilValueBytes(fc05IsOn_);
-    }
+    if (fc == 0x05) return ::modbus::base::coilValueBytes(fc05IsOn_);
     if (fc == 0x06) {
-        auto res = ::modbus::base::data_codec::parseRegisterWords(fc06ValueEdit_->text(), dataRadix_, 1);
+        const auto res = ::modbus::base::data_codec::parseRegisterWords(fc06ValueEdit_->text(), dataRadix_, 1);
         return res.isOk() ? res.value() : QByteArray();
     }
     if (fc == 0x0F) {
-        auto res = ::modbus::base::data_codec::packCoilBits(fc0fBitsEdit_->text(), qty);
+        const auto res = ::modbus::base::data_codec::packCoilBits(fc0fBitsEdit_->text(), qty);
         return res.isOk() ? res.value() : QByteArray();
     }
     if (fc == 0x10) {
-        auto res = ::modbus::base::data_codec::parseRegisterWords(fc10WordsEdit_->text(), dataRadix_, qty);
+        const auto res = ::modbus::base::data_codec::parseRegisterWords(fc10WordsEdit_->text(), dataRadix_, qty);
         return res.isOk() ? res.value() : QByteArray();
     }
     return {};
@@ -161,17 +193,13 @@ QByteArray ModbusWorkbenchWidget::currentWriteData(uint8_t fc, uint16_t qty) con
 ::ui::application::modbus::ModbusExecuteSpec ModbusWorkbenchWidget::currentSpec() const {
     ::ui::application::modbus::ModbusExecuteSpec spec;
     spec.slaveId = static_cast<uint8_t>(slaveIdSpin_->value());
-
     if (isRawMode_) {
         spec.isRawMode = true;
-        const auto framing = (protocolType_ == ::modbus::parser::ProtocolType::Ascii)
-            ? ::modbus::base::raw_frame::Framing::Ascii
-            : ::modbus::base::raw_frame::Framing::Binary;
+        const auto framing = framingForProtocol(protocolType_);
         spec.rawAdu = ::modbus::base::raw_frame::toWirePayload(
             ::modbus::base::raw_frame::parsePayload(rawTextEdit_->toPlainText(), framing), framing);
         return spec;
     }
-
     spec.isRawMode = false;
     spec.functionCode = static_cast<uint8_t>(fcCombo_->currentData().toUInt());
     spec.startAddress = pduAddress_;
@@ -188,11 +216,8 @@ uint16_t ModbusWorkbenchWidget::quantity() const noexcept { return static_cast<u
 
 void ModbusWorkbenchWidget::setMode(int mode) {
     const int normalized = (mode == 0) ? 0 : 1;
-    if (isPolling_ && normalized == 1) {
-        if (standardModeBtn_) {
-            const QSignalBlocker blocker(standardModeBtn_);
-            standardModeBtn_->setChecked(true);
-        }
+    if (guardState_.pollingActive && normalized == 1) {
+        if (standardModeBtn_) { const QSignalBlocker blocker(standardModeBtn_); standardModeBtn_->setChecked(true); }
         return;
     }
     (normalized == 0 ? standardModeBtn_ : rawModeBtn_)->setChecked(true);
@@ -200,39 +225,31 @@ void ModbusWorkbenchWidget::setMode(int mode) {
 }
 
 void ModbusWorkbenchWidget::setSlaveId(uint8_t slaveId) { slaveIdSpin_->setValue(slaveId); }
-
 void ModbusWorkbenchWidget::setFunctionCode(uint8_t fc) {
     if (const int idx = fcCombo_->findData(fc); idx >= 0) fcCombo_->setCurrentIndex(idx);
 }
-
 void ModbusWorkbenchWidget::setStartAddress(uint16_t addr) {
     pduAddress_ = addr;
     stopPollingOnParameterChange(tr("Polling automatically stopped due to address change"));
     updateAddressDisplay();
     validateInputs();
 }
-
 void ModbusWorkbenchWidget::setQuantity(uint16_t qty) { quantitySpin_->setValue(qty); }
-
 void ModbusWorkbenchWidget::setRadix(int radix) {
     (radix == 16 ? radixHexBtn_ : radixDecBtn_)->setChecked(true);
     onRadixChanged(radix == 16 ? 16 : 10);
 }
-
 void ModbusWorkbenchWidget::setDataRadix(int radix) {
     if ((radix != 10 && radix != 16 && radix != 2) || functionCode() == 0x05 || functionCode() == 0x0F) return;
     (radix == 16 ? dataRadixHexBtn_ : (radix == 2 ? dataRadixBinBtn_ : dataRadixDecBtn_))->setChecked(true);
     onDataRadixChanged(radix);
 }
-
 void ModbusWorkbenchWidget::setPollingIntervalMs(int ms) { pollIntervalSpin_->setValue(ms); }
-
 void ModbusWorkbenchWidget::setFc05Value(bool on) {
     fc05IsOn_ = on;
     (on ? fc05OnBtn_ : fc05OffBtn_)->setChecked(true);
     validateInputs();
 }
-
 void ModbusWorkbenchWidget::setWritePayload(const QString& text) {
     writePayloadDirty_ = true;
     const uint8_t fc = functionCode();
@@ -241,30 +258,17 @@ void ModbusWorkbenchWidget::setWritePayload(const QString& text) {
     else if (fc == 0x10) fc10WordsEdit_->setText(text);
     validateInputs();
 }
-
-void ModbusWorkbenchWidget::setRawText(const QString& text) {
-    rawTextEdit_->setPlainText(text);
-    validateInputs();
-}
-
+void ModbusWorkbenchWidget::setRawText(const QString& text) { rawTextEdit_->setPlainText(text); validateInputs(); }
 void ModbusWorkbenchWidget::setPollingChecked(bool checked) {
     if (checked && slaveId() == 0) { stopPollingInternal(false); return; }
     pollToggleBtn_->setChecked(checked);
 }
 
 void ModbusWorkbenchWidget::setupModeToggle(QWidget* container, QVBoxLayout* rootLayout) {
-    topBarLayout_ = new QHBoxLayout();
-    topBarLayout_->setContentsMargins(0, 0, 0, 0);
+    topBarLayout_ = makeTightLayout<QHBoxLayout>();
     modeGroup_ = new QButtonGroup(this);
-    standardModeBtn_ = new QPushButton(container);
-    standardModeBtn_->setObjectName(QStringLiteral("workbenchStandardModeBtn"));
-    standardModeBtn_->setCheckable(true);
-    standardModeBtn_->setChecked(true);
-    rawModeBtn_ = new QPushButton(container);
-    rawModeBtn_->setObjectName(QStringLiteral("workbenchRawModeBtn"));
-    rawModeBtn_->setCheckable(true);
-    modeGroup_->addButton(standardModeBtn_, 0);
-    modeGroup_->addButton(rawModeBtn_, 1);
+    standardModeBtn_ = addCheckableButton(container, modeGroup_, QStringLiteral("workbenchStandardModeBtn"), 0, true);
+    rawModeBtn_ = addCheckableButton(container, modeGroup_, QStringLiteral("workbenchRawModeBtn"), 1, false);
     connect(modeGroup_, &QButtonGroup::idClicked, this, &ModbusWorkbenchWidget::onModeChanged);
     topBarLayout_->addWidget(standardModeBtn_);
     topBarLayout_->addWidget(rawModeBtn_);
@@ -285,9 +289,7 @@ void ModbusWorkbenchWidget::setupUi() {
     scrollArea_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scrollArea_->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
     scrollArea_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    if (scrollArea_->viewport()) {
-        scrollArea_->viewport()->installEventFilter(this);
-    }
+    if (scrollArea_->viewport()) scrollArea_->viewport()->installEventFilter(this);
 
     auto* container = new QWidget(scrollArea_);
     container->setObjectName(QStringLiteral("workbenchContainer"));
@@ -305,15 +307,14 @@ void ModbusWorkbenchWidget::setupUi() {
     scrollArea_->setWidget(container);
     outerLayout_->addWidget(scrollArea_, 1);
 
-    execRowLayout_ = new QHBoxLayout();
-    execRowLayout_->setContentsMargins(0, 0, 0, 0);
+    execRowLayout_ = makeTightLayout<QHBoxLayout>();
     setupExecutionSection(this, execRowLayout_);
     outerLayout_->addLayout(execRowLayout_);
 
     stopPollShortcut_ = new QShortcut(QKeySequence(Qt::Key_Escape), this);
     stopPollShortcut_->setObjectName(QStringLiteral("workbenchStopPollShortcut"));
     stopPollShortcut_->setEnabled(false);
-    connect(stopPollShortcut_, &QShortcut::activated, this, [this]() { if (isPolling_) onExecuteClicked(); });
+    connect(stopPollShortcut_, &QShortcut::activated, this, [this]() { if (guardState_.pollingActive) onExecuteClicked(); });
     updateRequestDataState(functionCode());
     retranslateUi();
     applyThemeStyles();
@@ -322,10 +323,7 @@ void ModbusWorkbenchWidget::setupUi() {
 
 QWidget* ModbusWorkbenchWidget::createStandardWidget() {
     auto* w = new QWidget(this);
-    auto* l = new QVBoxLayout(w);
-    l->setContentsMargins(0, 0, 0, 0);
-    l->setSpacing(4);
-
+    auto* l = makeTightLayout<QVBoxLayout>(w, 4);
     setupAddressingSection(w, l);
     setupWriteSection(w, l);
     return w;
@@ -338,16 +336,10 @@ void ModbusWorkbenchWidget::setupAddressingSection(QWidget* parent, QVBoxLayout*
     auto* gl = new QVBoxLayout(addressingGroup_);
     gl->setContentsMargins(8, 4, 8, 6);
     gl->setSpacing(3);
-
     setupFunctionCodeSelector(addressingGroup_, gl);
     setupAddressingForm(addressingGroup_, gl);
-
-    addressWarningLabel_ = new QLabel(addressingGroup_);
-    addressWarningLabel_->setObjectName(QStringLiteral("workbenchAddressWarning"));
-    addressWarningLabel_->setWordWrap(true);
-    addressWarningLabel_->hide();
+    addressWarningLabel_ = makeNamedLabel(addressingGroup_, QStringLiteral("workbenchAddressWarning"), true, true);
     gl->addWidget(addressWarningLabel_);
-
     layout->addWidget(addressingGroup_, 0);
 }
 
@@ -358,8 +350,8 @@ void ModbusWorkbenchWidget::setupFunctionCodeSelector(QGroupBox* group, QVBoxLay
     fcCombo_->setObjectName(QStringLiteral("workbenchFcCombo"));
     fcCombo_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     fcCombo_->setMinimumContentsLength(12);
-    static constexpr uint8_t kFcCodes[] = {0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x0F, 0x10};
-    for (uint8_t fc : kFcCodes) {
+    for (uint8_t fc : {uint8_t{0x01}, uint8_t{0x02}, uint8_t{0x03}, uint8_t{0x04},
+                       uint8_t{0x05}, uint8_t{0x06}, uint8_t{0x0F}, uint8_t{0x10}}) {
         fcCombo_->addItem(QString(), fc);
     }
     fcCombo_->setCurrentIndex(2);
@@ -375,32 +367,19 @@ void ModbusWorkbenchWidget::setupAddressingForm(QGroupBox* group, QVBoxLayout* g
     form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
     form->setHorizontalSpacing(8);
     form->setVerticalSpacing(3);
-
     setupRadixRow(group, form);
     setupAddressBaseRow(group, form);
     setupSlaveIdRow(group, form);
     setupAddressAndQuantityRows(group, form);
-
     gl->addLayout(form);
 }
 
 void ModbusWorkbenchWidget::setupRadixRow(QGroupBox* group, QFormLayout* form) {
     radixLabel_ = new QLabel(group);
-    auto* radixLayout = new QHBoxLayout();
-    radixLayout->setContentsMargins(0, 0, 0, 0);
-    radixLayout->setSpacing(4);
+    auto* radixLayout = makeTightLayout<QHBoxLayout>(nullptr, 4);
     radixGroup_ = new QButtonGroup(this);
-    auto makeBtn = [group, this](const QString& name, int id, bool checked) {
-        auto* btn = new QPushButton(group);
-        btn->setObjectName(name);
-        btn->setCheckable(true);
-        btn->setChecked(checked);
-        btn->setMinimumWidth(36);
-        radixGroup_->addButton(btn, id);
-        return btn;
-    };
-    radixDecBtn_ = makeBtn(QStringLiteral("radixDecBtn"), 10, true);
-    radixHexBtn_ = makeBtn(QStringLiteral("radixHexBtn"), 16, false);
+    radixDecBtn_ = addCheckableButton(group, radixGroup_, QStringLiteral("radixDecBtn"), 10, true, 36);
+    radixHexBtn_ = addCheckableButton(group, radixGroup_, QStringLiteral("radixHexBtn"), 16, false, 36);
     connect(radixGroup_, &QButtonGroup::idClicked, this, &ModbusWorkbenchWidget::onRadixChanged);
     radixLayout->addWidget(radixDecBtn_);
     radixLayout->addWidget(radixHexBtn_);
@@ -415,23 +394,18 @@ void ModbusWorkbenchWidget::setupAddressBaseRow(QGroupBox* group, QFormLayout* f
     addrBaseCombo_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
     addrBaseCombo_->addItem(QString(), static_cast<int>(::modbus::address::AddressBase::Offset0Based));
     addrBaseCombo_->addItem(QString(), static_cast<int>(::modbus::address::AddressBase::PlcAddress1Based));
-    connect(addrBaseCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
-            this, [this](int idx) {
-                const auto base = (idx == 1) ? ::modbus::address::AddressBase::PlcAddress1Based
-                                             : ::modbus::address::AddressBase::Offset0Based;
-                setAddressBase(base);
-                emit addressBaseChanged(base);
-            });
+    connect(addrBaseCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this](int idx) {
+        const auto base = (idx == 1) ? ::modbus::address::AddressBase::PlcAddress1Based
+                                     : ::modbus::address::AddressBase::Offset0Based;
+        setAddressBase(base);
+        emit addressBaseChanged(base);
+    });
     form->addRow(addrBaseLabel_, addrBaseCombo_);
 }
 
 void ModbusWorkbenchWidget::setupSlaveIdRow(QGroupBox* group, QFormLayout* form) {
     slaveIdLabel_ = new QLabel(group);
-    slaveIdSpin_ = new QSpinBox(group);
-    slaveIdSpin_->setObjectName(QStringLiteral("workbenchSlaveIdSpin"));
-    slaveIdSpin_->setButtonSymbols(QAbstractSpinBox::NoButtons);
-    slaveIdSpin_->setRange(0, 247);
-    slaveIdSpin_->setValue(1);
+    slaveIdSpin_ = makeNoButtonSpin(group, QStringLiteral("workbenchSlaveIdSpin"), 0, 247, 1);
     connect(slaveIdSpin_, QOverload<int>::of(&QSpinBox::valueChanged),
             this, &ModbusWorkbenchWidget::onSlaveIdChanged);
     form->addRow(slaveIdLabel_, slaveIdSpin_);
@@ -440,27 +414,17 @@ void ModbusWorkbenchWidget::setupSlaveIdRow(QGroupBox* group, QFormLayout* form)
 void ModbusWorkbenchWidget::setupAddressAndQuantityRows(QGroupBox* group, QFormLayout* form) {
     startAddrLabel_ = new QLabel(group);
     auto* addrContainer = new QWidget(group);
-    auto* addrLayout = new QVBoxLayout(addrContainer);
-    addrLayout->setContentsMargins(0, 0, 0, 0);
-    addrLayout->setSpacing(2);
-
-    addressEdit_ = new QLineEdit(addrContainer);
+    auto* addrLayout = makeTightLayout<QVBoxLayout>(addrContainer, 2);
+    addressEdit_ = new QLineEdit(QStringLiteral("0"), addrContainer);
     addressEdit_->setObjectName(QStringLiteral("workbenchAddressEdit"));
-    addressEdit_->setText(QStringLiteral("0"));
     connect(addressEdit_, &QLineEdit::textEdited, this, &ModbusWorkbenchWidget::onAddressEdited);
     addrLayout->addWidget(addressEdit_);
-
-    addressPreviewLabel_ = new QLabel(addrContainer);
-    addressPreviewLabel_->setObjectName(QStringLiteral("workbenchAddressPreview"));
+    addressPreviewLabel_ = makeNamedLabel(addrContainer, QStringLiteral("workbenchAddressPreview"));
     addrLayout->addWidget(addressPreviewLabel_);
     form->addRow(startAddrLabel_, addrContainer);
 
     quantityLabel_ = new QLabel(group);
-    quantitySpin_ = new QSpinBox(group);
-    quantitySpin_->setObjectName(QStringLiteral("workbenchQuantitySpin"));
-    quantitySpin_->setButtonSymbols(QAbstractSpinBox::NoButtons);
-    quantitySpin_->setRange(1, 125);
-    quantitySpin_->setValue(10);
+    quantitySpin_ = makeNoButtonSpin(group, QStringLiteral("workbenchQuantitySpin"), 1, 125, 10);
     connect(quantitySpin_, QOverload<int>::of(&QSpinBox::valueChanged),
             this, &ModbusWorkbenchWidget::onQuantityChanged);
     form->addRow(quantityLabel_, quantitySpin_);
@@ -473,7 +437,6 @@ void ModbusWorkbenchWidget::setupWriteSection(QWidget* parent, QVBoxLayout* layo
     auto* wl = new QVBoxLayout(requestDataGroup_);
     wl->setContentsMargins(8, 4, 8, 6);
     wl->setSpacing(3);
-
     setupDataRadixRow(requestDataGroup_, wl);
 
     auto* writeStackWidget = new QWidget(requestDataGroup_);
@@ -481,14 +444,9 @@ void ModbusWorkbenchWidget::setupWriteSection(QWidget* parent, QVBoxLayout* layo
     setupWriteStackPages(writeStackWidget);
     wl->addWidget(writeStackWidget);
 
-    writeWarningLabel_ = new QLabel(requestDataGroup_);
-    writeWarningLabel_->setObjectName(QStringLiteral("workbenchWriteWarning"));
-    writeWarningLabel_->setWordWrap(true);
-    writeWarningLabel_->hide();
+    writeWarningLabel_ = makeNamedLabel(requestDataGroup_, QStringLiteral("workbenchWriteWarning"), true, true);
     wl->addWidget(writeWarningLabel_);
-
-    framePreviewLabel_ = new QLabel(requestDataGroup_);
-    framePreviewLabel_->setObjectName(QStringLiteral("workbenchFramePreviewLabel"));
+    framePreviewLabel_ = makeNamedLabel(requestDataGroup_, QStringLiteral("workbenchFramePreviewLabel"));
     wl->addWidget(framePreviewLabel_);
 
     framePreviewEdit_ = new FramePreviewEdit(requestDataGroup_);
@@ -498,28 +456,16 @@ void ModbusWorkbenchWidget::setupWriteSection(QWidget* parent, QVBoxLayout* layo
     framePreviewEdit_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     framePreviewEdit_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     wl->addWidget(framePreviewEdit_, 1);
-
     layout->addWidget(requestDataGroup_, 1);
 }
 
 void ModbusWorkbenchWidget::setupDataRadixRow(QGroupBox* group, QVBoxLayout* wl) {
-    auto* rowLayout = new QHBoxLayout();
-    rowLayout->setContentsMargins(0, 0, 0, 0);
-    rowLayout->setSpacing(4);
+    auto* rowLayout = makeTightLayout<QHBoxLayout>(nullptr, 4);
     dataRadixLabel_ = new QLabel(group);
     dataRadixGroup_ = new QButtonGroup(this);
-    auto makeBtn = [group, this](const QString& name, int id, bool checked) {
-        auto* btn = new QPushButton(group);
-        btn->setObjectName(name);
-        btn->setCheckable(true);
-        btn->setChecked(checked);
-        btn->setMinimumWidth(36);
-        dataRadixGroup_->addButton(btn, id);
-        return btn;
-    };
-    dataRadixDecBtn_ = makeBtn(QStringLiteral("workbenchDataRadixDecBtn"), 10, true);
-    dataRadixHexBtn_ = makeBtn(QStringLiteral("workbenchDataRadixHexBtn"), 16, false);
-    dataRadixBinBtn_ = makeBtn(QStringLiteral("workbenchDataRadixBinBtn"), 2, false);
+    dataRadixDecBtn_ = addCheckableButton(group, dataRadixGroup_, QStringLiteral("workbenchDataRadixDecBtn"), 10, true, 36);
+    dataRadixHexBtn_ = addCheckableButton(group, dataRadixGroup_, QStringLiteral("workbenchDataRadixHexBtn"), 16, false, 36);
+    dataRadixBinBtn_ = addCheckableButton(group, dataRadixGroup_, QStringLiteral("workbenchDataRadixBinBtn"), 2, false, 36);
     connect(dataRadixGroup_, &QButtonGroup::idClicked, this, &ModbusWorkbenchWidget::onDataRadixChanged);
     rowLayout->addWidget(dataRadixLabel_);
     rowLayout->addWidget(dataRadixDecBtn_);
@@ -531,32 +477,17 @@ void ModbusWorkbenchWidget::setupDataRadixRow(QGroupBox* group, QVBoxLayout* wl)
 
 void ModbusWorkbenchWidget::setupReadPlaceholderPage(QWidget* stackWidget) {
     auto* page = new QWidget(stackWidget);
-    auto* layout = new QVBoxLayout(page);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(2);
-    readPlaceholderLabel_ = new QLabel(page);
-    readPlaceholderLabel_->setObjectName(QStringLiteral("workbenchReadPlaceholder"));
-    readPlaceholderLabel_->setWordWrap(true);
-    layout->addWidget(readPlaceholderLabel_);
+    readPlaceholderLabel_ = makeNamedLabel(page, QStringLiteral("workbenchReadPlaceholder"), true);
+    makeTightLayout<QVBoxLayout>(page, 2)->addWidget(readPlaceholderLabel_);
     requestDataStackedLayout_->addWidget(page);
 }
 
 void ModbusWorkbenchWidget::setupFc05Page(QWidget* stackWidget) {
     auto* page = new QWidget(stackWidget);
-    auto* layout = new QHBoxLayout(page);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(6);
+    auto* layout = makeTightLayout<QHBoxLayout>(page, 6);
     fc05Group_ = new QButtonGroup(this);
-    auto makeBtn = [page, this](const QString& name, int id, bool checked) {
-        auto* btn = new QPushButton(page);
-        btn->setObjectName(name);
-        btn->setCheckable(true);
-        btn->setChecked(checked);
-        fc05Group_->addButton(btn, id);
-        return btn;
-    };
-    fc05OnBtn_ = makeBtn(QStringLiteral("workbenchFc05OnBtn"), 1, true);
-    fc05OffBtn_ = makeBtn(QStringLiteral("workbenchFc05OffBtn"), 0, false);
+    fc05OnBtn_ = addCheckableButton(page, fc05Group_, QStringLiteral("workbenchFc05OnBtn"), 1, true);
+    fc05OffBtn_ = addCheckableButton(page, fc05Group_, QStringLiteral("workbenchFc05OffBtn"), 0, false);
     connect(fc05Group_, &QButtonGroup::idClicked, this, [this](int id) { onFc05Toggled(id == 1); });
     layout->addWidget(fc05OnBtn_);
     layout->addWidget(fc05OffBtn_);
@@ -566,24 +497,17 @@ void ModbusWorkbenchWidget::setupFc05Page(QWidget* stackWidget) {
 void ModbusWorkbenchWidget::addWriteLinePage(QWidget* stackWidget, QLabel*& lbl, QLineEdit*& edt,
                                              const QString& objName, const QString& initText) {
     auto* page = new QWidget(stackWidget);
-    auto* layout = new QVBoxLayout(page);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(4);
+    auto* layout = makeTightLayout<QVBoxLayout>(page, 4);
     lbl = new QLabel(page);
     lbl->setWordWrap(true);
     layout->addWidget(lbl);
     edt = new QLineEdit(page);
     edt->setObjectName(objName);
-    if (!initText.isEmpty()) {
-        edt->setText(initText);
-    }
+    if (!initText.isEmpty()) edt->setText(initText);
     connect(edt, &QLineEdit::textEdited, this, [this]() {
         stopPollingOnParameterChange(tr("Polling automatically stopped due to payload change"));
     });
-    connect(edt, &QLineEdit::textChanged, this, [this]() {
-        writePayloadDirty_ = true;
-        validateInputs();
-    });
+    connect(edt, &QLineEdit::textChanged, this, [this]() { writePayloadDirty_ = true; validateInputs(); });
     layout->addWidget(edt);
     requestDataStackedLayout_->addWidget(page);
 }
@@ -600,9 +524,7 @@ void ModbusWorkbenchWidget::setupWriteStackPages(QWidget* stackWidget) {
 }
 
 void ModbusWorkbenchWidget::setupPollControls(QVBoxLayout* gl) {
-    auto* pollLayout = new QHBoxLayout();
-    pollLayout->setContentsMargins(0, 0, 0, 0);
-    pollLayout->setSpacing(4);
+    auto* pollLayout = makeTightLayout<QHBoxLayout>(nullptr, 4);
     pollToggleBtn_ = new QPushButton(executionGroup_);
     pollToggleBtn_->setObjectName(QStringLiteral("workbenchPollCheck"));
     pollToggleBtn_->setCheckable(true);
@@ -613,12 +535,10 @@ void ModbusWorkbenchWidget::setupPollControls(QVBoxLayout* gl) {
     pollIntervalLabel_ = new QLabel(executionGroup_);
     pollIntervalLabel_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     pollLayout->addWidget(pollIntervalLabel_);
-    pollIntervalSpin_ = new QSpinBox(executionGroup_);
-    pollIntervalSpin_->setObjectName(QStringLiteral("workbenchPollIntervalSpin"));
-    pollIntervalSpin_->setButtonSymbols(QAbstractSpinBox::NoButtons);
-    pollIntervalSpin_->setRange(config::Polling::kMinIntervalMs, config::Polling::kMaxIntervalMs);
+    pollIntervalSpin_ = makeNoButtonSpin(
+        executionGroup_, QStringLiteral("workbenchPollIntervalSpin"),
+        config::Polling::kMinIntervalMs, config::Polling::kMaxIntervalMs, config::Polling::kDefaultIntervalMs);
     pollIntervalSpin_->setSingleStep(config::Polling::kIntervalStepMs);
-    pollIntervalSpin_->setValue(config::Polling::kDefaultIntervalMs);
     pollIntervalSpin_->setSuffix(QStringLiteral(" ms"));
     pollIntervalSpin_->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Fixed);
     pollIntervalSpin_->setMinimumWidth(
@@ -637,49 +557,33 @@ void ModbusWorkbenchWidget::setupExecutionSection(QWidget* parent, QBoxLayout* l
     auto* gl = new QVBoxLayout(executionGroup_);
     gl->setContentsMargins(6, 4, 6, 4);
     gl->setSpacing(4);
-
     executeBtn_ = new QPushButton(executionGroup_);
     executeBtn_->setObjectName(QStringLiteral("workbenchExecuteBtn"));
     connect(executeBtn_, &QPushButton::clicked, this, &ModbusWorkbenchWidget::onExecuteClicked);
     gl->addWidget(executeBtn_);
-
     setupPollControls(gl);
-
-    writePollWarningBadge_ = new QLabel(executionGroup_);
-    writePollWarningBadge_->setObjectName(QStringLiteral("workbenchWritePollBadge"));
-    writePollWarningBadge_->hide();
+    writePollWarningBadge_ = makeNamedLabel(executionGroup_, QStringLiteral("workbenchWritePollBadge"), false, true);
     gl->addWidget(writePollWarningBadge_);
-
-    guardHintLabel_ = new QLabel(executionGroup_);
-    guardHintLabel_->setObjectName(QStringLiteral("workbenchGuardHint"));
-    guardHintLabel_->setWordWrap(true);
-    guardHintLabel_->hide();
+    guardHintLabel_ = makeNamedLabel(executionGroup_, QStringLiteral("workbenchGuardHint"), true, true);
     gl->addWidget(guardHintLabel_);
-
     updateExecuteButtonAppearance();
     layout->addWidget(executionGroup_);
 }
 
 QWidget* ModbusWorkbenchWidget::createRawWidget() {
     auto* w = new QWidget(this);
-    auto* l = new QVBoxLayout(w);
-    l->setContentsMargins(0, 0, 0, 0);
-    l->setSpacing(8);
-
+    auto* l = makeTightLayout<QVBoxLayout>(w, 8);
     rawGroup_ = new QGroupBox(w);
     rawGroup_->setObjectName(QStringLiteral("workbenchRawGroup"));
     rawGroup_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     auto* el = new QVBoxLayout(rawGroup_);
-
     rawTextEdit_ = new QPlainTextEdit(rawGroup_);
     rawTextEdit_->setObjectName(QStringLiteral("workbenchRawTextEdit"));
     rawTextEdit_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     rawTextEdit_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     connect(rawTextEdit_, &QPlainTextEdit::textChanged, this, &ModbusWorkbenchWidget::validateInputs);
     el->addWidget(rawTextEdit_, 1);
-
     setupRawButtons(rawGroup_, el);
-
     l->addWidget(rawGroup_, 1);
     return w;
 }
@@ -702,11 +606,8 @@ void ModbusWorkbenchWidget::setupRawButtons(QGroupBox* editGroup, QVBoxLayout* e
 }
 
 void ModbusWorkbenchWidget::onModeChanged(int id) {
-    if (isPolling_ && id == 1) {
-        if (standardModeBtn_) {
-            const QSignalBlocker blocker(standardModeBtn_);
-            standardModeBtn_->setChecked(true);
-        }
+    if (guardState_.pollingActive && id == 1) {
+        if (standardModeBtn_) { const QSignalBlocker blocker(standardModeBtn_); standardModeBtn_->setChecked(true); }
         return;
     }
     isRawMode_ = (id == 1);
@@ -716,20 +617,15 @@ void ModbusWorkbenchWidget::onModeChanged(int id) {
     if (pollIntervalLabel_) pollIntervalLabel_->setVisible(showPolling);
     if (pollIntervalSpin_) pollIntervalSpin_->setVisible(showPolling);
     if (writePollWarningBadge_) {
-        writePollWarningBadge_->setVisible(showPolling && isPolling_ && ::modbus::base::function_traits::isWriteOperation(functionCode()));
+        writePollWarningBadge_->setVisible(showPolling && guardState_.pollingActive
+                                           && ::modbus::base::function_traits::isWriteOperation(functionCode()));
     }
-    if (scrollArea_) {
-        scrollArea_->updateGeometry();
-    }
+    if (scrollArea_) scrollArea_->updateGeometry();
     updateExecuteButtonAppearance();
     validateInputs();
 }
 
-void ModbusWorkbenchWidget::onRadixChanged(int id) {
-    addressRadix_ = id;
-    updateAddressDisplay();
-    validateInputs();
-}
+void ModbusWorkbenchWidget::onRadixChanged(int id) { addressRadix_ = id; updateAddressDisplay(); validateInputs(); }
 
 void ModbusWorkbenchWidget::onDataRadixChanged(int id) {
     if (id != 10 && id != 16 && id != 2) return;
@@ -739,8 +635,7 @@ void ModbusWorkbenchWidget::onDataRadixChanged(int id) {
     if (fc == 0x06 || fc == 0x10) {
         registerDataRadix_ = id;
         auto* edt = (fc == 0x06) ? fc06ValueEdit_ : fc10WordsEdit_;
-        const QString oldText = edt->text().trimmed();
-        if (!oldText.isEmpty()) {
+        if (const QString oldText = edt->text().trimmed(); !oldText.isEmpty()) {
             edt->setText(::modbus::base::data_codec::convertRadix(oldText, oldRadix, dataRadix_));
         }
     }
@@ -752,24 +647,22 @@ void ModbusWorkbenchWidget::updateRequestDataState(uint8_t fc) {
     const bool isRead = ::modbus::base::function_traits::isReadOperation(fc);
     const bool isCoil = (fc == 0x05 || fc == 0x0F);
     const bool isRegister = (fc == 0x06 || fc == 0x10);
-
+    auto setRadixEnabled = [this](bool dec, bool hex, bool bin) {
+        dataRadixDecBtn_->setEnabled(dec);
+        dataRadixHexBtn_->setEnabled(hex);
+        dataRadixBinBtn_->setEnabled(bin);
+    };
     if (isRead) {
         requestDataStackedLayout_->setCurrentIndex(0);
-        dataRadixDecBtn_->setEnabled(false);
-        dataRadixHexBtn_->setEnabled(false);
-        dataRadixBinBtn_->setEnabled(false);
+        setRadixEnabled(false, false, false);
     } else if (isCoil) {
         requestDataStackedLayout_->setCurrentIndex(fc == 0x05 ? 1 : 3);
         dataRadix_ = 2;
         dataRadixBinBtn_->setChecked(true);
-        dataRadixDecBtn_->setEnabled(false);
-        dataRadixHexBtn_->setEnabled(false);
-        dataRadixBinBtn_->setEnabled(true);
+        setRadixEnabled(false, false, true);
     } else if (isRegister) {
         requestDataStackedLayout_->setCurrentIndex(fc == 0x06 ? 2 : 4);
-        dataRadixDecBtn_->setEnabled(true);
-        dataRadixHexBtn_->setEnabled(true);
-        dataRadixBinBtn_->setEnabled(true);
+        setRadixEnabled(true, true, true);
         dataRadix_ = registerDataRadix_;
         (dataRadix_ == 16 ? dataRadixHexBtn_ : (dataRadix_ == 2 ? dataRadixBinBtn_ : dataRadixDecBtn_))->setChecked(true);
     }
@@ -781,32 +674,27 @@ void ModbusWorkbenchWidget::updateDataRadixHints() {
     const uint16_t qty = quantity();
     if (fc0fHintLabel_) fc0fHintLabel_->setText(tr("Coil Bits (LSB-first: left = start address, %1 bits):").arg(qty));
     if (fc10HintLabel_) fc10HintLabel_->setText(tr("Register Values (required: %1 words):").arg(qty));
-    if (fc06ValueLabel_) {
-        if (dataRadix_ == 16) {
-            fc06ValueLabel_->setText(tr("Register Value (0x0000 ~ 0xFFFF):"));
-            fc06ValueEdit_->setPlaceholderText(QStringLiteral("0x0000"));
-        } else if (dataRadix_ == 2) {
-            fc06ValueLabel_->setText(tr("Register Value (16-bit 0/1):"));
-            fc06ValueEdit_->setPlaceholderText(QStringLiteral("0000000000000000"));
-        } else {
-            fc06ValueLabel_->setText(tr("Register Value (0 ~ 65535):"));
-            fc06ValueEdit_->setPlaceholderText(QStringLiteral("0"));
-        }
+    if (!fc06ValueLabel_) return;
+    if (dataRadix_ == 16) {
+        fc06ValueLabel_->setText(tr("Register Value (0x0000 ~ 0xFFFF):"));
+        fc06ValueEdit_->setPlaceholderText(QStringLiteral("0x0000"));
+    } else if (dataRadix_ == 2) {
+        fc06ValueLabel_->setText(tr("Register Value (16-bit 0/1):"));
+        fc06ValueEdit_->setPlaceholderText(QStringLiteral("0000000000000000"));
+    } else {
+        fc06ValueLabel_->setText(tr("Register Value (0 ~ 65535):"));
+        fc06ValueEdit_->setPlaceholderText(QStringLiteral("0"));
     }
 }
 
 void ModbusWorkbenchWidget::onFunctionCodeChanged(int /*index*/) {
     const uint8_t fc = functionCode();
-
-    if (isPolling_) {
+    if (guardState_.pollingActive) {
         const bool isWrite = ::modbus::base::function_traits::isWriteOperation(fc);
         stopPollingOnParameterChange(
             isWrite ? QString() : tr("Polling automatically stopped due to function code change"));
-        if (isWrite) {
-            emit logMessageRequested(tr("Polling automatically stopped due to write operation switch"), true);
-        }
+        if (isWrite) emit logMessageRequested(tr("Polling automatically stopped due to write operation switch"), true);
     }
-
     const uint16_t maxQty = ::modbus::base::function_traits::maxAllowedQuantity(fc);
     if (fc == 0x05 || fc == 0x06) {
         quantitySpin_->setValue(1);
@@ -814,11 +702,8 @@ void ModbusWorkbenchWidget::onFunctionCodeChanged(int /*index*/) {
     } else {
         quantitySpin_->setEnabled(true);
         quantitySpin_->setMaximum(maxQty);
-        if (quantitySpin_->value() > maxQty) {
-            quantitySpin_->setValue(maxQty);
-        }
+        if (quantitySpin_->value() > maxQty) quantitySpin_->setValue(maxQty);
     }
-
     writePayloadDirty_ = false;
     updateRequestDataState(fc);
     updateExecuteButtonAppearance();
@@ -831,9 +716,7 @@ void ModbusWorkbenchWidget::onSlaveIdChanged(int /*val*/) {
 }
 
 void ModbusWorkbenchWidget::onAddressEdited() {
-    if (auto res = ::modbus::address::toPduAddress(addressEdit_->text(), addressBase_); res.isValid) {
-        pduAddress_ = res.pduAddress;
-    }
+    if (const auto res = ::modbus::address::toPduAddress(addressEdit_->text(), addressBase_); res.isValid) pduAddress_ = res.pduAddress;
     stopPollingOnParameterChange(tr("Polling automatically stopped due to address change"));
     validateInputs();
 }
@@ -850,7 +733,7 @@ void ModbusWorkbenchWidget::onFc05Toggled(bool on) {
 }
 
 void ModbusWorkbenchWidget::onExecuteClicked() {
-    if (isPolling_) { onPollToggled(false); return; }
+    if (guardState_.pollingActive) { onPollToggled(false); return; }
     writePayloadDirty_ = true;
     validateInputs();
     if (executeBtn_->isEnabled()) emit executeRequested(currentSpec());
@@ -875,21 +758,18 @@ void ModbusWorkbenchWidget::onPollToggled(bool checked) {
 }
 
 void ModbusWorkbenchWidget::stopPollingInternal(bool emitSignal) {
-    isPolling_ = false;
+    guardState_.pollingActive = false;
     userConfirmedWritePoll_ = false;
     writePollWarningBadge_->hide();
     updateExecuteButtonAppearance();
     updateModeSwitchAvailability();
-    {
-        const QSignalBlocker blocker(pollToggleBtn_);
-        pollToggleBtn_->setChecked(false);
-    }
+    { const QSignalBlocker blocker(pollToggleBtn_); pollToggleBtn_->setChecked(false); }
     validateInputs();
     if (emitSignal) emit pollToggleRequested(false, currentSpec(), false);
 }
 
 void ModbusWorkbenchWidget::stopPollingOnParameterChange(const QString& reason) {
-    if (!isPolling_) return;
+    if (!guardState_.pollingActive) return;
     stopPollingInternal(true);
     if (!reason.isEmpty()) emit logMessageRequested(reason, false);
 }
@@ -932,46 +812,37 @@ void ModbusWorkbenchWidget::onAddCrcClicked() {
 }
 
 void ModbusWorkbenchWidget::onAddLrcClicked() {
-    const auto framing = (protocolType_ == ::modbus::parser::ProtocolType::Ascii)
-        ? ::modbus::base::raw_frame::Framing::Ascii
-        : ::modbus::base::raw_frame::Framing::Binary;
+    const auto framing = framingForProtocol(protocolType_);
     QByteArray adu = ::modbus::base::raw_frame::parsePayload(rawTextEdit_->toPlainText(), framing);
     if (adu.isEmpty()) return;
     ::modbus::base::appendModbusAsciiLrc(adu);
-    if (protocolType_ == ::modbus::parser::ProtocolType::Ascii) {
-        rawTextEdit_->setPlainText(QStringLiteral(":%1").arg(::core::common::hex::hexCompact(adu)));
-    } else {
-        rawTextEdit_->setPlainText(::core::common::hex::hexSpaced(adu));
-    }
+    rawTextEdit_->setPlainText(
+        protocolType_ == ::modbus::parser::ProtocolType::Ascii
+            ? QStringLiteral(":%1").arg(::core::common::hex::hexCompact(adu))
+            : ::core::common::hex::hexSpaced(adu));
 }
 
 void ModbusWorkbenchWidget::onCleanHexClicked() {
     const QString text = rawTextEdit_->toPlainText();
-    if (protocolType_ == ::modbus::parser::ProtocolType::Ascii
-        && text.trimmed().startsWith(QLatin1Char(':'))) {
-        const QByteArray raw = ::modbus::base::raw_frame::parsePayload(
-            text, ::modbus::base::raw_frame::Framing::Ascii);
-        if (!raw.isEmpty()) {
-            rawTextEdit_->setPlainText(QStringLiteral(":%1").arg(::core::common::hex::hexCompact(raw)));
-        }
+    if (protocolType_ == ::modbus::parser::ProtocolType::Ascii && text.trimmed().startsWith(QLatin1Char(':'))) {
+        const QByteArray raw = ::modbus::base::raw_frame::parsePayload(text, ::modbus::base::raw_frame::Framing::Ascii);
+        if (!raw.isEmpty()) rawTextEdit_->setPlainText(QStringLiteral(":%1").arg(::core::common::hex::hexCompact(raw)));
         return;
     }
-    QByteArray raw = ::modbus::base::raw_frame::parsePayload(
-        text, ::modbus::base::raw_frame::Framing::Binary);
+    const QByteArray raw = ::modbus::base::raw_frame::parsePayload(text, ::modbus::base::raw_frame::Framing::Binary);
     rawTextEdit_->setPlainText(::core::common::hex::hexSpaced(raw));
 }
 
 void ModbusWorkbenchWidget::updateAddressDisplay() {
-    addressEdit_->setText(::modbus::address::toDisplayAddress(
-        pduAddress_, addressBase_, addressRadix_ == 16));
+    addressEdit_->setText(::modbus::address::toDisplayAddress(pduAddress_, addressBase_, addressRadix_ == 16));
     if (addressPreviewLabel_) {
-        const auto hexStr = ::core::common::hex::hexPadded(pduAddress_, 4);
-        addressPreviewLabel_->setText(tr("PDU: 0x%1 (%2)").arg(hexStr).arg(pduAddress_));
+        addressPreviewLabel_->setText(
+            tr("PDU: 0x%1 (%2)").arg(::core::common::hex::hexPadded(pduAddress_, 4)).arg(pduAddress_));
     }
 }
 
 void ModbusWorkbenchWidget::validateAddressRange(bool& valid, QString& errorMsg) {
-    auto addrRes = ::modbus::address::toPduAddress(addressEdit_->text(), addressBase_);
+    const auto addrRes = ::modbus::address::toPduAddress(addressEdit_->text(), addressBase_);
     if (!addrRes.isValid) {
         valid = false;
         errorMsg = addrRes.errorMessage;
@@ -980,10 +851,9 @@ void ModbusWorkbenchWidget::validateAddressRange(bool& valid, QString& errorMsg)
     }
     pduAddress_ = addrRes.pduAddress;
     if (addressPreviewLabel_) {
-        const auto hexStr = ::core::common::hex::hexPadded(pduAddress_, 4);
-        addressPreviewLabel_->setText(tr("PDU: 0x%1 (%2)").arg(hexStr).arg(pduAddress_));
+        addressPreviewLabel_->setText(
+            tr("PDU: 0x%1 (%2)").arg(::core::common::hex::hexPadded(pduAddress_, 4)).arg(pduAddress_));
     }
-    // Quantity spinbox lower bound is 1, so quantity == 0 is unreachable on the UI path.
     if (!::modbus::base::address_range::isAddressRangeValid(pduAddress_, quantity())) {
         valid = false;
         errorMsg = tr("Address overflow: Start (%1) + Qty (%2) > 65536").arg(pduAddress_).arg(quantity());
@@ -994,26 +864,27 @@ void ModbusWorkbenchWidget::validateWriteData(bool& valid, QString& errorMsg) {
     const uint8_t fc = functionCode();
     const uint16_t qty = quantity();
     if (fc == 0x06) {
-        auto res = ::modbus::base::data_codec::parseRegisterWords(fc06ValueEdit_->text(), dataRadix_, 1);
-        if (res.isErr()) { valid = false; errorMsg = res.error(); }
+        if (const auto res = ::modbus::base::data_codec::parseRegisterWords(fc06ValueEdit_->text(), dataRadix_, 1); res.isErr()) {
+            valid = false; errorMsg = res.error();
+        }
     } else if (fc == 0x0F) {
-        auto res = ::modbus::base::data_codec::packCoilBits(fc0fBitsEdit_->text(), qty);
-        if (res.isErr()) { valid = false; errorMsg = res.error(); }
+        if (const auto res = ::modbus::base::data_codec::packCoilBits(fc0fBitsEdit_->text(), qty); res.isErr()) {
+            valid = false; errorMsg = res.error();
+        }
     } else if (fc == 0x10) {
-        auto res = ::modbus::base::data_codec::parseRegisterWords(fc10WordsEdit_->text(), dataRadix_, qty);
-        if (res.isErr()) { valid = false; errorMsg = res.error(); }
+        if (const auto res = ::modbus::base::data_codec::parseRegisterWords(fc10WordsEdit_->text(), dataRadix_, qty); res.isErr()) {
+            valid = false; errorMsg = res.error();
+        }
     }
 }
 
 bool ModbusWorkbenchWidget::validateInputs() {
     if (isRawMode_) {
-        const auto framing = (protocolType_ == ::modbus::parser::ProtocolType::Ascii)
-            ? ::modbus::base::raw_frame::Framing::Ascii
-            : ::modbus::base::raw_frame::Framing::Binary;
+        const auto framing = framingForProtocol(protocolType_);
         const QByteArray raw = ::modbus::base::raw_frame::toWirePayload(
             ::modbus::base::raw_frame::parsePayload(rawTextEdit_->toPlainText(), framing), framing);
         const bool rawValid = !raw.isEmpty();
-        if (executeBtn_) executeBtn_->setEnabled(isPolling_ || (rawValid && guardState_.rawSendEnabled));
+        if (executeBtn_) executeBtn_->setEnabled(guardState_.pollingActive || (rawValid && guardState_.rawSendEnabled));
         lastValidationHint_ = rawValid
             ? QString()
             : (protocolType_ == ::modbus::parser::ProtocolType::Ascii
@@ -1027,9 +898,6 @@ bool ModbusWorkbenchWidget::validateInputs() {
     QString addrError;
     const uint8_t fc = functionCode();
     const uint8_t sid = slaveId();
-
-    // Semantic tightening: unknown FCs (neither read nor write) are also rejected on broadcast;
-    // fcCombo_ only populates standard IEC 61158 read/write function codes.
     if (!::modbus::base::function_traits::isBroadcastAllowed(sid, fc)) {
         addrValid = false;
         addrError = tr("Broadcast read (Slave ID 0) is forbidden per IEC 61158");
@@ -1039,10 +907,7 @@ bool ModbusWorkbenchWidget::validateInputs() {
 
     bool writeValid = true;
     QString writeError;
-    if (::modbus::base::function_traits::isWriteOperation(fc)) {
-        validateWriteData(writeValid, writeError);
-    }
-
+    if (::modbus::base::function_traits::isWriteOperation(fc)) validateWriteData(writeValid, writeError);
     updateDataRadixHints();
     updateWarningAndActionState(addrValid, addrError, writeValid, writeError, sid);
     updateFramePreview();
@@ -1051,12 +916,9 @@ bool ModbusWorkbenchWidget::validateInputs() {
 
 void ModbusWorkbenchWidget::updateAddressErrorBorder() {
     if (!addressEdit_) return;
-    if (lastAddressValid_) {
-        addressEdit_->setStyleSheet(QString());
-        return;
-    }
-    const QString errHex = ui::common::theme_ui::errorTextColor(palette()).name(QColor::HexRgb);
-    addressEdit_->setStyleSheet(QStringLiteral("border: 1px solid %1;").arg(errHex));
+    addressEdit_->setStyleSheet(lastAddressValid_
+        ? QString()
+        : QStringLiteral("border: 1px solid %1;").arg(ui::common::theme_ui::errorTextColor(palette()).name(QColor::HexRgb)));
 }
 
 void ModbusWorkbenchWidget::applyThemeStyles() {
@@ -1067,14 +929,11 @@ void ModbusWorkbenchWidget::applyThemeStyles() {
     const QString mutedStyle = QStringLiteral("color: %1; font-size: 11px;").arg(mutedHex);
     const QString warnStyle = QStringLiteral("color: %1; font-weight: bold;")
         .arg(ui::common::theme_ui::warningTextColor(pal).name(QColor::HexRgb));
-
     if (addressWarningLabel_) addressWarningLabel_->setStyleSheet(errStyle);
     if (writeWarningLabel_) writeWarningLabel_->setStyleSheet(errStyle);
     if (addressPreviewLabel_) addressPreviewLabel_->setStyleSheet(mutedStyle);
     if (guardHintLabel_) guardHintLabel_->setStyleSheet(mutedStyle);
-    if (readPlaceholderLabel_) {
-        readPlaceholderLabel_->setStyleSheet(QStringLiteral("color: %1; font-size: 11px; font-style: italic;").arg(mutedHex));
-    }
+    if (readPlaceholderLabel_) readPlaceholderLabel_->setStyleSheet(QStringLiteral("color: %1; font-size: 11px; font-style: italic;").arg(mutedHex));
     if (writePollWarningBadge_) writePollWarningBadge_->setStyleSheet(warnStyle);
     updateAddressErrorBorder();
     updateExecuteButtonAppearance();
@@ -1093,16 +952,11 @@ void ModbusWorkbenchWidget::updateWarningAndActionState(
 
     lastValidationHint_ = !addrValid ? addrError : (!writeValid ? writeError : QString());
     const bool overallValid = addrValid && writeValid;
-    executeBtn_->setEnabled(isPolling_ || (overallValid && guardState_.executeEnabled));
-
+    executeBtn_->setEnabled(guardState_.pollingActive || (overallValid && guardState_.executeEnabled));
     if (sid == 0) {
         pollToggleBtn_->setEnabled(false);
-        if (isPolling_) {
-            stopPollingInternal(true);
-        } else {
-            const QSignalBlocker blocker(pollToggleBtn_);
-            pollToggleBtn_->setChecked(false);
-        }
+        if (guardState_.pollingActive) stopPollingInternal(true);
+        else { const QSignalBlocker blocker(pollToggleBtn_); pollToggleBtn_->setChecked(false); }
         pollToggleBtn_->setToolTip(tr("Broadcast (Slave ID 0) does not support periodic polling"));
     } else {
         pollToggleBtn_->setEnabled(overallValid && guardState_.pollingEnabled);
@@ -1112,18 +966,12 @@ void ModbusWorkbenchWidget::updateWarningAndActionState(
 }
 
 void ModbusWorkbenchWidget::updateFramePreview() {
-    if (!framePreviewEdit_ || isRawMode_) {
-        return;
-    }
+    if (!framePreviewEdit_ || isRawMode_) return;
     const uint8_t fc = functionCode();
-    const uint8_t sid = slaveId();
     const uint16_t qty = quantity();
-    const QByteArray writeData = currentWriteData(fc, qty);
-
     QString error;
     const QByteArray adu = ::modbus::base::buildRequestFramePreview(
-        protocolType_, sid, fc, pduAddress_, qty, writeData, &error);
-
+        protocolType_, slaveId(), fc, pduAddress_, qty, currentWriteData(fc, qty), &error);
     if (!adu.isEmpty()) {
         framePreviewEdit_->setPlainText(protocolType_ == ::modbus::parser::ProtocolType::Ascii
             ? QString::fromUtf8(adu.trimmed()) : ::core::common::hex::hexSpaced(adu));
@@ -1134,55 +982,33 @@ void ModbusWorkbenchWidget::updateFramePreview() {
 
 void ModbusWorkbenchWidget::loadSettings() {
     if (!settingsService_) { updateAddressDisplay(); validateInputs(); return; }
-    using namespace core::common::settings_keys;
-    auto* s = settingsService_;
-    auto apply = [s](const QString& k, auto setter) { if (s->contains(k)) setter(s->value(k)); };
-
-    uint8_t fc = 0x03;
-    if (s->contains(kModbusWorkbenchFunctionCode)) {
-        const auto v = static_cast<uint8_t>(s->value(kModbusWorkbenchFunctionCode).toUInt());
-        if (!::modbus::base::function_traits::isWriteOperation(v)) fc = v;
-    }
-    setFunctionCode(fc);
-    if (s->contains(kModbusWorkbenchRadix)) {
-        addressRadix_ = (s->value(kModbusWorkbenchRadix).toInt() == 16) ? 16 : 10;
-        (addressRadix_ == 16 ? radixHexBtn_ : radixDecBtn_)->setChecked(true);
-    }
-    registerDataRadix_ = s->contains(kModbusWorkbenchDataRadix) ? s->value(kModbusWorkbenchDataRadix).toInt() : addressRadix_;
-    if (registerDataRadix_ != 16 && registerDataRadix_ != 2) registerDataRadix_ = 10;
+    const auto snap = ::ui::application::modbus::loadWorkbenchSettings(settingsService_);
+    setFunctionCode(snap.functionCode);
+    addressRadix_ = snap.addressRadix;
+    (addressRadix_ == 16 ? radixHexBtn_ : radixDecBtn_)->setChecked(true);
+    registerDataRadix_ = snap.registerDataRadix;
     dataRadix_ = registerDataRadix_;
-
-    apply(kModbusWorkbenchSlaveId, [this](const QVariant& v) { slaveIdSpin_->setValue(v.toInt()); });
-    apply(kModbusWorkbenchStartAddress, [this](const QVariant& v) { pduAddress_ = static_cast<uint16_t>(v.toUInt()); });
-    apply(kModbusWorkbenchQuantity, [this](const QVariant& v) { quantitySpin_->setValue(v.toInt()); });
-    apply(kModbusWorkbenchPollIntervalMs, [this](const QVariant& v) { pollIntervalSpin_->setValue(v.toInt()); });
-    apply(kModbusWorkbenchFc05Value, [this](const QVariant& v) { setFc05Value(v.toBool()); });
-    apply(kModbusWorkbenchFc06Value, [this](const QVariant& v) { fc06ValueEdit_->setText(v.toString()); });
-    apply(kModbusWorkbenchFc0fValue, [this](const QVariant& v) { fc0fBitsEdit_->setText(v.toString()); });
-    apply(kModbusWorkbenchFc10Value, [this](const QVariant& v) { fc10WordsEdit_->setText(v.toString()); });
-    apply(kModbusWorkbenchRawText, [this](const QVariant& v) { rawTextEdit_->setPlainText(v.toString()); });
-    apply(kModbusWorkbenchMode, [this](const QVariant& v) { setMode(v.toInt()); });
+    slaveIdSpin_->setValue(snap.slaveId);
+    pduAddress_ = snap.startAddress;
+    quantitySpin_->setValue(snap.quantity);
+    pollIntervalSpin_->setValue(snap.pollIntervalMs);
+    setFc05Value(snap.fc05Value);
+    fc06ValueEdit_->setText(snap.fc06Value);
+    fc0fBitsEdit_->setText(snap.fc0fValue);
+    fc10WordsEdit_->setText(snap.fc10Value);
+    rawTextEdit_->setPlainText(snap.rawText);
+    setMode(snap.mode);
     updateAddressDisplay();
     validateInputs();
 }
 
 void ModbusWorkbenchWidget::saveSettings() {
     if (!settingsService_) return;
-    using namespace core::common::settings_keys;
-    auto* s = settingsService_;
-    s->setValue(kModbusWorkbenchMode, isRawMode_ ? 1 : 0);
-    s->setValue(kModbusWorkbenchSlaveId, slaveIdSpin_->value());
-    s->setValue(kModbusWorkbenchFunctionCode, functionCode());
-    s->setValue(kModbusWorkbenchStartAddress, pduAddress_);
-    s->setValue(kModbusWorkbenchQuantity, quantitySpin_->value());
-    s->setValue(kModbusWorkbenchRadix, addressRadix_);
-    s->setValue(kModbusWorkbenchDataRadix, registerDataRadix_);
-    s->setValue(kModbusWorkbenchPollIntervalMs, pollIntervalSpin_->value());
-    s->setValue(kModbusWorkbenchFc05Value, fc05IsOn_);
-    s->setValue(kModbusWorkbenchFc06Value, fc06ValueEdit_->text());
-    s->setValue(kModbusWorkbenchFc0fValue, fc0fBitsEdit_->text());
-    s->setValue(kModbusWorkbenchFc10Value, fc10WordsEdit_->text());
-    s->setValue(kModbusWorkbenchRawText, rawTextEdit_->toPlainText());
+    ::ui::application::modbus::saveWorkbenchSettings(settingsService_, {
+        isRawMode_ ? 1 : 0, slaveIdSpin_->value(), functionCode(), pduAddress_, quantitySpin_->value(),
+        addressRadix_, registerDataRadix_, pollIntervalSpin_->value(), fc05IsOn_,
+        fc06ValueEdit_->text(), fc0fBitsEdit_->text(), fc10WordsEdit_->text(), rawTextEdit_->toPlainText()
+    });
 }
 
 void ModbusWorkbenchWidget::retranslateAddressingUi() {
@@ -1223,16 +1049,12 @@ void ModbusWorkbenchWidget::retranslateAddressingUi() {
 
 void ModbusWorkbenchWidget::updateProtocolLabels() {
     const bool isAscii = (protocolType_ == ::modbus::parser::ProtocolType::Ascii);
-    if (framePreviewLabel_) {
-        framePreviewLabel_->setText(isAscii ? tr("Frame Preview (ASCII):") : tr("Frame Preview (HEX):"));
-    }
-    if (rawGroup_) {
-        rawGroup_->setTitle(isAscii ? tr("Raw Frame Dispatch (ASCII)") : tr("Raw Frame Dispatch (HEX)"));
-    }
+    if (framePreviewLabel_) framePreviewLabel_->setText(isAscii ? tr("Frame Preview (ASCII):") : tr("Frame Preview (HEX):"));
+    if (rawGroup_) rawGroup_->setTitle(isAscii ? tr("Raw Frame Dispatch (ASCII)") : tr("Raw Frame Dispatch (HEX)"));
     if (rawTextEdit_) {
-        rawTextEdit_->setPlaceholderText(
-            isAscii ? tr("Enter ASCII frame (e.g. :01030000000AF2) or HEX bytes")
-                    : tr("Enter HEX bytes (e.g. 01 03 00 00 00 0A)"));
+        rawTextEdit_->setPlaceholderText(isAscii
+            ? tr("Enter ASCII frame (e.g. :01030000000AF2) or HEX bytes")
+            : tr("Enter HEX bytes (e.g. 01 03 00 00 00 0A)"));
     }
     updateRawHelperButtonsState();
 }
@@ -1241,38 +1063,23 @@ void ModbusWorkbenchWidget::updateRawHelperButtonsState() {
     const bool isTcp = (protocolType_ == ::modbus::parser::ProtocolType::Tcp);
     const bool isRtu = (protocolType_ == ::modbus::parser::ProtocolType::Rtu);
     const bool isAscii = (protocolType_ == ::modbus::parser::ProtocolType::Ascii);
-    if (addMbapBtn_) {
-        addMbapBtn_->setEnabled(isTcp);
-        addMbapBtn_->setToolTip(isTcp ? tr("Wrap PDU with Modbus TCP MBAP header")
-                                      : tr("Available in Modbus TCP mode"));
-    }
-    if (addCrcBtn_) {
-        addCrcBtn_->setEnabled(isRtu);
-        addCrcBtn_->setToolTip(isRtu ? tr("Append Modbus RTU CRC-16")
-                                     : tr("Available in Modbus RTU mode"));
-    }
-    if (addLrcBtn_) {
-        addLrcBtn_->setEnabled(isAscii);
-        addLrcBtn_->setToolTip(isAscii ? tr("Append Modbus ASCII LRC and frame markers")
-                                       : tr("Available in Modbus ASCII mode"));
-    }
-    if (cleanHexBtn_) {
-        cleanHexBtn_->setEnabled(true);
-        cleanHexBtn_->setToolTip(isAscii ? tr("Normalize ASCII frame formatting")
-                                         : tr("Normalize HEX byte spacing and uppercase"));
-    }
+    auto setBtn = [](QPushButton* btn, bool enabled, const QString& tip) {
+        if (!btn) return;
+        btn->setEnabled(enabled);
+        btn->setToolTip(tip);
+    };
+    setBtn(addMbapBtn_, isTcp, isTcp ? tr("Wrap PDU with Modbus TCP MBAP header") : tr("Available in Modbus TCP mode"));
+    setBtn(addCrcBtn_, isRtu, isRtu ? tr("Append Modbus RTU CRC-16") : tr("Available in Modbus RTU mode"));
+    setBtn(addLrcBtn_, isAscii, isAscii ? tr("Append Modbus ASCII LRC and frame markers") : tr("Available in Modbus ASCII mode"));
+    setBtn(cleanHexBtn_, true, isAscii ? tr("Normalize ASCII frame formatting") : tr("Normalize HEX byte spacing and uppercase"));
 }
 
 void ModbusWorkbenchWidget::updateModeSwitchAvailability() {
     if (rawModeBtn_) {
-        rawModeBtn_->setEnabled(!isPolling_);
-        rawModeBtn_->setToolTip(isPolling_ ? tr("Stop periodic polling before switching to Raw Frame mode.")
-                                           : QString());
+        rawModeBtn_->setEnabled(!guardState_.pollingActive);
+        rawModeBtn_->setToolTip(guardState_.pollingActive ? tr("Stop periodic polling before switching to Raw Frame mode.") : QString());
     }
-    if (standardModeBtn_) {
-        standardModeBtn_->setEnabled(true);
-        standardModeBtn_->setToolTip(QString());
-    }
+    if (standardModeBtn_) { standardModeBtn_->setEnabled(true); standardModeBtn_->setToolTip(QString()); }
 }
 
 void ModbusWorkbenchWidget::retranslateWriteAndRawUi() {
@@ -1307,25 +1114,21 @@ void ModbusWorkbenchWidget::retranslateExecutionUi() {
 
 void ModbusWorkbenchWidget::updateExecuteButtonAppearance() {
     if (!executeBtn_) return;
-    if (stopPollShortcut_) stopPollShortcut_->setEnabled(isPolling_ && isRawMode_);
-    if (isPolling_) {
+    if (stopPollShortcut_) stopPollShortcut_->setEnabled(guardState_.pollingActive && isRawMode_);
+    executeBtn_->setStyleSheet(QString());
+    if (guardState_.pollingActive) {
         executeBtn_->setText(tr("Stop Polling (Esc)"));
-        executeBtn_->setShortcut(QKeySequence(Qt::Key_Escape));
-        executeBtn_->setStyleSheet(QString());
     } else if (isRawMode_) {
         executeBtn_->setText(tr("Send Raw Frame (F5)"));
-        executeBtn_->setShortcut(QKeySequence(Qt::Key_F5));
-        executeBtn_->setStyleSheet(QString());
     } else if (::modbus::base::function_traits::isWriteOperation(functionCode())) {
         executeBtn_->setText(tr("Write (F5)"));
-        executeBtn_->setShortcut(QKeySequence(Qt::Key_F5));
         const QString warnHex = ui::common::theme_ui::warningTextColor(palette()).name(QColor::HexRgb);
         executeBtn_->setStyleSheet(QStringLiteral("border: 1px solid %1; font-weight: bold;").arg(warnHex));
     } else {
         executeBtn_->setText(tr("Execute (F5)"));
-        executeBtn_->setShortcut(QKeySequence(Qt::Key_F5));
-        executeBtn_->setStyleSheet(QString());
     }
+    // Must be called after setText(), which resets QAbstractButton's shortcut in Qt.
+    executeBtn_->setShortcut(QKeySequence(guardState_.pollingActive ? Qt::Key_Escape : Qt::Key_F5));
 }
 
 void ModbusWorkbenchWidget::updateGuardAppearance() {
@@ -1334,17 +1137,11 @@ void ModbusWorkbenchWidget::updateGuardAppearance() {
         : (!guardState_.executeEnabled && !guardState_.tooltipMessage.isEmpty());
     const bool showValidationMsg = !showGuardMsg
         && (isRawMode_ ? guardState_.rawSendEnabled : guardState_.executeEnabled)
-        && !isPolling_ && !lastValidationHint_.isEmpty();
+        && !guardState_.pollingActive && !lastValidationHint_.isEmpty();
     const QString tip = showGuardMsg ? guardState_.tooltipMessage : (showValidationMsg ? lastValidationHint_ : QString());
-
-    if (guardHintLabel_) {
-        guardHintLabel_->setVisible(!tip.isEmpty());
-        if (!tip.isEmpty()) guardHintLabel_->setText(tip);
-    }
+    if (guardHintLabel_) { guardHintLabel_->setVisible(!tip.isEmpty()); if (!tip.isEmpty()) guardHintLabel_->setText(tip); }
     if (executeBtn_) executeBtn_->setToolTip(tip);
-    if (pollToggleBtn_ && slaveId() != 0) {
-        pollToggleBtn_->setToolTip((!guardState_.pollingEnabled) ? guardState_.tooltipMessage : QString());
-    }
+    if (pollToggleBtn_ && slaveId() != 0) pollToggleBtn_->setToolTip(!guardState_.pollingEnabled ? guardState_.tooltipMessage : QString());
 }
 
 void ModbusWorkbenchWidget::retranslateUi() {
@@ -1356,11 +1153,8 @@ void ModbusWorkbenchWidget::retranslateUi() {
 }
 
 void ModbusWorkbenchWidget::changeEvent(QEvent* event) {
-    if (event->type() == QEvent::LanguageChange) {
-        retranslateUi();
-    } else if (event->type() == QEvent::PaletteChange) {
-        applyThemeStyles();
-    }
+    if (event->type() == QEvent::LanguageChange) retranslateUi();
+    else if (event->type() == QEvent::PaletteChange) applyThemeStyles();
     QWidget::changeEvent(event);
 }
 
@@ -1370,11 +1164,9 @@ void ModbusWorkbenchWidget::syncScrollbarRightMargin() {
         return;
     }
     const auto* vBar = scrollArea_->verticalScrollBar();
-    const int sbHint = vBar ? vBar->sizeHint().width() : 0;
     const int actualSbWidth = std::max(0, scrollArea_->width() - scrollArea_->viewport()->width());
-    const int targetGutter = std::max({14, sbHint, actualSbWidth});
+    const int targetGutter = std::max({14, vBar ? vBar->sizeHint().width() : 0, actualSbWidth});
     const int containerRight = std::max(0, targetGutter - actualSbWidth);
-
     if (topBarLayout_->contentsMargins().right() == targetGutter
         && execRowLayout_->contentsMargins().right() == targetGutter
         && scrollContainerLayout_->contentsMargins().right() == containerRight) {
@@ -1386,24 +1178,19 @@ void ModbusWorkbenchWidget::syncScrollbarRightMargin() {
     scrollContainerLayout_->setContentsMargins(0, 0, containerRight, 0);
     scrollContainerLayout_->invalidate();
     scrollContainerLayout_->activate();
-    if (outerLayout_) {
-        outerLayout_->invalidate();
-        outerLayout_->activate();
-    }
+    if (outerLayout_) { outerLayout_->invalidate(); outerLayout_->activate(); }
     syncingGutter_ = false;
 }
 
 bool ModbusWorkbenchWidget::eventFilter(QObject* watched, QEvent* event) {
-    if (scrollArea_ && watched == scrollArea_->viewport() && event && event->type() == QEvent::Resize) {
-        syncScrollbarRightMargin();
-    }
+    if (scrollArea_ && watched == scrollArea_->viewport() && event && event->type() == QEvent::Resize) syncScrollbarRightMargin();
     return QWidget::eventFilter(watched, event);
 }
 
 void ModbusWorkbenchWidget::resizeEvent(QResizeEvent* event) {
-    QWidget::resizeEvent(event);
     if (scrollArea_) scrollArea_->updateGeometry();
     syncScrollbarRightMargin();
+    QWidget::resizeEvent(event);
 }
 
 } // namespace ui::widgets::modbus

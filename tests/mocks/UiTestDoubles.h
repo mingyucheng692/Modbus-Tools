@@ -6,7 +6,7 @@
 #include "../../ui/application/UpdateCoordinator.h"
 #include "../../core/update/UpdateManager.h"
 #include "infra/config/ISettingsService.h"
-#include "../../ui/common/UpdateChecker.h"
+#include "../../core/update/UpdateChecker.h"
 
 #include <QHash>
 #include <QString>
@@ -164,9 +164,9 @@ public:
     int hideUpdateProgressCallCount = 0;
 };
 
-class FakeUpdateChecker : public ui::common::UpdateChecker {
+class FakeUpdateChecker : public core::update::UpdateChecker {
 public:
-    explicit FakeUpdateChecker(QObject* parent = nullptr) : ui::common::UpdateChecker(parent) {}
+    explicit FakeUpdateChecker(QObject* parent = nullptr) : core::update::UpdateChecker(parent) {}
 
     void checkForUpdates() override { ++checkForUpdatesCallCount; }
 

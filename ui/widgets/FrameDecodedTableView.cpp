@@ -427,7 +427,9 @@ void FrameDecodedTableView::changeEvent(QEvent* event)
 
 bool FrameDecodedTableView::exportCsvToFile(const QString& filePath, QString* error) const
 {
-    if (!currentResult_.isValid || rowCount() == 0) {
+    const QVector<DecodedRegisterRow> projected =
+        buildDecodedRegisterRows(currentResult_, renderedGlobalType_, registerOrder_, addressBase_, metadataByAddress_);
+    if (!currentResult_.isValid || projected.isEmpty()) {
         if (error) {
             *error = tr("There is no data to export.");
         }
@@ -435,20 +437,17 @@ bool FrameDecodedTableView::exportCsvToFile(const QString& filePath, QString* er
     }
 
     QStringList headers;
+    headers.reserve(columnCount());
     for (int c = 0; c < columnCount(); ++c) {
         const auto* headerItem = horizontalHeaderItem(c);
         headers << (headerItem ? headerItem->text() : QString());
     }
 
     QVector<QStringList> cellRows;
-    cellRows.reserve(rowCount());
-    for (int r = 0; r < rowCount(); ++r) {
-        QStringList row;
-        for (int c = 0; c < columnCount(); ++c) {
-            const auto* cell = item(r, c);
-            row << (cell ? cell->text() : QString());
-        }
-        cellRows.append(std::move(row));
+    cellRows.reserve(projected.size());
+    for (const DecodedRegisterRow& r : projected) {
+        cellRows.append({r.displayAddress, r.hexText, r.decimalText, r.binaryText,
+                         r.typeText, r.scaleText, r.valueText, r.descriptionText});
     }
 
     const QStringList lines = buildDecodedCsvLines(headers, cellRows);

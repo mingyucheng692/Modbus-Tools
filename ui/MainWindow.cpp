@@ -20,7 +20,7 @@
 #include "common/SettingsKeys.h"
 #include "common/ThemeController.h"
 #include "common/ThemeUi.h"
-#include "common/UpdateChecker.h"
+#include "update/UpdateChecker.h"
 #include "infra/config/ISettingsService.h"
 #include "../core/update/UpdateManager.h"
 #include "../core/common/SettingsController.h"
@@ -79,7 +79,7 @@ MainWindow::MainWindow(infra::config::ISettingsService* settingsService,
       updateInteractionView_(std::make_unique<UpdateInteractionView>(this)),
       themeController_(themeController),
       settingsController_(std::make_unique<core::common::SettingsController>(settingsService)),
-      updateChecker_(std::make_unique<common::UpdateChecker>()),
+      updateChecker_(std::make_unique<core::update::UpdateChecker>()),
       updateManager_(std::make_unique<core::update::UpdateManager>(
           nullptr,
           std::unique_ptr<infra::platform::IPlatformProcessRunner>{},

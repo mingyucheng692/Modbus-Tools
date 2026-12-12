@@ -44,7 +44,6 @@ namespace {
 constexpr int kWrapHysteresisPx = 32;
 constexpr int kToolbarRowPaddingPx = 24;
 constexpr int kAutoReparseDebounceMs = 150;
-constexpr int kPasteHexDigitThreshold = 6;
 constexpr int kMaxBannerSummaryLength = 96;
 
 class HexPastePlainTextEdit final : public QPlainTextEdit {
@@ -78,30 +77,13 @@ QString buildBannerStyleSheet(const QPalette& palette, const QString& objectName
         .arg(border.red()).arg(border.green()).arg(border.blue()).arg(border.alpha());
 }
 
-bool looksLikePasteableFrame(const QString& text) {
-    const QString trimmed = text.trimmed();
-    if (trimmed.contains(QLatin1Char(':'))) {
-        return trimmed.size() >= kPasteHexDigitThreshold;
-    }
-    int hexDigits = 0;
-    for (const QChar ch : trimmed) {
-        const char c = ch.toLatin1();
-        const bool isHex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
-        if (isHex) {
-            ++hexDigits;
-            if (hexDigits >= kPasteHexDigitThreshold) {
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
 } // namespace
 
 namespace modbus = ::modbus;
 using ui::application::analyzer::AnalyzerSettingsSnapshot;
 using ui::application::analyzer::FrameAnalyzerPresenter;
+using ui::application::analyzer::LivePduOutcome;
+using ui::application::analyzer::ManualParseRequest;
 using ui::application::analyzer::MetadataConfigImportResult;
 using ui::widgets::FrameDecodedTableView;
 using ui::widgets::FrameStructureTreeWidget;
@@ -111,8 +93,8 @@ FrameAnalyzerView::FrameAnalyzerView(infra::config::ISettingsService* settingsSe
 {
     presenter_ = new FrameAnalyzerPresenter(this);
     presenter_->setSettingsService(settingsService);
-    connect(presenter_, &FrameAnalyzerPresenter::parseFinished,
-            this, &FrameAnalyzerView::onParseFinished);
+    connect(presenter_, &FrameAnalyzerPresenter::manualParseSettled,
+            this, &FrameAnalyzerView::onManualParseSettled);
 
     setupUi();
     setupTimersAndShortcuts();
@@ -275,7 +257,9 @@ QFrame* FrameAnalyzerView::createLiveBannerPane()
     linkagePauseBtn_ = new QPushButton(banner);
     linkagePauseBtn_->setCheckable(true);
     linkagePauseBtn_->setMinimumHeight(26);
-    connect(linkagePauseBtn_, &QPushButton::clicked, this, [this]() { emit linkagePauseToggled(!isLivePaused_); });
+    connect(linkagePauseBtn_, &QPushButton::clicked, this, [this]() {
+        emit linkagePauseToggled(!(presenter_ && presenter_->isLivePaused()));
+    });
 
     linkageStopBtn_ = new QPushButton(banner);
     linkageStopBtn_->setMinimumHeight(26);
@@ -458,26 +442,26 @@ void FrameAnalyzerView::createHistoryDrawer()
 
 void FrameAnalyzerView::onDecodeTypeChanged(int /*index*/)
 {
-    if (!decodeTypeCombo_ || isUpdatingProgrammatically_) return;
+    if (!decodeTypeCombo_ || !presenter_ || isUpdatingProgrammatically_) return;
     selectedDecodeType_ = static_cast<RegisterDataType>(decodeTypeCombo_->currentData().toInt());
     persistCurrentSettings();
-    const ParseResult& activeResult = (isLiveMode_ && lastLiveResult_.isValid) ? lastLiveResult_ : currentResult_;
+    const ParseResult& activeResult = presenter_->activeResult();
     if (activeResult.isValid) {
         renderResult(activeResult, false);
-    } else if (!isLiveMode_ && inputEditor_ && !inputEditor_->toPlainText().trimmed().isEmpty()) {
+    } else if (!presenter_->isLiveMode() && inputEditor_ && !inputEditor_->toPlainText().trimmed().isEmpty()) {
         onParseClicked();
     }
 }
 
 void FrameAnalyzerView::onRegisterOrderChanged(int index)
 {
-    if (!registerOrderCombo_ || index < 0 || isUpdatingProgrammatically_) return;
+    if (!registerOrderCombo_ || !presenter_ || index < 0 || isUpdatingProgrammatically_) return;
     registerOrder_ = static_cast<::modbus::base::RegisterOrder>(registerOrderCombo_->itemData(index).toInt());
     persistCurrentSettings();
-    const ParseResult& activeResult = (isLiveMode_ && lastLiveResult_.isValid) ? lastLiveResult_ : currentResult_;
+    const ParseResult& activeResult = presenter_->activeResult();
     if (activeResult.isValid) {
         renderResult(activeResult, false);
-    } else if (!isLiveMode_ && inputEditor_ && !inputEditor_->toPlainText().trimmed().isEmpty()) {
+    } else if (!presenter_->isLiveMode() && inputEditor_ && !inputEditor_->toPlainText().trimmed().isEmpty()) {
         onParseClicked();
     }
 }
@@ -498,21 +482,21 @@ void FrameAnalyzerView::onProtocolOrStartAddrChanged()
         return;
     }
     persistCurrentSettings();
-    if (!isLiveMode_ && inputEditor_ && !inputEditor_->toPlainText().trimmed().isEmpty() && autoReparseTimer_) {
+    if (!presenter_->isLiveMode() && inputEditor_ && !inputEditor_->toPlainText().trimmed().isEmpty() && autoReparseTimer_) {
         autoReparseTimer_->start();
     }
 }
 
 void FrameAnalyzerView::onAutoReparseTimeout()
 {
-    if (isLiveMode_ || !inputEditor_ || inputEditor_->toPlainText().trimmed().isEmpty()) return;
+    if (!presenter_ || presenter_->isLiveMode() || !inputEditor_ || inputEditor_->toPlainText().trimmed().isEmpty()) return;
     submitParse(false, false, false);
 }
 
 void FrameAnalyzerView::onInputPasted()
 {
-    if (isLiveMode_ || !inputEditor_) return;
-    if (looksLikePasteableFrame(inputEditor_->toPlainText())) {
+    if (!presenter_ || presenter_->isLiveMode() || !inputEditor_) return;
+    if (FrameAnalyzerPresenter::looksLikePasteableFrame(inputEditor_->toPlainText())) {
         submitParse(true, true, false);
     }
 }
@@ -575,7 +559,8 @@ void FrameAnalyzerView::pasteAndParseFromText(const QString& text)
 {
     const QString trimmed = text.trimmed();
     if (trimmed.isEmpty()) {
-        cancelPendingManualParse();
+        if (presenter_) presenter_->cancelPendingManualParse();
+        setManualActionButtonsEnabled(true);
         setSummaryStrip(tr("Clipboard is empty"), SummaryTone::Error);
         return;
     }
@@ -595,7 +580,7 @@ void FrameAnalyzerView::onPasteAndParseClicked()
 
 void FrameAnalyzerView::loadAndParseHex(const QString& hex)
 {
-    const bool wasLive = isLiveMode_;
+    const bool wasLive = presenter_ && presenter_->isLiveMode();
     exitLiveMode();
     if (wasLive) {
         emit linkageStopRequested();
@@ -611,33 +596,24 @@ void FrameAnalyzerView::loadAndParseHex(const QString& hex)
     onParseClicked();
 }
 
-void FrameAnalyzerView::cancelPendingManualParse()
+void FrameAnalyzerView::setManualActionButtonsEnabled(bool enabled)
 {
-    pendingRequests_.clear();
-    if (presenter_) {
-        (void)presenter_->nextRequestId();
-    }
-    parseInProgress_ = false;
-    if (parseBtn_) parseBtn_->setEnabled(true);
-    if (pasteAndParseBtn_) pasteAndParseBtn_->setEnabled(true);
+    if (parseBtn_) parseBtn_->setEnabled(enabled);
+    if (pasteAndParseBtn_) pasteAndParseBtn_->setEnabled(enabled);
 }
 
 void FrameAnalyzerView::onClearClicked()
 {
-    const bool wasLive = isLiveMode_;
+    const bool wasLive = presenter_ && presenter_->isLiveMode();
     if (autoReparseTimer_) autoReparseTimer_->stop();
-    cancelPendingManualParse();
-    currentResult_ = ParseResult{};
-    lastLiveResult_ = ParseResult{};
+    if (presenter_) (void)presenter_->resetSession(true);
+    setManualActionButtonsEnabled(true);
     if (inputEditor_) inputEditor_->clear();
     clearResult();
     if (wasLive) emit linkageStopRequested();
 }
 
-void FrameAnalyzerView::onParseClicked()
-{
-    submitParse(true, true, true);
-}
+void FrameAnalyzerView::onParseClicked() { submitParse(true, true, true); }
 
 void FrameAnalyzerView::submitParse(bool recordHistory, bool autoSelectTab, bool lockActionButtons)
 {
@@ -645,10 +621,13 @@ void FrameAnalyzerView::submitParse(bool recordHistory, bool autoSelectTab, bool
     if (autoReparseTimer_) autoReparseTimer_->stop();
 
     QString validationError;
-    const ProtocolType type = protocolCombo_->currentData().value<ProtocolType>();
-    if (!presenter_->submitManualParse(inputEditor_->toPlainText(), type, startAddrEdit_->text(),
-                                       registerOrder_, &validationError)) {
-        cancelPendingManualParse();
+    const ManualParseRequest request{
+        inputEditor_->toPlainText(),
+        protocolCombo_->currentData().value<ProtocolType>(),
+        startAddrEdit_->text(), registerOrder_, recordHistory, autoSelectTab
+    };
+    if (!presenter_->submitManualParse(request, &validationError)) {
+        setManualActionButtonsEnabled(true);
         if (structureTree_) structureTree_->clearTree();
         if (dataTable_) dataTable_->clearTable();
         updateResetButtonState(0, dataTable_ ? dataTable_->hasCustomTypes() : false);
@@ -656,39 +635,23 @@ void FrameAnalyzerView::submitParse(bool recordHistory, bool autoSelectTab, bool
         return;
     }
 
-    pendingRequests_.insert(presenter_->latestRequestId(), PendingRequestOptions{recordHistory, autoSelectTab});
-    parseInProgress_ = true;
     setSummaryStrip(tr("Parsing..."), SummaryTone::Neutral);
-    if (lockActionButtons) {
-        if (parseBtn_) parseBtn_->setEnabled(false);
-        if (pasteAndParseBtn_) pasteAndParseBtn_->setEnabled(false);
-    }
+    if (lockActionButtons) setManualActionButtonsEnabled(false);
 }
 
-void FrameAnalyzerView::onParseFinished(const ParseResult& result, quint64 requestId)
+void FrameAnalyzerView::onManualParseSettled(const ParseResult& result, bool autoSelectTab, bool historyUpdated)
 {
-    const PendingRequestOptions options = pendingRequests_.take(requestId);
-    if (!presenter_ || isLiveMode_ || requestId != presenter_->latestRequestId()) return;
-
-    parseInProgress_ = false;
-    if (parseBtn_) parseBtn_->setEnabled(true);
-    if (pasteAndParseBtn_) pasteAndParseBtn_->setEnabled(true);
-
-    currentResult_ = result;
-    renderResult(result, options.autoSelectTab);
-    if (result.isValid && options.recordHistory) {
-        presenter_->recordHistory(result);
-        refreshHistoryList();
-    }
+    setManualActionButtonsEnabled(true);
+    renderResult(result, autoSelectTab);
+    if (historyUpdated) refreshHistoryList();
 }
 
 void FrameAnalyzerView::onHistorySelectionChanged(int row)
 {
     if (!presenter_) return;
-    const auto entry = presenter_->historyEntryAt(row);
-    if (!entry.has_value()) return;
-    currentResult_ = *entry;
-    renderResult(currentResult_, true);
+    if (const auto entry = presenter_->selectHistoryEntry(row); entry.has_value()) {
+        renderResult(*entry, true);
+    }
 }
 
 void FrameAnalyzerView::onClearHistoryClicked()
@@ -833,12 +796,13 @@ void FrameAnalyzerView::renderStructureTree(const ParseResult& result, bool live
 void FrameAnalyzerView::applySmartTabRouting(const ParseResult& result, bool autoSelectTab)
 {
     if (!resultTabs_) return;
-    resultTabs_->setTabEnabled(0, !isLiveMode_);
+    const bool liveMode = presenter_ && presenter_->isLiveMode();
+    resultTabs_->setTabEnabled(0, !liveMode);
     resultTabs_->setTabText(0, tr("Structure"));
     resultTabs_->setTabToolTip(
-        0, isLiveMode_ ? tr("Protocol frame structure is unavailable in Live Mode") : QString());
+        0, liveMode ? tr("Protocol frame structure is unavailable in Live Mode") : QString());
 
-    if (isLiveMode_) {
+    if (liveMode) {
         resultTabs_->setCurrentIndex(1);
         return;
     }
@@ -855,7 +819,8 @@ void FrameAnalyzerView::renderResult(const ParseResult& result, bool autoSelectT
     if (dataTable_) dataTable_->clearTable();
     if (!presenter_) return;
 
-    currentSummary_ = presenter_->buildSummary(result, isLiveMode_);
+    const bool liveMode = presenter_->isLiveMode();
+    currentSummary_ = presenter_->buildSummary(result, liveMode);
     applySmartTabRouting(result, autoSelectTab);
 
     if (!result.isValid) {
@@ -867,14 +832,14 @@ void FrameAnalyzerView::renderResult(const ParseResult& result, bool autoSelectT
         return;
     }
 
-    renderStructureTree(result, isLiveMode_);
+    renderStructureTree(result, liveMode);
     if (dataTable_) {
         dataTable_->renderData(result, selectedDecodeType_, registerOrder_, addressBase_);
     }
 
     updateResetButtonState();
     const QString stripText = formatSummaryStripText(currentSummary_);
-    const SummaryTone tone = isLiveMode_
+    const SummaryTone tone = liveMode
         ? SummaryTone::Success
         : ((currentSummary_.isException || currentSummary_.hasWarnings) ? SummaryTone::Warning : SummaryTone::Success);
     setSummaryStrip(stripText, tone, currentSummary_.statusLineText);
@@ -906,17 +871,15 @@ void FrameAnalyzerView::setTopMode(bool liveMode)
 
 void FrameAnalyzerView::clearResult()
 {
-    const bool wasLive = isLiveMode_;
-    isLiveMode_ = false;
-    isLivePaused_ = false;
+    const auto retainedLive = presenter_ ? presenter_->resetSession(false) : std::nullopt;
+    setManualActionButtonsEnabled(true);
     setTopMode(false);
     setLivePaused(false);
     currentSummary_ = FrameSummaryData{};
     setSummaryStrip(tr("Ready"), SummaryTone::Neutral);
 
-    if (wasLive && lastLiveResult_.isValid) {
-        currentResult_ = lastLiveResult_;
-        renderResult(lastLiveResult_, false);
+    if (retainedLive.has_value()) {
+        renderResult(*retainedLive, false);
     } else {
         if (dataTable_) dataTable_->clearTable();
         if (structureTree_) structureTree_->clearTree();
@@ -933,31 +896,22 @@ QMap<uint16_t, DataMetadata> FrameAnalyzerView::metadataSnapshot() const
 void FrameAnalyzerView::processLivePdu(const ::modbus::base::Pdu& pdu, ProtocolType protocol, uint16_t addr)
 {
     if (!presenter_) return;
-    if (parseInProgress_) {
-        cancelPendingManualParse();
-    }
-    isLiveMode_ = true;
+    const LivePduOutcome outcome = presenter_->handleLivePdu(pdu, protocol, addr);
+    setManualActionButtonsEnabled(true);
     setTopMode(true);
-
-    const ParseResult result = presenter_->parseLivePdu(pdu, protocol, addr);
-    const FrameSummaryData summary = presenter_->buildSummary(result, true);
     if (liveProtocolBadge_) {
-        liveProtocolBadge_->setText(tr("LIVE: %1").arg(summary.protocolText));
+        liveProtocolBadge_->setText(tr("LIVE: %1").arg(outcome.summary.protocolText));
     }
-
-    lastLiveResult_ = result;
-    if (!isLivePaused_) {
-        const auto capability = presenter_->evaluateCapability(result);
-        const bool hasPayload = !result.dataItems.isEmpty()
-            && (!result.dataItems[0].rawBytes.isEmpty() || result.dataItems[0].value.isValid());
-        if (hasPayload || capability.registerCount > 0) {
-            renderResult(result, true);
-        } else {
-            currentSummary_ = summary;
-            applySmartTabRouting(result, true);
-            renderStructureTree(result, true);
-            setSummaryStrip(formatSummaryStripText(summary), SummaryTone::Success, summary.statusLineText);
-        }
+    if (!outcome.shouldUpdateDisplay) {
+        return;
+    }
+    if (outcome.shouldRenderFullTable) {
+        renderResult(outcome.result, true);
+    } else {
+        currentSummary_ = outcome.summary;
+        applySmartTabRouting(outcome.result, true);
+        renderStructureTree(outcome.result, true);
+        setSummaryStrip(formatSummaryStripText(outcome.summary), SummaryTone::Success, outcome.summary.statusLineText);
     }
 }
 
@@ -970,15 +924,16 @@ void FrameAnalyzerView::updateAddressBase(::modbus::address::AddressBase base)
 {
     if (addressBase_ == base) return;
     addressBase_ = base;
-    const ParseResult& activeResult = (isLiveMode_ && lastLiveResult_.isValid) ? lastLiveResult_ : currentResult_;
-    if (activeResult.isValid) {
-        renderResult(activeResult, false);
+    if (presenter_ && presenter_->activeResult().isValid) {
+        renderResult(presenter_->activeResult(), false);
     }
 }
 
 void FrameAnalyzerView::setLivePaused(bool paused)
 {
-    isLivePaused_ = paused;
+    if (presenter_) {
+        presenter_->setLivePaused(paused);
+    }
     if (linkagePauseBtn_) {
         const QSignalBlocker blocker(linkagePauseBtn_);
         linkagePauseBtn_->setChecked(paused);
@@ -1107,7 +1062,7 @@ void FrameAnalyzerView::applyThemeStyles()
     if (parseBtn_) parseBtn_->setStyleSheet(ui::common::theme_ui::primaryActionStyleSheet(pal));
     if (linkageStopBtn_) linkageStopBtn_->setStyleSheet(ui::common::theme_ui::checkableToggleStyleSheet(pal, ui::common::theme_ui::ToggleTone::Danger));
     if (historyToggleBtn_) historyToggleBtn_->setStyleSheet(ui::common::theme_ui::checkableToggleStyleSheet(pal, ui::common::theme_ui::ToggleTone::Info));
-    setLivePaused(isLivePaused_);
+    setLivePaused(presenter_ && presenter_->isLivePaused());
 }
 
 void FrameAnalyzerView::resizeEvent(QResizeEvent* event)
@@ -1195,10 +1150,12 @@ void FrameAnalyzerView::retranslateResultControls()
     if (historyClearBtn_) historyClearBtn_->setText(tr("Clear"));
     if (liveTipLabel_) liveTipLabel_->setText(tr("Tip: \"Pause\" to edit description"));
     if (linkageStopBtn_) linkageStopBtn_->setText(tr("Stop Link"));
-    if (linkagePauseBtn_) linkagePauseBtn_->setText(isLivePaused_ ? tr("Resume Refresh") : tr("Pause Refresh"));
+    const bool liveMode = presenter_ && presenter_->isLiveMode();
+    const bool livePaused = presenter_ && presenter_->isLivePaused();
+    if (linkagePauseBtn_) linkagePauseBtn_->setText(livePaused ? tr("Resume Refresh") : tr("Pause Refresh"));
     if (resultTabs_) {
         resultTabs_->setTabText(0, tr("Structure"));
-        resultTabs_->setTabToolTip(0, isLiveMode_ ? tr("Protocol frame structure is unavailable in Live Mode") : QString());
+        resultTabs_->setTabToolTip(0, liveMode ? tr("Protocol frame structure is unavailable in Live Mode") : QString());
         resultTabs_->setTabText(1, tr("Decoded Data"));
     }
     if (structureTree_) structureTree_->retranslateUi();
@@ -1208,16 +1165,18 @@ void FrameAnalyzerView::retranslateResultControls()
 void FrameAnalyzerView::retranslateDynamicStatus()
 {
     if (!presenter_) return;
-    if (isLiveMode_) {
-        const auto summary = presenter_->buildSummary(lastLiveResult_, true);
+    if (presenter_->isLiveMode()) {
+        const ParseResult& liveResult = presenter_->lastLiveResult();
+        const auto summary = presenter_->buildSummary(liveResult, true);
         if (liveProtocolBadge_) liveProtocolBadge_->setText(tr("LIVE: %1").arg(summary.protocolText));
-        if (lastLiveResult_.isValid) renderResult(lastLiveResult_, false);
-    } else if (!parseInProgress_) {
-        if (currentResult_.isValid) {
-            renderResult(currentResult_, false);
+        if (liveResult.isValid) renderResult(liveResult, false);
+    } else if (!presenter_->isParsing()) {
+        const ParseResult& cur = presenter_->currentResult();
+        if (cur.isValid) {
+            renderResult(cur, false);
         } else {
-            const QString fallback = currentResult_.error.isEmpty() ? tr("Ready") : currentResult_.error;
-            setSummaryStrip(fallback, currentResult_.error.isEmpty() ? SummaryTone::Neutral : SummaryTone::Error);
+            const QString fallback = cur.error.isEmpty() ? tr("Ready") : cur.error;
+            setSummaryStrip(fallback, cur.error.isEmpty() ? SummaryTone::Neutral : SummaryTone::Error);
         }
     }
     updateResetButtonState();

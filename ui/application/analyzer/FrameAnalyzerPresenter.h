@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <QHash>
 #include <QList>
 #include <QMap>
 #include <QObject>
@@ -27,6 +28,29 @@ class FrameParseWorker;
 }
 
 namespace ui::application::analyzer {
+
+enum class AnalyzerMode {
+    ManualIdle,
+    ManualParsing,
+    LiveActive,
+    LivePaused
+};
+
+struct ManualParseRequest {
+    QString rawInput;
+    ::modbus::parser::ProtocolType protocol = ::modbus::parser::ProtocolType::Unknown;
+    QString startAddressText;
+    ::modbus::base::RegisterOrder order = ::modbus::base::RegisterOrder::ABCD;
+    bool recordHistory = true;
+    bool autoSelectTab = true;
+};
+
+struct LivePduOutcome {
+    ::modbus::parser::ParseResult result;
+    ::modbus::analyzer::FrameSummaryData summary;
+    bool shouldUpdateDisplay = false;
+    bool shouldRenderFullTable = false;
+};
 
 struct AnalyzerSettingsSnapshot {
     QString startAddress;
@@ -66,6 +90,7 @@ public:
     [[nodiscard]] static QString normalizeFrameInput(const QString& rawInput);
     [[nodiscard]] static QString formatFrameInput(const QString& rawInput,
                                                   ::modbus::parser::ProtocolType protocol);
+    [[nodiscard]] static bool looksLikePasteableFrame(const QString& text);
 
     [[nodiscard]] AnalyzerSettingsSnapshot loadSettings() const;
     void saveSettings(const AnalyzerSettingsSnapshot& settings) const;
@@ -74,11 +99,33 @@ public:
                                          uint16_t* addressOut,
                                          QString* errorOut = nullptr) const;
 
+    [[nodiscard]] bool submitManualParse(const ManualParseRequest& request,
+                                         QString* errorOut = nullptr);
     [[nodiscard]] bool submitManualParse(const QString& rawInput,
                                          ::modbus::parser::ProtocolType protocol,
                                          const QString& startAddressText,
                                          ::modbus::base::RegisterOrder order,
                                          QString* errorOut = nullptr);
+
+    void cancelPendingManualParse() noexcept;
+    [[nodiscard]] std::optional<::modbus::parser::ParseResult> resetSession(bool clearLastLive);
+    [[nodiscard]] LivePduOutcome handleLivePdu(const ::modbus::base::Pdu& pdu,
+                                               ::modbus::parser::ProtocolType protocol,
+                                               uint16_t startAddress);
+    void setLivePaused(bool paused) noexcept;
+    [[nodiscard]] std::optional<::modbus::parser::ParseResult> selectHistoryEntry(int row);
+
+    [[nodiscard]] AnalyzerMode mode() const noexcept { return mode_; }
+    [[nodiscard]] bool isLiveMode() const noexcept {
+        return mode_ == AnalyzerMode::LiveActive || mode_ == AnalyzerMode::LivePaused;
+    }
+    [[nodiscard]] bool isLivePaused() const noexcept { return mode_ == AnalyzerMode::LivePaused; }
+    [[nodiscard]] bool isParsing() const noexcept { return mode_ == AnalyzerMode::ManualParsing; }
+    [[nodiscard]] const ::modbus::parser::ParseResult& currentResult() const noexcept { return currentResult_; }
+    [[nodiscard]] const ::modbus::parser::ParseResult& lastLiveResult() const noexcept { return lastLiveResult_; }
+    [[nodiscard]] const ::modbus::parser::ParseResult& activeResult() const noexcept {
+        return (isLiveMode() && lastLiveResult_.isValid) ? lastLiveResult_ : currentResult_;
+    }
 
     [[nodiscard]] quint64 nextRequestId() noexcept { return ++latestRequestId_; }
     [[nodiscard]] quint64 latestRequestId() const noexcept { return latestRequestId_; }
@@ -114,8 +161,16 @@ public:
 signals:
     /// Relay of FrameParseWorker::parseFinished, delivered on the GUI thread.
     void parseFinished(::modbus::parser::ParseResult result, quint64 requestId);
+    /// Settled manual parse result after stale-request/mode gating and optional history recording.
+    void manualParseSettled(::modbus::parser::ParseResult result, bool autoSelectTab, bool historyUpdated);
 
 private:
+    struct PendingRequestOptions {
+        bool recordHistory = true;
+        bool autoSelectTab = true;
+    };
+
+    void onWorkerParseFinished(const ::modbus::parser::ParseResult& result, quint64 requestId);
     [[nodiscard]] QString formatHistoryLabel(const ::modbus::parser::ParseResult& result) const;
 
     // Declaration order is load-bearing (reverse destruction): the worker's
@@ -125,6 +180,10 @@ private:
     infra::config::ISettingsService* settingsService_ = nullptr;
     QList<::modbus::parser::ParseResult> historyEntries_;
     quint64 latestRequestId_ = 0;
+    AnalyzerMode mode_ = AnalyzerMode::ManualIdle;
+    QHash<quint64, PendingRequestOptions> pendingRequests_;
+    ::modbus::parser::ParseResult currentResult_;
+    ::modbus::parser::ParseResult lastLiveResult_;
 };
 
 } // namespace ui::application::analyzer

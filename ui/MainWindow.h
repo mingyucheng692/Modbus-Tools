@@ -23,7 +23,7 @@ class QWidget;
 class QToolButton;
 
 namespace core::common { class SettingsController; }
-namespace core::update { class UpdateManager; }
+namespace core::update { class UpdateChecker; class UpdateManager; }
 
 namespace ui {
 enum class MainPage : std::size_t;
@@ -31,7 +31,6 @@ namespace views::modbus { class ModbusPage; }
 namespace views::analyzer { class FrameAnalyzerView; }
 namespace common { class ThemeController; }
 namespace common { class CompactMenuBarStyle; }
-namespace common { class UpdateChecker; }
 namespace shell { class NavigationController; }
 namespace application { class AnalyzerLinkCoordinator; }
 namespace application { class LanguageCoordinator; }
@@ -111,7 +110,7 @@ private:
     common::ThemeController* themeController_ = nullptr;
     std::unique_ptr<shell::NavigationController> navigationController_;
     std::unique_ptr<core::common::SettingsController> settingsController_;
-    std::unique_ptr<common::UpdateChecker> updateChecker_;
+    std::unique_ptr<core::update::UpdateChecker> updateChecker_;
     std::unique_ptr<core::update::UpdateManager> updateManager_;
     std::unique_ptr<application::AnalyzerLinkCoordinator> analyzerLinkCoordinator_;
     std::unique_ptr<application::LanguageCoordinator> languageCoordinator_;

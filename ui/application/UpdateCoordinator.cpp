@@ -3,7 +3,7 @@
 #include "application/UpdateCoordinator.h"
 
 #include "Config.h"
-#include "common/UpdateChecker.h"
+#include "update/UpdateChecker.h"
 #include "../core/common/SettingsController.h"
 #include "../core/update/UpdateCommandTemplate.h"
 #include "../core/update/UpdateManager.h"
@@ -19,7 +19,7 @@ namespace ui::application {
 
 UpdateCoordinator::UpdateCoordinator(IUpdateInteractionView* view,
                                      std::function<void()> requestQuit,
-                                     common::UpdateChecker* updateChecker,
+                                     core::update::UpdateChecker* updateChecker,
                                      core::update::UpdateManager* updateManager,
                                      core::common::SettingsController* settingsController,
                                      QObject* parent)
@@ -35,11 +35,11 @@ UpdateCoordinator::UpdateCoordinator(IUpdateInteractionView* view,
     Q_ASSERT(updateManager_);
     Q_ASSERT(settingsController_);
 
-    connect(updateChecker_, &common::UpdateChecker::updateAvailable,
+    connect(updateChecker_, &core::update::UpdateChecker::updateAvailable,
             this, &UpdateCoordinator::handleUpdateAvailable);
-    connect(updateChecker_, &common::UpdateChecker::noUpdateAvailable,
+    connect(updateChecker_, &core::update::UpdateChecker::noUpdateAvailable,
             this, &UpdateCoordinator::handleNoUpdateAvailable);
-    connect(updateChecker_, &common::UpdateChecker::checkFailed,
+    connect(updateChecker_, &core::update::UpdateChecker::checkFailed,
             this, &UpdateCoordinator::handleCheckFailed);
 
     connect(updateManager_, &core::update::UpdateManager::updateReadyToInstall,
@@ -64,7 +64,7 @@ void UpdateCoordinator::setCurrentLocale(const QString& locale) {
 void UpdateCoordinator::checkForUpdates() {
     if (updateAvailable_ && !pendingUpdateInfo_.latestVersion.isEmpty()) {
         checkingUpdateManually_ = true;
-        promptUpdateAction(common::UpdateChecker::currentVersion());
+        promptUpdateAction(core::update::UpdateChecker::currentVersion());
         return;
     }
 

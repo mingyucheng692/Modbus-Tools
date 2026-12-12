@@ -12,7 +12,7 @@ class MockUpdateCoordinator : public ui::application::UpdateCoordinator {
 public:
     MockUpdateCoordinator(ui::application::IUpdateInteractionView* view,
                           std::function<void()> requestQuit,
-                          ui::common::UpdateChecker* updateChecker,
+                          core::update::UpdateChecker* updateChecker,
                           core::update::UpdateManager* updateManager,
                           core::common::SettingsController* settingsController,
                           QObject* parent = nullptr)

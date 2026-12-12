@@ -2,7 +2,6 @@
 
 #pragma once
 
-#include <QHash>
 #include <QMap>
 #include <QWidget>
 #include <cstdint>
@@ -87,7 +86,7 @@ private slots:
     void onRegisterOrderChanged(int index);
     void onProtocolOrStartAddrChanged();
     void onAutoReparseTimeout();
-    void onParseFinished(const ::modbus::parser::ParseResult& result, quint64 requestId);
+    void onManualParseSettled(const ::modbus::parser::ParseResult& result, bool autoSelectTab, bool historyUpdated);
 
 protected:
     void changeEvent(QEvent* event) override;
@@ -95,11 +94,6 @@ protected:
 
 private:
     enum class SummaryTone { Neutral, Info, Success, Warning, Error };
-
-    struct PendingRequestOptions {
-        bool recordHistory = true;
-        bool autoSelectTab = true;
-    };
 
     void setupUi();
     void setupTimersAndShortcuts();
@@ -114,7 +108,7 @@ private:
     void createConfigMenu();
     void createHistoryDrawer();
     void submitParse(bool recordHistory, bool autoSelectTab, bool lockActionButtons);
-    void cancelPendingManualParse();
+    void setManualActionButtonsEnabled(bool enabled);
     void onInputPasted();
     void retranslateUi();
     void retranslateInputControls();
@@ -201,12 +195,6 @@ private:
     ::modbus::analyzer::RegisterDataType selectedDecodeType_ = ::modbus::analyzer::RegisterDataType::UInt16;
     ::modbus::base::RegisterOrder registerOrder_ = ::modbus::base::RegisterOrder::ABCD;
     ::modbus::address::AddressBase addressBase_ = ::modbus::address::AddressBase::Offset0Based;
-    ::modbus::parser::ParseResult currentResult_;
-    ::modbus::parser::ParseResult lastLiveResult_;
-    QHash<quint64, PendingRequestOptions> pendingRequests_;
-    bool parseInProgress_ = false;
-    bool isLiveMode_ = false;
-    bool isLivePaused_ = false;
     bool isUpdatingProgrammatically_ = false;
 };
 

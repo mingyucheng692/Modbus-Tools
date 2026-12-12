@@ -126,7 +126,7 @@ FrameAnalyzerPresenter::FrameAnalyzerPresenter(QObject* parent)
     parseWorker_->moveToThread(parseThread_.get());
 
     connect(parseWorker_.get(), &::modbus::parser::FrameParseWorker::parseFinished,
-            this, &FrameAnalyzerPresenter::parseFinished);
+            this, &FrameAnalyzerPresenter::onWorkerParseFinished);
 
     parseThread_->start();
 }
@@ -202,6 +202,24 @@ QString FrameAnalyzerPresenter::formatFrameInput(const QString& rawInput, Protoc
     return formatted.toUpper();
 }
 
+bool FrameAnalyzerPresenter::looksLikePasteableFrame(const QString& text) {
+    constexpr int kPasteHexDigitThreshold = 6;
+    const QString trimmed = text.trimmed();
+    if (trimmed.contains(QLatin1Char(':'))) {
+        return trimmed.size() >= kPasteHexDigitThreshold;
+    }
+    int hexDigits = 0;
+    for (const QChar ch : trimmed) {
+        const char c = ch.toLatin1();
+        if ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+            if (++hexDigits >= kPasteHexDigitThreshold) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 AnalyzerSettingsSnapshot FrameAnalyzerPresenter::loadSettings() const {
     AnalyzerSettingsSnapshot snapshot;
     snapshot.startAddress = QString::number(::config::Modbus::kDefaultStandardStartAddress);
@@ -263,13 +281,11 @@ bool FrameAnalyzerPresenter::parseStartAddress(const QString& text,
     return true;
 }
 
-bool FrameAnalyzerPresenter::submitManualParse(const QString& rawInput,
-                                                 ProtocolType protocol,
-                                                 const QString& startAddressText,
-                                                 RegisterOrder order,
+bool FrameAnalyzerPresenter::submitManualParse(const ManualParseRequest& request,
                                                  QString* errorOut) {
-    const QString normalized = normalizeFrameInput(rawInput);
+    const QString normalized = normalizeFrameInput(request.rawInput);
     if (normalized.isEmpty()) {
+        cancelPendingManualParse();
         if (errorOut) {
             *errorOut = tr("Error: Empty input");
         }
@@ -277,13 +293,105 @@ bool FrameAnalyzerPresenter::submitManualParse(const QString& rawInput,
     }
 
     uint16_t startAddr = 0;
-    if (!parseStartAddress(startAddressText, &startAddr, errorOut)) {
+    if (!parseStartAddress(request.startAddressText, &startAddr, errorOut)) {
+        cancelPendingManualParse();
         return false;
     }
 
     const quint64 requestId = nextRequestId();
-    enqueueParse(normalized, protocol, startAddr, order, requestId);
+    pendingRequests_.insert(requestId, PendingRequestOptions{request.recordHistory, request.autoSelectTab});
+    mode_ = AnalyzerMode::ManualParsing;
+    enqueueParse(normalized, request.protocol, startAddr, request.order, requestId);
     return true;
+}
+
+bool FrameAnalyzerPresenter::submitManualParse(const QString& rawInput,
+                                                 ProtocolType protocol,
+                                                 const QString& startAddressText,
+                                                 RegisterOrder order,
+                                                 QString* errorOut) {
+    return submitManualParse(ManualParseRequest{rawInput, protocol, startAddressText, order, true, true}, errorOut);
+}
+
+void FrameAnalyzerPresenter::cancelPendingManualParse() noexcept {
+    pendingRequests_.clear();
+    (void)nextRequestId();
+    if (mode_ == AnalyzerMode::ManualParsing) {
+        mode_ = AnalyzerMode::ManualIdle;
+    }
+}
+
+std::optional<ParseResult> FrameAnalyzerPresenter::resetSession(bool clearLastLive) {
+    const bool wasLive = isLiveMode();
+    cancelPendingManualParse();
+    mode_ = AnalyzerMode::ManualIdle;
+    if (clearLastLive) {
+        currentResult_ = ParseResult{};
+        lastLiveResult_ = ParseResult{};
+        return std::nullopt;
+    }
+    if (wasLive && lastLiveResult_.isValid) {
+        currentResult_ = lastLiveResult_;
+        return currentResult_;
+    }
+    return std::nullopt;
+}
+
+LivePduOutcome FrameAnalyzerPresenter::handleLivePdu(const ::modbus::base::Pdu& pdu,
+                                                     ProtocolType protocol,
+                                                     uint16_t startAddress) {
+    if (mode_ == AnalyzerMode::ManualParsing) {
+        cancelPendingManualParse();
+    }
+    if (mode_ != AnalyzerMode::LivePaused) {
+        mode_ = AnalyzerMode::LiveActive;
+    }
+
+    LivePduOutcome outcome;
+    outcome.result = parseLivePdu(pdu, protocol, startAddress);
+    outcome.summary = buildSummary(outcome.result, true);
+    lastLiveResult_ = outcome.result;
+    outcome.shouldUpdateDisplay = !isLivePaused();
+    if (outcome.shouldUpdateDisplay) {
+        const auto capability = evaluateCapability(outcome.result);
+        const bool hasPayload = !outcome.result.dataItems.isEmpty()
+            && (!outcome.result.dataItems[0].rawBytes.isEmpty() || outcome.result.dataItems[0].value.isValid());
+        outcome.shouldRenderFullTable = (hasPayload || capability.registerCount > 0);
+    }
+    return outcome;
+}
+
+void FrameAnalyzerPresenter::setLivePaused(bool paused) noexcept {
+    if (isLiveMode()) {
+        mode_ = paused ? AnalyzerMode::LivePaused : AnalyzerMode::LiveActive;
+    }
+}
+
+std::optional<ParseResult> FrameAnalyzerPresenter::selectHistoryEntry(int row) {
+    const auto entry = historyEntryAt(row);
+    if (entry.has_value()) {
+        currentResult_ = *entry;
+    }
+    return entry;
+}
+
+void FrameAnalyzerPresenter::onWorkerParseFinished(const ParseResult& result, quint64 requestId) {
+    emit parseFinished(result, requestId);
+
+    const bool hasOptions = pendingRequests_.contains(requestId);
+    const PendingRequestOptions options = pendingRequests_.take(requestId);
+    if (!hasOptions || isLiveMode() || requestId != latestRequestId_) {
+        return;
+    }
+
+    mode_ = AnalyzerMode::ManualIdle;
+    currentResult_ = result;
+    bool historyUpdated = false;
+    if (result.isValid && options.recordHistory) {
+        recordHistory(result);
+        historyUpdated = true;
+    }
+    emit manualParseSettled(result, options.autoSelectTab, historyUpdated);
 }
 
 ParseResult FrameAnalyzerPresenter::parseLivePdu(const ::modbus::base::Pdu& pdu,

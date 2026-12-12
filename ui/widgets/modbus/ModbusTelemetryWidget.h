@@ -139,8 +139,6 @@ private:
     void retranslateUi();
     void retranslateToolbarUi();
     void retranslateInspectorUi();
-    [[nodiscard]] QStringList buildCsvLines() const;
-    [[nodiscard]] bool exportJsonToFile(const QString& filePath, QString* error) const;
 
     TelemetryTableModel* tableModel_ = nullptr;
     QSortFilterProxyModel* proxyModel_ = nullptr;

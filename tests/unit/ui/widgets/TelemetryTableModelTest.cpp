@@ -188,3 +188,26 @@ TEST(TelemetryTableModelTest, DarkMode_AdaptsDirectionAndDerivedStatusColors) {
               QColor(12, 34, 56));
 }
 
+TEST(TelemetryTableModelTest, BuildCsvLinesAndJsonBytes_SerializeAuthoritativeRows) {
+    TelemetryTableModel model;
+    model.setProtocolType(::modbus::parser::ProtocolType::Ascii);
+
+    TelemetryRowView row;
+    row.rowId = model.nextRowId();
+    row.event.timestamp = QDateTime::fromString(QStringLiteral("2026-11-29T08:00:00.123Z"), Qt::ISODateWithMs);
+    row.event.direction = TrafficDirection::Tx;
+    row.event.payload = QByteArrayLiteral(":01030000000AF2\r\n");
+    deriveRowStatus(row);
+    model.appendRows({row});
+
+    const QStringList csv = model.buildCsvLines();
+    ASSERT_EQ(csv.size(), 2);
+    EXPECT_EQ(csv.at(0), QStringLiteral("RowId,Timestamp,Direction,Length,PayloadHex,Status"));
+    EXPECT_TRUE(csv.at(1).contains(QStringLiteral(",TX,")));
+    EXPECT_TRUE(csv.at(1).contains(QStringLiteral(":01030000000AF2")));
+
+    const QByteArray json = model.buildJsonBytes();
+    EXPECT_TRUE(json.contains("\"direction\": \"TX\""));
+    EXPECT_TRUE(json.contains("\"payloadAscii\": \":01030000000AF2\""));
+}
+

@@ -3,7 +3,7 @@
 #include <gtest/gtest.h>
 
 #include "../../../core/update/PlatformReleaseAssetStrategy.h"
-#include "../../../ui/common/UpdateChecker.h"
+#include "../../../core/update/UpdateChecker.h"
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -16,28 +16,28 @@
 TEST(UpdateCheckerPrereleaseGate, UnsetVariableDefaultsToStableChannel)
 {
     qunsetenv("MODBUS_TOOLS_PRERELEASE");
-    EXPECT_FALSE(ui::common::UpdateChecker::includePrereleaseOptIn());
+    EXPECT_FALSE(core::update::UpdateChecker::includePrereleaseOptIn());
 }
 
 TEST(UpdateCheckerPrereleaseGate, ZeroDisablesPrereleaseChannel)
 {
     qputenv("MODBUS_TOOLS_PRERELEASE", "0");
-    EXPECT_FALSE(ui::common::UpdateChecker::includePrereleaseOptIn());
+    EXPECT_FALSE(core::update::UpdateChecker::includePrereleaseOptIn());
     qputenv("MODBUS_TOOLS_PRERELEASE", "false");
-    EXPECT_FALSE(ui::common::UpdateChecker::includePrereleaseOptIn());
+    EXPECT_FALSE(core::update::UpdateChecker::includePrereleaseOptIn());
     qputenv("MODBUS_TOOLS_PRERELEASE", "");
-    EXPECT_FALSE(ui::common::UpdateChecker::includePrereleaseOptIn());
+    EXPECT_FALSE(core::update::UpdateChecker::includePrereleaseOptIn());
 }
 
 TEST(UpdateCheckerPrereleaseGate, OneAndTrueEnablePrereleaseChannel)
 {
     qputenv("MODBUS_TOOLS_PRERELEASE", "1");
-    EXPECT_TRUE(ui::common::UpdateChecker::includePrereleaseOptIn());
+    EXPECT_TRUE(core::update::UpdateChecker::includePrereleaseOptIn());
     qputenv("MODBUS_TOOLS_PRERELEASE", "true");
-    EXPECT_TRUE(ui::common::UpdateChecker::includePrereleaseOptIn());
+    EXPECT_TRUE(core::update::UpdateChecker::includePrereleaseOptIn());
     // Case-insensitive opt-in values.
     qputenv("MODBUS_TOOLS_PRERELEASE", "TRUE");
-    EXPECT_TRUE(ui::common::UpdateChecker::includePrereleaseOptIn());
+    EXPECT_TRUE(core::update::UpdateChecker::includePrereleaseOptIn());
 }
 
 TEST(UpdateCheckerPrereleaseGate, RestoresEnvironmentAfterTests)
@@ -143,9 +143,9 @@ TEST(UpdateCheckerAssetSelection, ForeignPlatformAssetsFallBackToReleasePage)
 
 TEST(UpdateCheckerPayloadHandling, MalformedAndNonArrayPayloadsEmitCheckFailed)
 {
-    ui::common::UpdateChecker checker;
-    QSignalSpy failedSpy(&checker, &ui::common::UpdateChecker::checkFailed);
-    QSignalSpy noUpdateSpy(&checker, &ui::common::UpdateChecker::noUpdateAvailable);
+    core::update::UpdateChecker checker;
+    QSignalSpy failedSpy(&checker, &core::update::UpdateChecker::checkFailed);
+    QSignalSpy noUpdateSpy(&checker, &core::update::UpdateChecker::noUpdateAvailable);
 
     checker.handleReleasesPayload(QByteArrayLiteral("{invalid json"));
     EXPECT_EQ(failedSpy.count(), 1);
@@ -164,7 +164,7 @@ TEST(UpdateCheckerPayloadHandling, MalformedAndNonArrayPayloadsEmitCheckFailed)
 
 TEST(UpdateCheckerInFlightGuard, DuplicateCheckWhileInFlightIsIgnored)
 {
-    ui::common::UpdateChecker checker;
+    core::update::UpdateChecker checker;
     EXPECT_FALSE(checker.isCheckInProgress());
 
     checker.checkForUpdates();

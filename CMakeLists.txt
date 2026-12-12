@@ -266,13 +266,15 @@ endif()
 
 # Update checks always query the full releases list; the prerelease filter is
 # applied at runtime via the MODBUS_TOOLS_PRERELEASE environment variable (see
-# ui::common::UpdateChecker::includePrereleaseOptIn()), replacing the retired
+# core::update::UpdateChecker::includePrereleaseOptIn()), replacing the retired
 # MODBUS_TOOLS_INCLUDE_PRERELEASE compile-time option so that the channel
 # choice is no longer permanently burned into the binary.
 set(MODBUS_TOOLS_RELEASES_API_URL "https://api.github.com/repos/mingyucheng692/Modbus-Tools/releases")
 set(MODBUS_TOOLS_RELEASES_PAGE_URL "https://github.com/mingyucheng692/Modbus-Tools/releases")
 
 target_compile_definitions(core PRIVATE
+    MODBUS_TOOLS_APP_VERSION="${PROJECT_VERSION}"
+    MODBUS_TOOLS_RELEASES_API_URL="${MODBUS_TOOLS_RELEASES_API_URL}"
     MODBUS_TOOLS_RELEASES_PAGE_URL="${MODBUS_TOOLS_RELEASES_PAGE_URL}"
     MODBUS_TOOLS_PLATFORM="${MODBUS_TOOLS_PLATFORM}"
     MODBUS_TOOLS_UPDATER_SHA256="${MODBUS_TOOLS_UPDATER_SHA256}"

@@ -13,7 +13,7 @@ namespace core::common {
 class SettingsController;
 }
 
-namespace ui::common {
+namespace core::update {
 class UpdateChecker;
 }
 
@@ -61,7 +61,7 @@ public:
     // requestQuit: Callback invoked on GUI thread after updater launch; target must outlive coordinator.
     explicit UpdateCoordinator(IUpdateInteractionView* view,
                                std::function<void()> requestQuit,
-                               common::UpdateChecker* updateChecker,
+                               core::update::UpdateChecker* updateChecker,
                                core::update::UpdateManager* updateManager,
                                core::common::SettingsController* settingsController,
                                QObject* parent = nullptr);
@@ -88,7 +88,7 @@ private:
 
     IUpdateInteractionView* view_ = nullptr;
     std::function<void()> requestQuit_;
-    common::UpdateChecker* updateChecker_ = nullptr;
+    core::update::UpdateChecker* updateChecker_ = nullptr;
     core::update::UpdateManager* updateManager_ = nullptr;
     core::common::SettingsController* settingsController_ = nullptr;
     QString currentLocale_ = QStringLiteral("en_US");

@@ -129,3 +129,49 @@ TEST(FrameAnalyzerPresenterTest, NormalizeFormatSettingsHistoryAndLegacyConfigBo
     ASSERT_TRUE(imported.defaultDecodeType.has_value());
     EXPECT_EQ(*imported.defaultDecodeType, modbus::analyzer::RegisterDataType::Int16);
 }
+
+TEST(FrameAnalyzerPresenterTest, AnalyzerModeTransitionsAndStaleRequestGating) {
+    using ui::application::analyzer::AnalyzerMode;
+    using ui::application::analyzer::ManualParseRequest;
+
+    FrameAnalyzerPresenter presenter;
+    EXPECT_EQ(presenter.mode(), AnalyzerMode::ManualIdle);
+    EXPECT_TRUE(FrameAnalyzerPresenter::looksLikePasteableFrame(QStringLiteral("01 03 00 00")));
+    EXPECT_FALSE(FrameAnalyzerPresenter::looksLikePasteableFrame(QStringLiteral("01 03")));
+
+    QSignalSpy settledSpy(&presenter, &FrameAnalyzerPresenter::manualParseSettled);
+    QSignalSpy rawSpy(&presenter, &FrameAnalyzerPresenter::parseFinished);
+
+    QString error;
+    ASSERT_TRUE(presenter.submitManualParse(
+        ManualParseRequest{QStringLiteral("01 03 02 00 64 B9 AF"), ProtocolType::Rtu, QStringLiteral("0"), RegisterOrder::ABCD, true, true},
+        &error));
+    EXPECT_EQ(presenter.mode(), AnalyzerMode::ManualParsing);
+
+    // Live PDU supersedes in-flight manual parse and switches mode to LiveActive.
+    const ::modbus::base::Pdu livePdu(FunctionCode::ReadHoldingRegisters, QByteArray::fromHex("04006400C8"));
+    const auto outcome = presenter.handleLivePdu(livePdu, ProtocolType::Rtu, 10);
+    EXPECT_EQ(presenter.mode(), AnalyzerMode::LiveActive);
+    EXPECT_TRUE(outcome.shouldUpdateDisplay);
+    EXPECT_TRUE(outcome.shouldRenderFullTable);
+
+    // Old worker parse finishes later: raw relay fires, but settled UI signal must NOT fire.
+    ASSERT_TRUE(waitForSpyCount(rawSpy, 1));
+    EXPECT_EQ(settledSpy.count(), 0);
+
+    // Pause / resume and exit live retains lastLiveResult as currentResult.
+    presenter.setLivePaused(true);
+    EXPECT_EQ(presenter.mode(), AnalyzerMode::LivePaused);
+    const auto pausedOutcome = presenter.handleLivePdu(livePdu, ProtocolType::Rtu, 10);
+    EXPECT_FALSE(pausedOutcome.shouldUpdateDisplay);
+
+    const auto retained = presenter.resetSession(false);
+    EXPECT_EQ(presenter.mode(), AnalyzerMode::ManualIdle);
+    ASSERT_TRUE(retained.has_value());
+    EXPECT_TRUE(retained->isValid);
+    EXPECT_TRUE(presenter.currentResult().isValid);
+
+    const auto cleared = presenter.resetSession(true);
+    EXPECT_FALSE(cleared.has_value());
+    EXPECT_FALSE(presenter.currentResult().isValid);
+}
