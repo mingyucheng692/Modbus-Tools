@@ -84,7 +84,7 @@ void SettingsService::sync() {
 void SettingsService::initializeDefaults() {
     using namespace core::common::settings_keys;
 
-    defaults_.insert(kAppLanguage, QStringLiteral("system"));
+    defaults_.insert(kAppLanguage, QString::fromLatin1(::config::App::kLocaleSystem));
     defaults_.insert(kAppThemeMode, QStringLiteral("auto"));
     defaults_.insert(kAppNavigationCollapsed, false);
     defaults_.insert(kAppUpdateCheckFrequency, QStringLiteral("startup"));

@@ -33,8 +33,10 @@ void AppLifecycleCoordinator::restoreFromSettings() {
     view_->restoreWindowState(settingsController_->mainWindowState());
     view_->setNavigationCollapsed(settingsController_->navigationCollapsed());
 
-    if (const auto savedLogLevel = settingsController_->logLevel(); savedLogLevel.has_value()) {
-        logging::SetLogLevel(static_cast<spdlog::level::level_enum>(*savedLogLevel));
+    if (!logging::HasEnvLogLevelOverride()) {
+        if (const auto savedLogLevel = settingsController_->logLevel(); savedLogLevel.has_value()) {
+            logging::SetLogLevel(static_cast<spdlog::level::level_enum>(*savedLogLevel));
+        }
     }
 
     int timeoutMs = 0;
@@ -48,17 +50,20 @@ void AppLifecycleCoordinator::restoreFromSettings() {
 bool AppLifecycleCoordinator::finalizeStartup() {
     core::update::UpdateManager::cleanupUpdateArtifacts();
 
+    if (!settingsController_->disclaimerAccepted()) {
+        const DisclaimerResult result = view_->showDisclaimerDialog();
+        if (!result.accepted) {
+            return false;
+        }
+        settingsController_->setDisclaimerAccepted(true);
+        if (result.chosenLocale.has_value() && !result.chosenLocale->isEmpty()) {
+            onLanguageSelected(*result.chosenLocale);
+        }
+    }
+
     if (updateCoordinator_) {
         updateCoordinator_->refreshIndicators();
         updateCoordinator_->triggerAutoCheckIfNeeded();
-    }
-
-    if (!settingsController_->disclaimerAccepted()) {
-        if (view_->showDisclaimerDialog()) {
-            settingsController_->setDisclaimerAccepted(true);
-        } else {
-            return false;
-        }
     }
     return true;
 }
@@ -75,7 +80,7 @@ bool AppLifecycleCoordinator::initialize() {
     restoreFromSettings();
     languageCoordinator_->initialize();
     if (updateCoordinator_) {
-        updateCoordinator_->setCurrentLocale(languageCoordinator_->currentLocale());
+        updateCoordinator_->setCurrentLocale(languageCoordinator_->effectiveLocale());
     }
     view_->retranslateUi(languageCoordinator_->effectiveLocale());
     return finalizeStartup();
@@ -96,7 +101,7 @@ void AppLifecycleCoordinator::onCheckForUpdatesRequested() {
 void AppLifecycleCoordinator::onLanguageSelected(const QString& locale) {
     languageCoordinator_->applyLanguage(locale);
     if (updateCoordinator_) {
-        updateCoordinator_->setCurrentLocale(languageCoordinator_->currentLocale());
+        updateCoordinator_->setCurrentLocale(languageCoordinator_->effectiveLocale());
     }
     view_->retranslateUi(languageCoordinator_->effectiveLocale());
 }

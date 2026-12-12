@@ -397,9 +397,10 @@ void MainWindow::openAboutDialog() {
     dialog.exec();
 }
 
-bool MainWindow::showDisclaimerDialog() {
-    widgets::DisclaimerDialog dialog(this);
-    return dialog.exec() == QDialog::Accepted;
+application::DisclaimerResult MainWindow::showDisclaimerDialog() {
+    widgets::DisclaimerDialog dialog(this, widgets::DisclaimerDialog::Mode::FirstLaunch);
+    const bool accepted = (dialog.exec() == QDialog::Accepted);
+    return {accepted, accepted ? dialog.chosenLocale() : std::nullopt};
 }
 
 void MainWindow::requestQuit() {

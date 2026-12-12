@@ -8,13 +8,89 @@
 #include <QApplication>
 #include <QLibraryInfo>
 #include <QLocale>
+#include <array>
 #include <spdlog/spdlog.h>
 
 namespace ui::application {
 
+namespace {
+
+constexpr std::array<LanguageDescriptor, 4> kSupportedLanguages = {{
+    {QLatin1StringView(config::App::kLocaleSystem), nullptr, {}, {}},
+    {QLatin1StringView(config::App::kLocaleEn), "English", {}, {}},
+    {QLatin1StringView(config::App::kLocaleZhCn),
+     "简体中文",
+     QLatin1StringView("qtbase_zh_CN"),
+     QLatin1StringView("Modbus-Tools_zh_CN.qm")},
+    {QLatin1StringView(config::App::kLocaleZhTw),
+     "繁體中文",
+     QLatin1StringView("qtbase_zh_TW"),
+     QLatin1StringView("Modbus-Tools_zh_TW.qm")},
+}};
+
+QString matchUiLanguageTag(const QString& rawTag) {
+    QString normalized = rawTag.trimmed();
+    normalized.replace(QLatin1Char('_'), QLatin1Char('-'));
+    const QStringList parts = normalized.toLower().split(QLatin1Char('-'), Qt::SkipEmptyParts);
+    if (parts.isEmpty()) {
+        return {};
+    }
+
+    if (parts.first() == QLatin1StringView("zh")) {
+        for (int i = 1; i < parts.size(); ++i) {
+            const QString& subtag = parts.at(i);
+            if (subtag == QLatin1StringView("hant") ||
+                subtag == QLatin1StringView("tw") ||
+                subtag == QLatin1StringView("hk") ||
+                subtag == QLatin1StringView("mo")) {
+                return QString::fromLatin1(config::App::kLocaleZhTw);
+            }
+            if (subtag == QLatin1StringView("hans") ||
+                subtag == QLatin1StringView("cn") ||
+                subtag == QLatin1StringView("sg")) {
+                return QString::fromLatin1(config::App::kLocaleZhCn);
+            }
+        }
+        return QString::fromLatin1(config::App::kLocaleZhCn);
+    }
+
+    if (parts.first() == QLatin1StringView("en")) {
+        return QString::fromLatin1(config::App::kLocaleEn);
+    }
+    return {};
+}
+
+QString resolveLocaleFallback(const QLocale& locale) {
+    if (locale.language() == QLocale::Chinese) {
+        if (locale.script() == QLocale::TraditionalChineseScript ||
+            locale.territory() == QLocale::Taiwan ||
+            locale.territory() == QLocale::HongKong ||
+            locale.territory() == QLocale::Macau) {
+            return QString::fromLatin1(config::App::kLocaleZhTw);
+        }
+        return QString::fromLatin1(config::App::kLocaleZhCn);
+    }
+    return QString::fromLatin1(config::App::kLocaleEn);
+}
+
+} // namespace
+
 LanguageCoordinator::LanguageCoordinator(core::common::SettingsController* settingsController)
     : settingsController_(settingsController) {
     Q_ASSERT(settingsController_);
+}
+
+std::span<const LanguageDescriptor> LanguageCoordinator::supportedLanguages() noexcept {
+    return kSupportedLanguages;
+}
+
+const LanguageDescriptor* LanguageCoordinator::findLanguageDescriptor(QStringView locale) noexcept {
+    for (const auto& entry : kSupportedLanguages) {
+        if (locale == entry.code) {
+            return &entry;
+        }
+    }
+    return nullptr;
 }
 
 void LanguageCoordinator::initialize() {
@@ -29,23 +105,20 @@ void LanguageCoordinator::applyLanguage(const QString& locale) {
     effectiveLocale_ = effectiveAppLocale(currentLocale_);
     settingsController_->setLanguage(currentLocale_);
 
-    if (effectiveLocale_ == config::App::kLocaleZhCn) {
-        if (qtTranslator_.load(QStringLiteral("qtbase_zh_CN"), QLibraryInfo::path(QLibraryInfo::TranslationsPath))) {
-            qApp->installTranslator(&qtTranslator_);
-        }
-        if (loadAppTranslation(appTranslator_, translationFileNameForLocale(effectiveLocale_))) {
-            qApp->installTranslator(&appTranslator_);
-        }
+    const LanguageDescriptor* descriptor = findLanguageDescriptor(effectiveLocale_);
+    if (!descriptor) {
         return;
     }
 
-    if (effectiveLocale_ == config::App::kLocaleZhTw) {
-        if (qtTranslator_.load(QStringLiteral("qtbase_zh_TW"), QLibraryInfo::path(QLibraryInfo::TranslationsPath))) {
+    if (!descriptor->qtBaseName.isEmpty()) {
+        if (qtTranslator_.load(QString(descriptor->qtBaseName),
+                               QLibraryInfo::path(QLibraryInfo::TranslationsPath))) {
             qApp->installTranslator(&qtTranslator_);
         }
-        if (loadAppTranslation(appTranslator_, translationFileNameForLocale(effectiveLocale_))) {
-            qApp->installTranslator(&appTranslator_);
-        }
+    }
+    if (!descriptor->appQmFileName.isEmpty() &&
+        loadAppTranslation(appTranslator_, QString(descriptor->appQmFileName))) {
+        qApp->installTranslator(&appTranslator_);
     }
 }
 
@@ -59,42 +132,42 @@ QString LanguageCoordinator::effectiveLocale() const {
 
 QString LanguageCoordinator::normalizedAppLocale(QString locale) {
     locale = locale.trimmed();
-    if (locale == QLatin1String(config::App::kLocaleEn) ||
-        locale == QLatin1String(config::App::kLocaleZhCn) ||
-        locale == QLatin1String(config::App::kLocaleZhTw) ||
-        locale == QStringLiteral("system")) {
+    if (findLanguageDescriptor(locale) != nullptr) {
         return locale;
     }
-    return QStringLiteral("system");
+    return QString::fromLatin1(config::App::kLocaleSystem);
 }
 
 QString LanguageCoordinator::effectiveAppLocale(const QString& locale) {
-    if (locale != QStringLiteral("system")) {
-        return locale;
+    const QString normalized = normalizedAppLocale(locale);
+    if (normalized != QLatin1StringView(config::App::kLocaleSystem)) {
+        return normalized;
     }
 
     const QLocale systemLocale = QLocale::system();
-    if (systemLocale.language() == QLocale::Chinese) {
-        if (systemLocale.script() == QLocale::TraditionalChineseScript ||
-            systemLocale.territory() == QLocale::Taiwan ||
-            systemLocale.territory() == QLocale::HongKong ||
-            systemLocale.territory() == QLocale::Macau) {
-            return QLatin1String(config::App::kLocaleZhTw);
-        }
-        return QLatin1String(config::App::kLocaleZhCn);
-    }
+    return resolveSystemLocale(systemLocale.uiLanguages(), systemLocale);
+}
 
-    return QLatin1String(config::App::kLocaleEn);
+QString LanguageCoordinator::resolveSystemLocale(const QStringList& uiLanguages,
+                                                 const QLocale& fallbackLocale) {
+    if (!uiLanguages.isEmpty()) {
+        for (const QString& tag : uiLanguages) {
+            const QString matched = matchUiLanguageTag(tag);
+            if (!matched.isEmpty()) {
+                return matched;
+            }
+        }
+        return QString::fromLatin1(config::App::kLocaleEn);
+    }
+    return resolveLocaleFallback(fallbackLocale);
 }
 
 QString LanguageCoordinator::translationFileNameForLocale(const QString& locale) {
-    if (locale == QLatin1String(config::App::kLocaleZhCn)) {
-        return QStringLiteral("Modbus-Tools_zh_CN.qm");
+    const LanguageDescriptor* descriptor = findLanguageDescriptor(locale);
+    if (!descriptor || descriptor->appQmFileName.isEmpty()) {
+        return {};
     }
-    if (locale == QLatin1String(config::App::kLocaleZhTw)) {
-        return QStringLiteral("Modbus-Tools_zh_TW.qm");
-    }
-    return {};
+    return QString(descriptor->appQmFileName);
 }
 
 bool LanguageCoordinator::loadAppTranslation(QTranslator& translator, const QString& qmFileName) {

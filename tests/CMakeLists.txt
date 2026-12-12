@@ -188,6 +188,7 @@ set(TEST_QT_CORE_SOURCES
     unit/modbus/application/TrafficLogControllerTest.cpp
     unit/modbus/application/WorkerReleaseCoordinatorTest.cpp
     unit/ui/AppLifecycleCoordinatorTest.cpp
+    unit/ui/LanguageCoordinatorTest.cpp
     unit/ui/ConnectionStateGuardingTest.cpp
     unit/ui/FrameAnalyzerPresenterTest.cpp
     unit/infra/SettingsServiceTest.cpp

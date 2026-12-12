@@ -4,8 +4,14 @@
 
 #include <QByteArray>
 #include <QString>
+#include <optional>
 
 namespace ui::application {
+
+struct DisclaimerResult {
+    bool accepted = false;
+    std::optional<QString> chosenLocale;
+};
 
 class IMainWindowView {
 public:
@@ -19,10 +25,9 @@ public:
     [[nodiscard]] virtual QByteArray saveWindowGeometry() const = 0;
     [[nodiscard]] virtual QByteArray saveWindowState() const = 0;
     virtual void applyModbusSettings(int timeoutMs, int retries, int retryIntervalMs) = 0;
-    [[nodiscard]] virtual bool showDisclaimerDialog() = 0;
+    [[nodiscard]] virtual DisclaimerResult showDisclaimerDialog() = 0;
     virtual void retranslateUi(const QString& effectiveLocale) = 0;
-    /// Formerly inherited from IApplicationExitView; AppLifecycleCoordinator
-    /// calls this when the disclaimer is rejected and the app must terminate.
+    /// Invoked when the application must exit cleanly (e.g., before launching updater).
     virtual void requestQuit() = 0;
 };
 

@@ -63,7 +63,7 @@ private:
     void openModbusSettingsDialog();
     void openUpdateSettingsDialog();
     void openAboutDialog();
-    [[nodiscard]] bool showDisclaimerDialog() override;
+    [[nodiscard]] application::DisclaimerResult showDisclaimerDialog() override;
     void requestQuit() override;
     void retranslateUi(const QString& effectiveLocale) override;
 

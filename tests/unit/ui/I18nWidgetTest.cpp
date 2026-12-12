@@ -358,20 +358,85 @@ TEST(I18nWidgets, DisclaimerDialog_RetranslatesAcrossThreeLocales)
         return false;
     };
 
+    auto* titleLabel = dialog.findChild<QLabel*>(QStringLiteral("disclaimerTitleLabel"));
+    ASSERT_NE(titleLabel, nullptr);
+
     dialog.applyLanguage(QStringLiteral("en_US"));
     EXPECT_EQ(dialog.currentLanguage(), QStringLiteral("en_US"));
+    EXPECT_EQ(titleLabel->text(), QStringLiteral("Disclaimer"));
     EXPECT_TRUE(hasButtonText(QStringLiteral("Agree")));
 
     dialog.applyLanguage(QStringLiteral("zh_CN"));
     EXPECT_EQ(dialog.currentLanguage(), QStringLiteral("zh_CN"));
+    EXPECT_EQ(titleLabel->text(), QStringLiteral("免责声明"));
     EXPECT_TRUE(hasButtonText(QStringLiteral("同意并继续")));
 
     dialog.applyLanguage(QStringLiteral("zh_TW"));
     EXPECT_EQ(dialog.currentLanguage(), QStringLiteral("zh_TW"));
+    EXPECT_EQ(titleLabel->text(), QStringLiteral("免責聲明"));
     EXPECT_TRUE(hasButtonText(QStringLiteral("同意並繼續")));
 
     dialog.applyLanguage(QStringLiteral("en_US"));
     EXPECT_TRUE(hasButtonText(QStringLiteral("Agree")));
+}
+
+TEST(I18nWidgets, DisclaimerDialog_FirstLaunchGatesAcceptAndTracksUserLanguageChoice)
+{
+    ui::widgets::DisclaimerDialog dialog(nullptr, ui::widgets::DisclaimerDialog::Mode::FirstLaunch);
+    auto* checkbox = dialog.findChild<QCheckBox*>(QStringLiteral("disclaimerAcknowledgeCheckBox"));
+    auto* acceptBtn = dialog.findChild<QPushButton*>(QStringLiteral("disclaimerAcceptButton"));
+    auto* combo = dialog.findChild<QComboBox*>(QStringLiteral("disclaimerLanguageCombo"));
+    ASSERT_NE(checkbox, nullptr);
+    ASSERT_NE(acceptBtn, nullptr);
+    ASSERT_NE(combo, nullptr);
+
+    EXPECT_FALSE(checkbox->isChecked());
+    EXPECT_FALSE(acceptBtn->isEnabled());
+    EXPECT_FALSE(dialog.chosenLocale().has_value());
+    EXPECT_EQ(combo->findData(QStringLiteral("system")), -1);
+
+    checkbox->setChecked(true);
+    EXPECT_TRUE(acceptBtn->isEnabled());
+
+    const QString targetLocale = (dialog.currentLanguage() == QStringLiteral("zh_TW"))
+        ? QStringLiteral("en_US")
+        : QStringLiteral("zh_TW");
+    const int targetIdx = combo->findData(targetLocale);
+    ASSERT_GE(targetIdx, 0);
+    combo->setCurrentIndex(targetIdx);
+
+    EXPECT_EQ(dialog.currentLanguage(), targetLocale);
+    ASSERT_TRUE(dialog.chosenLocale().has_value());
+    EXPECT_EQ(*dialog.chosenLocale(), targetLocale);
+
+    // Queued LanguageChange from qApp translator must not clobber local selection.
+    ScopedTranslator translator(QStringLiteral("Modbus-Tools_zh_CN.qm"));
+    ASSERT_TRUE(translator.isLoaded());
+    QEvent langEvent(QEvent::LanguageChange);
+    QCoreApplication::sendEvent(&dialog, &langEvent);
+    EXPECT_EQ(dialog.currentLanguage(), targetLocale);
+    if (targetLocale == QStringLiteral("en_US")) {
+        EXPECT_EQ(acceptBtn->text(), QStringLiteral("Agree"));
+    } else {
+        EXPECT_EQ(acceptBtn->text(), QStringLiteral("同意並繼續"));
+    }
+}
+
+TEST(I18nWidgets, DisclaimerDialog_ReadOnlyReviewModeShowsOnlyCloseButton)
+{
+    ui::widgets::DisclaimerDialog dialog(nullptr, ui::widgets::DisclaimerDialog::Mode::ReadOnlyReview);
+    EXPECT_EQ(dialog.findChild<QCheckBox*>(QStringLiteral("disclaimerAcknowledgeCheckBox")), nullptr);
+    EXPECT_EQ(dialog.findChild<QPushButton*>(QStringLiteral("disclaimerAcceptButton")), nullptr);
+    EXPECT_EQ(dialog.findChild<QPushButton*>(QStringLiteral("disclaimerExitButton")), nullptr);
+
+    auto* closeBtn = dialog.findChild<QPushButton*>(QStringLiteral("disclaimerCloseButton"));
+    ASSERT_NE(closeBtn, nullptr);
+    EXPECT_TRUE(closeBtn->isEnabled());
+
+    dialog.applyLanguage(QStringLiteral("zh_CN"));
+    EXPECT_EQ(closeBtn->text(), QStringLiteral("关闭"));
+    dialog.applyLanguage(QStringLiteral("zh_TW"));
+    EXPECT_EQ(closeBtn->text(), QStringLiteral("關閉"));
 }
 
 TEST(I18nWidgets, MainWindow_RetranslateUiUpdatesThemeToggleTooltip)

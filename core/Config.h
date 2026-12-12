@@ -7,6 +7,7 @@
 namespace config {
 
 struct App {
+    static constexpr char kLocaleSystem[] = "system";
     static constexpr char kLocaleEn[] = "en_US";
     static constexpr char kLocaleZhCn[] = "zh_CN";
     static constexpr char kLocaleZhTw[] = "zh_TW";

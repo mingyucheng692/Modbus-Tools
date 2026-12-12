@@ -4232,12 +4232,17 @@ Choose update method:</source>
 <context>
     <name>ui::widgets::DisclaimerDialog</name>
     <message>
-        <location filename="../widgets/DisclaimerDialog.cpp" line="19"/>
+        <location filename="../widgets/DisclaimerDialog.cpp" line="22"/>
+        <source>Disclaimer</source>
+        <translation>免責聲明</translation>
+    </message>
+    <message>
+        <location filename="../widgets/DisclaimerDialog.cpp" line="23"/>
         <source>Language:</source>
         <translation>語言：</translation>
     </message>
     <message>
-        <location filename="../widgets/DisclaimerDialog.cpp" line="20"/>
+        <location filename="../widgets/DisclaimerDialog.cpp" line="24"/>
         <source>This tool is provided &quot;AS IS&quot; for testing and analysis only.
 
 Improper operations may cause equipment damage or data loss.
@@ -4250,19 +4255,29 @@ You are solely responsible for all operations.</source>
 您需對所有操作自行承擔全部責任。</translation>
     </message>
     <message>
-        <location filename="../widgets/DisclaimerDialog.cpp" line="25"/>
+        <location filename="../widgets/DisclaimerDialog.cpp" line="29"/>
         <source>Learn more</source>
         <translation>了解更多</translation>
     </message>
     <message>
-        <location filename="../widgets/DisclaimerDialog.cpp" line="26"/>
+        <location filename="../widgets/DisclaimerDialog.cpp" line="30"/>
+        <source>I have read and accept the license terms and operational risks</source>
+        <translation>我已閱讀並接受授權條款及操作風險</translation>
+    </message>
+    <message>
+        <location filename="../widgets/DisclaimerDialog.cpp" line="33"/>
         <source>Agree</source>
         <translation>同意並繼續</translation>
     </message>
     <message>
-        <location filename="../widgets/DisclaimerDialog.cpp" line="27"/>
+        <location filename="../widgets/DisclaimerDialog.cpp" line="34"/>
         <source>Exit</source>
         <translation>結束</translation>
+    </message>
+    <message>
+        <location filename="../widgets/DisclaimerDialog.cpp" line="35"/>
+        <source>Close</source>
+        <translation>關閉</translation>
     </message>
 </context>
 <context>

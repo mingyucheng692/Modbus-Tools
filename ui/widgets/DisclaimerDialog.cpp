@@ -1,21 +1,27 @@
 // Copyright (c) 2025 - present mingyucheng692. Licensed under the MIT License.
 
 #include "DisclaimerDialog.h"
-#include <QEvent>
+
+#include "Config.h"
+#include "application/LanguageCoordinator.h"
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDesktopServices>
+#include <QFrame>
+#include <QHBoxLayout>
 #include <QLabel>
 #include <QPushButton>
-#include <QVBoxLayout>
-#include <QHBoxLayout>
-#include <QFrame>
-#include <QDesktopServices>
-#include <QLocale>
+#include <QSignalBlocker>
 #include <QTranslator>
 #include <QUrl>
+#include <QVBoxLayout>
 
 namespace ui::widgets {
 
 namespace {
 constexpr char kDisclaimerContext[] = "ui::widgets::DisclaimerDialog";
+constexpr char kDisclaimerTitleSource[] = QT_TRANSLATE_NOOP("ui::widgets::DisclaimerDialog", "Disclaimer");
 constexpr char kLanguageLabelSource[] = QT_TRANSLATE_NOOP("ui::widgets::DisclaimerDialog", "Language:");
 constexpr char kDisclaimerBodySource[] = QT_TRANSLATE_NOOP(
     "ui::widgets::DisclaimerDialog",
@@ -23,22 +29,12 @@ constexpr char kDisclaimerBodySource[] = QT_TRANSLATE_NOOP(
     "Improper operations may cause equipment damage or data loss.\n\n"
     "You are solely responsible for all operations.");
 constexpr char kLearnMoreSource[] = QT_TRANSLATE_NOOP("ui::widgets::DisclaimerDialog", "Learn more");
+constexpr char kAcknowledgeSource[] = QT_TRANSLATE_NOOP(
+    "ui::widgets::DisclaimerDialog",
+    "I have read and accept the license terms and operational risks");
 constexpr char kAgreeSource[] = QT_TRANSLATE_NOOP("ui::widgets::DisclaimerDialog", "Agree");
 constexpr char kExitSource[] = QT_TRANSLATE_NOOP("ui::widgets::DisclaimerDialog", "Exit");
-
-QString systemDisclaimerLocale() {
-    QLocale locale = QLocale::system();
-    if (locale.language() == QLocale::Chinese) {
-        if (locale.script() == QLocale::TraditionalChineseScript ||
-            locale.territory() == QLocale::Taiwan ||
-            locale.territory() == QLocale::HongKong ||
-            locale.territory() == QLocale::Macau) {
-            return QStringLiteral("zh_TW");
-        }
-        return QStringLiteral("zh_CN");
-    }
-    return QStringLiteral("en_US");
-}
+constexpr char kCloseSource[] = QT_TRANSLATE_NOOP("ui::widgets::DisclaimerDialog", "Close");
 
 QString translateWithLocale(const QTranslator& translator, bool useTranslator, const char* sourceText) {
     if (useTranslator) {
@@ -51,53 +47,37 @@ QString translateWithLocale(const QTranslator& translator, bool useTranslator, c
 }
 } // namespace
 
-DisclaimerDialog::DisclaimerDialog(QWidget* parent)
-    : QDialog(parent) {
+DisclaimerDialog::DisclaimerDialog(QWidget* parent, Mode mode)
+    : QDialog(parent),
+      mode_(mode) {
     setupUi();
-    retranslateUi();
-    applyLanguage(systemDisclaimerLocale());
+    applyLanguage(application::LanguageCoordinator::effectiveAppLocale(
+        QString::fromLatin1(config::App::kLocaleSystem)));
+    if (languageCombo_) {
+        languageCombo_->setFocus();
+    }
+}
+
+std::optional<QString> DisclaimerDialog::chosenLocale() const {
+    if (!languageChangedByUser_ || currentLang_.isEmpty()) {
+        return std::nullopt;
+    }
+    return currentLang_;
 }
 
 void DisclaimerDialog::setupUi() {
-    setWindowTitle("WARNING");
     setMinimumWidth(560);
 
-    auto layout = new QVBoxLayout(this);
+    auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(18, 18, 18, 18);
     layout->setSpacing(12);
 
     titleLabel_ = new QLabel(this);
-    titleLabel_->setText("Disclaimer / 免责声明 / 免責聲明");
+    titleLabel_->setObjectName(QStringLiteral("disclaimerTitleLabel"));
     titleLabel_->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
     layout->addWidget(titleLabel_);
 
-    auto langRow = new QHBoxLayout();
-    languageLabel_ = new QLabel(this);
-    langRow->addWidget(languageLabel_);
-
-    langEnButton_ = new QPushButton(this);
-    langEnButton_->setFlat(true);
-    langEnButton_->setCursor(Qt::PointingHandCursor);
-    langRow->addWidget(langEnButton_);
-
-    auto separator1 = new QLabel("|", this);
-    langRow->addWidget(separator1);
-
-    langZhCnButton_ = new QPushButton(this);
-    langZhCnButton_->setFlat(true);
-    langZhCnButton_->setCursor(Qt::PointingHandCursor);
-    langRow->addWidget(langZhCnButton_);
-
-    auto separator2 = new QLabel("|", this);
-    langRow->addWidget(separator2);
-
-    langZhTwButton_ = new QPushButton(this);
-    langZhTwButton_->setFlat(true);
-    langZhTwButton_->setCursor(Qt::PointingHandCursor);
-    langRow->addWidget(langZhTwButton_);
-
-    langRow->addStretch(1);
-    layout->addLayout(langRow);
+    setupLanguageRow(layout);
 
     separatorLine_ = new QFrame(this);
     separatorLine_->setFrameShape(QFrame::HLine);
@@ -114,62 +94,117 @@ void DisclaimerDialog::setupUi() {
     detailButton_->setCursor(Qt::PointingHandCursor);
     layout->addWidget(detailButton_, 0, Qt::AlignLeft);
 
-    auto buttonsRow = new QHBoxLayout();
-    buttonsRow->addStretch(1);
-    acceptButton_ = new QPushButton(this);
-    exitButton_ = new QPushButton(this);
-    buttonsRow->addWidget(acceptButton_);
-    buttonsRow->addWidget(exitButton_);
-    buttonsRow->addStretch(1);
-    layout->addLayout(buttonsRow);
-
-    connect(langEnButton_, &QPushButton::clicked, this, [this]() { applyLanguage("en_US"); });
-    connect(langZhCnButton_, &QPushButton::clicked, this, [this]() { applyLanguage("zh_CN"); });
-    connect(langZhTwButton_, &QPushButton::clicked, this, [this]() { applyLanguage("zh_TW"); });
+    setupActionArea(layout);
 
     connect(detailButton_, &QPushButton::clicked, this, []() {
-        QDesktopServices::openUrl(QUrl("https://github.com/mingyucheng692/Modbus-Tools"));
+        QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/mingyucheng692/Modbus-Tools")));
     });
-    connect(acceptButton_, &QPushButton::clicked, this, &QDialog::accept);
-    connect(exitButton_, &QPushButton::clicked, this, &QDialog::reject);
 }
 
-void DisclaimerDialog::retranslateUi() {
-    languageLabel_->setText(tr(kLanguageLabelSource));
-    contentLabel_->setText(tr(kDisclaimerBodySource));
-    detailButton_->setText(tr(kLearnMoreSource));
-    acceptButton_->setText(tr(kAgreeSource));
-    exitButton_->setText(tr(kExitSource));
-}
+void DisclaimerDialog::setupLanguageRow(QVBoxLayout* layout) {
+    auto* langRow = new QHBoxLayout();
+    languageLabel_ = new QLabel(this);
+    langRow->addWidget(languageLabel_);
 
-void DisclaimerDialog::changeEvent(QEvent* event) {
-    if (event->type() == QEvent::LanguageChange) {
-        retranslateUi();
+    languageCombo_ = new QComboBox(this);
+    languageCombo_->setObjectName(QStringLiteral("disclaimerLanguageCombo"));
+    for (const auto& entry : application::LanguageCoordinator::supportedLanguages()) {
+        if (entry.code == QLatin1StringView(config::App::kLocaleSystem) || entry.nativeName == nullptr) {
+            continue;
+        }
+        languageCombo_->addItem(QString::fromUtf8(entry.nativeName), QString(entry.code));
     }
-    QDialog::changeEvent(event);
+    langRow->addWidget(languageCombo_);
+    langRow->addStretch(1);
+    layout->addLayout(langRow);
+
+    connect(languageCombo_, &QComboBox::currentIndexChanged, this, [this](int index) {
+        if (index < 0) {
+            return;
+        }
+        const QString selected = languageCombo_->itemData(index).toString();
+        if (!selected.isEmpty() && selected != currentLang_) {
+            languageChangedByUser_ = true;
+            applyLanguage(selected);
+        }
+    });
+}
+
+void DisclaimerDialog::setupActionArea(QVBoxLayout* layout) {
+    if (mode_ == Mode::FirstLaunch) {
+        acknowledgeCheckBox_ = new QCheckBox(this);
+        acknowledgeCheckBox_->setObjectName(QStringLiteral("disclaimerAcknowledgeCheckBox"));
+        acknowledgeCheckBox_->setChecked(false);
+        layout->addWidget(acknowledgeCheckBox_);
+    }
+
+    auto* buttonsRow = new QHBoxLayout();
+    buttonsRow->addStretch(1);
+    if (mode_ == Mode::FirstLaunch) {
+        acceptButton_ = new QPushButton(this);
+        acceptButton_->setObjectName(QStringLiteral("disclaimerAcceptButton"));
+        acceptButton_->setEnabled(false);
+        acceptButton_->setAutoDefault(false);
+        acceptButton_->setDefault(false);
+
+        exitButton_ = new QPushButton(this);
+        exitButton_->setObjectName(QStringLiteral("disclaimerExitButton"));
+        exitButton_->setAutoDefault(false);
+        exitButton_->setDefault(false);
+
+        buttonsRow->addWidget(acceptButton_);
+        buttonsRow->addWidget(exitButton_);
+
+        connect(acknowledgeCheckBox_, &QCheckBox::toggled, acceptButton_, &QPushButton::setEnabled);
+        connect(acceptButton_, &QPushButton::clicked, this, &QDialog::accept);
+        connect(exitButton_, &QPushButton::clicked, this, &QDialog::reject);
+    } else {
+        closeButton_ = new QPushButton(this);
+        closeButton_->setObjectName(QStringLiteral("disclaimerCloseButton"));
+        buttonsRow->addWidget(closeButton_);
+        connect(closeButton_, &QPushButton::clicked, this, &QDialog::accept);
+    }
+    buttonsRow->addStretch(1);
+    layout->addLayout(buttonsRow);
 }
 
 void DisclaimerDialog::applyLanguage(const QString& lang) {
-    currentLang_ = lang;
-    langEnButton_->setText(QStringLiteral("English"));
-    langZhCnButton_->setText(QStringLiteral("简体中文"));
-    langZhTwButton_->setText(QStringLiteral("繁體中文"));
+    currentLang_ = application::LanguageCoordinator::effectiveAppLocale(lang);
 
-    langEnButton_->setEnabled(lang != QStringLiteral("en_US"));
-    langZhCnButton_->setEnabled(lang != QStringLiteral("zh_CN"));
-    langZhTwButton_->setEnabled(lang != QStringLiteral("zh_TW"));
+    if (languageCombo_) {
+        const QSignalBlocker blocker(languageCombo_);
+        const int idx = languageCombo_->findData(currentLang_);
+        if (idx >= 0) {
+            languageCombo_->setCurrentIndex(idx);
+        }
+    }
 
     QTranslator translator;
     bool loaded = false;
-    if (lang == QStringLiteral("zh_CN") || lang == QStringLiteral("zh_TW")) {
-        loaded = translator.load(QStringLiteral(":/i18n/Modbus-Tools_%1.qm").arg(lang));
+    const QString qmFile = application::LanguageCoordinator::translationFileNameForLocale(currentLang_);
+    if (!qmFile.isEmpty()) {
+        loaded = translator.load(QStringLiteral(":/i18n/%1").arg(qmFile));
     }
 
+    const QString titleText = translateWithLocale(translator, loaded, kDisclaimerTitleSource);
+    setWindowTitle(titleText);
+    titleLabel_->setText(titleText);
     languageLabel_->setText(translateWithLocale(translator, loaded, kLanguageLabelSource));
     contentLabel_->setText(translateWithLocale(translator, loaded, kDisclaimerBodySource));
     detailButton_->setText(translateWithLocale(translator, loaded, kLearnMoreSource));
-    acceptButton_->setText(translateWithLocale(translator, loaded, kAgreeSource));
-    exitButton_->setText(translateWithLocale(translator, loaded, kExitSource));
+
+    if (acknowledgeCheckBox_) {
+        acknowledgeCheckBox_->setText(translateWithLocale(translator, loaded, kAcknowledgeSource));
+    }
+    if (acceptButton_) {
+        acceptButton_->setText(translateWithLocale(translator, loaded, kAgreeSource));
+    }
+    if (exitButton_) {
+        exitButton_->setText(translateWithLocale(translator, loaded, kExitSource));
+    }
+    if (closeButton_) {
+        closeButton_->setText(translateWithLocale(translator, loaded, kCloseSource));
+    }
 }
 
 } // namespace ui::widgets

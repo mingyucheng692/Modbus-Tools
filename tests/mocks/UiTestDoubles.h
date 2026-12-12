@@ -48,9 +48,9 @@ public:
         appliedRetryIntervalMs = retryIntervalMs;
         ++applyModbusSettingsCallCount;
     }
-    [[nodiscard]] bool showDisclaimerDialog() override {
+    [[nodiscard]] ui::application::DisclaimerResult showDisclaimerDialog() override {
         ++showDisclaimerDialogCallCount;
-        return disclaimerDialogResult;
+        return {disclaimerDialogResult, disclaimerChosenLocale};
     }
     void retranslateUi(const QString& effectiveLocale) override {
         lastRetranslatedLocale = effectiveLocale;
@@ -123,6 +123,7 @@ public:
     int appliedRetries = 0;
     int appliedRetryIntervalMs = 0;
     bool disclaimerDialogResult = true;
+    std::optional<QString> disclaimerChosenLocale;
     QString lastRetranslatedLocale;
     bool updateCheckActionEnabled = true;
     bool updateIndicatorVisible = false;
