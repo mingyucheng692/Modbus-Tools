@@ -77,7 +77,6 @@ target_sources(ui PRIVATE
     common/CompactMenuBarStyle.h
     common/ChannelSessionViewBinding.cpp
     common/ChannelSessionViewBinding.h
-    common/ConnectionAlert.h
     common/FlowLayout.h
     common/FlowLayout.cpp
     common/Theme.h

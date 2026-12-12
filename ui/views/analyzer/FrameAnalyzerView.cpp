@@ -362,6 +362,7 @@ QWidget* FrameAnalyzerView::createResultActionsContainer()
     exportCsvBtn_ = new QPushButton(resultActionsContainer_);
     exportCsvBtn_->setObjectName(QStringLiteral("frameAnalyzerCsvBtn"));
     exportCsvBtn_->setMinimumHeight(28);
+    exportCsvBtn_->setEnabled(false);
     connect(exportCsvBtn_, &QPushButton::clicked, this, &FrameAnalyzerView::onExportCsvClicked);
 
     historyToggleBtn_ = new QPushButton(resultActionsContainer_);
@@ -717,6 +718,7 @@ void FrameAnalyzerView::onExportCsvClicked()
 
 void FrameAnalyzerView::updateResetButtonState(int selectedCount, bool hasCustom)
 {
+    if (exportCsvBtn_) exportCsvBtn_->setEnabled(dataTable_ && dataTable_->rowCount() > 0);
     if (!resetTypesBtn_) return;
     const bool showReset = (selectedCount > 0 || hasCustom);
     resetTypesBtn_->setVisible(showReset);

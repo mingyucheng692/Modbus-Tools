@@ -6,7 +6,6 @@
 #include "common/SettingsKeys.h"
 #include "infra/config/ISettingsService.h"
 #include "../../application/modbus/ModbusPagePresenter.h"
-#include "../../common/ConnectionAlert.h"
 #include "../../common/ThemeUi.h"
 #include "../../widgets/BaseConnectionWidget.h"
 #include "../../widgets/CompactStackedWidget.h"
@@ -79,7 +78,7 @@ void ModbusPage::bindPresenter(ui::application::modbus::ModbusPagePresenter* pre
     connect(pagePresenter_, &ui::application::modbus::ModbusPagePresenter::linkageSourceDisconnected,
             this, &ModbusPage::linkageSourceDisconnected);
     connect(pagePresenter_, &ui::application::modbus::ModbusPagePresenter::sessionConnectionLostAlert,
-            this, [this]() { ui::common::connection_alert::showDisconnected(this); });
+            this, [this]() { showStatusMessage(tr("Connection lost. Connection was closed."), true); });
 
     const auto addrBase = settingsController_
         ? settingsController_->addressBase()

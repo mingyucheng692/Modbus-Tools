@@ -1,10 +1,12 @@
 // Copyright (c) 2025 - present mingyucheng692. Licensed under the MIT License.
 
 #include <gtest/gtest.h>
+#include "views/analyzer/FrameAnalyzerView.h"
 #include "widgets/FrameDecodedTableView.h"
 #include "widgets/ModbusSettingsDialog.h"
 #include "widgets/RegisterTypeDelegate.h"
 #include "modbus/parser/ModbusFrameParser.h"
+#include "../../mocks/UiTestDoubles.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -12,6 +14,7 @@
 #include <QEvent>
 #include <QFile>
 #include <QPalette>
+#include <QPushButton>
 #include <QSignalSpy>
 #include <QSpinBox>
 #include <QTemporaryDir>
@@ -222,4 +225,38 @@ TEST(FrameDecodedTableViewTest, DescriptionEditDoesNotTriggerRerenderOrStateChan
     // Item pointer remains identical because col 7 edits do not re-render the table.
     EXPECT_EQ(table.item(0, 6), valueItemBefore);
     EXPECT_EQ(table.metadataMap().value(0).description, QStringLiteral("Phase A Voltage"));
+}
+
+TEST(FrameDecodedTableViewTest, EmptyExportCsvReturnsWithoutModalAndFileExportRejectsEmpty) {
+    ui::widgets::FrameDecodedTableView table;
+    EXPECT_EQ(table.rowCount(), 0);
+    // Must return immediately without launching any modal dialog.
+    table.exportCsv();
+
+    QTemporaryDir tempDir;
+    ASSERT_TRUE(tempDir.isValid());
+    QString error;
+    EXPECT_FALSE(table.exportCsvToFile(tempDir.filePath(QStringLiteral("empty.csv")), &error));
+    EXPECT_FALSE(error.isEmpty());
+}
+
+TEST(FrameAnalyzerViewTest, ExportCsvButtonDisabledWhenEmptyAndEnabledWithDecodedRows) {
+    tests::mocks::FakeSettingsService settings;
+    ui::views::analyzer::FrameAnalyzerView view(&settings);
+
+    auto* exportBtn = view.findChild<QPushButton*>(QStringLiteral("frameAnalyzerCsvBtn"));
+    ASSERT_NE(exportBtn, nullptr);
+    EXPECT_FALSE(exportBtn->isEnabled());
+
+    // Live PDU with 2 holding registers enables CSV export without async thread waits.
+    const ::modbus::base::Pdu pdu(
+        ::modbus::base::FunctionCode::ReadHoldingRegisters,
+        QByteArray::fromHex("0412345678"));
+    view.processLivePdu(pdu, ::modbus::parser::ProtocolType::Rtu, 0);
+    EXPECT_TRUE(exportBtn->isEnabled());
+
+    auto* clearBtn = view.findChild<QPushButton*>(QStringLiteral("frameAnalyzerClearBtn"));
+    ASSERT_NE(clearBtn, nullptr);
+    clearBtn->click();
+    EXPECT_FALSE(exportBtn->isEnabled());
 }

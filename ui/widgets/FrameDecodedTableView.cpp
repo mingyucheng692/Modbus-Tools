@@ -457,7 +457,6 @@ bool FrameDecodedTableView::exportCsvToFile(const QString& filePath, QString* er
 void FrameDecodedTableView::exportCsv()
 {
     if (!currentResult_.isValid || rowCount() == 0) {
-        QMessageBox::information(this, tr("No Data"), tr("There is no data to export."));
         return;
     }
 

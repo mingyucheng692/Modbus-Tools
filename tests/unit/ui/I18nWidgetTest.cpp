@@ -348,6 +348,22 @@ TEST(I18nWidgets, ModbusPage_StatusBannerDismissClearsOnProtocolSwitchAndAdaptsD
     EXPECT_TRUE(bannerFrame->styleSheet().contains(QStringLiteral("#ffb4ab")));
 }
 
+TEST(I18nWidgets, ModbusPage_SessionConnectionLostAlertShowsStatusBannerWithoutModal) {
+    tests::mocks::FakeSettingsService settingsService;
+    ui::views::modbus::ModbusPage page(&settingsService);
+    auto* presenter = new ui::application::modbus::ModbusPagePresenter(
+        &page, ::modbus::base::ModbusMode::TCP, &page);
+    page.bindPresenter(presenter);
+
+    auto* banner = page.statusBannerLabel();
+    ASSERT_NE(banner, nullptr);
+    EXPECT_TRUE(banner->isHidden());
+
+    emit presenter->sessionConnectionLostAlert();
+    EXPECT_FALSE(banner->isHidden());
+    EXPECT_EQ(banner->text(), QStringLiteral("Connection lost. Connection was closed."));
+}
+
 TEST(I18nWidgets, DisclaimerDialog_RetranslatesAcrossThreeLocales)
 {
     ui::widgets::DisclaimerDialog dialog;

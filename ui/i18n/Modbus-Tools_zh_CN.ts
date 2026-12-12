@@ -3848,6 +3848,11 @@ Choose update method:</source>
         <translation>协议:</translation>
     </message>
     <message>
+        <location filename="../views/modbus/ModbusPage.cpp" line="81"/>
+        <source>Connection lost. Connection was closed.</source>
+        <translation>连接已断开，会话已关闭。</translation>
+    </message>
+    <message>
         <location filename="../views/modbus/ModbusPage.cpp" line="417"/>
         <source>Dismiss message</source>
         <translation>关闭提示</translation>
