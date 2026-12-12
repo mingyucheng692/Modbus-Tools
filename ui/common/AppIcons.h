@@ -24,5 +24,6 @@ enum class AppIcon {
 // Thread-safety: GUI thread only (uses QPixmap/QPainter).
 // Ownership: Returns value-type QIcon containing 1x and 2x DPR pixmaps.
 [[nodiscard]] QIcon loadIcon(AppIcon icon, const QColor& color, int logicalSize = 24);
+[[nodiscard]] QIcon loadBadgedIcon(AppIcon icon, const QColor& color, const QColor& badgeColor, int logicalSize = 24);
 
 } // namespace ui::common

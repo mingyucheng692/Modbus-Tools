@@ -81,25 +81,27 @@ public:
                            const infra::platform::PathResolver* pathResolver = nullptr);
     ~UpdateManager() noexcept override;
 
-    void startUpdate(const QUrl& updateUrl, 
-                     const QString& expectedSha, 
-                     const QString& checksumsUrl,
-                     const QString& latestVersion);
+    virtual void startUpdate(const QUrl& updateUrl,
+                             const QString& expectedSha,
+                             const QString& checksumsUrl,
+                             const QString& latestVersion);
 
-    void cancelUpdate();
+    virtual void cancelUpdate();
 
     /// Virtual test seam: unit tests substitute FakeUpdateManager to
     /// force DownloadOnly behavior per platform.
     [[nodiscard]] virtual UpdateInstallMode installMode() const noexcept;
 
-    [[nodiscard]] bool launchInstaller(const QString& installArtifactPath,
-                                       const QString& langCode,
-                                       QString& errorMessage);
+    [[nodiscard]] virtual bool launchInstaller(const QString& installArtifactPath,
+                                               const QString& langCode,
+                                               QString& errorMessage);
 
     static void cleanupUpdateArtifacts();
 
 signals:
     void downloadProgress(int progress);
+
+    void verifyingUpdate();
 
     void updateReadyToInstall(const QString& taskFilePath);
 

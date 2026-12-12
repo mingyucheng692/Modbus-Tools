@@ -8,8 +8,6 @@
 #include <QString>
 
 class QListWidget;
-class QMenuBar;
-class QStyle;
 class QToolButton;
 class QWidget;
 
@@ -42,11 +40,5 @@ void applyNavigationTheme(const QPalette& palette,
                           QWidget* navigationPane,
                           QToolButton* navigationToggleButton,
                           QListWidget* navigationList);
-
-void applyThemeToggleAppearance(const QPalette& palette,
-                                QMenuBar* menuBar,
-                                QStyle* style,
-                                QToolButton* themeToggleButton,
-                                Theme::Mode mode);
 
 } // namespace ui::common::theme_ui

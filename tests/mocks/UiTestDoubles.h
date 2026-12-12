@@ -10,6 +10,7 @@
 
 #include <QHash>
 #include <QString>
+#include <QUrl>
 #include <QVariant>
 
 namespace tests::mocks {
@@ -58,60 +59,13 @@ public:
     }
     void requestQuit() override { ++requestQuitCallCount; }
 
-    void setUpdateCheckActionEnabled(bool enabled) override {
-        updateCheckActionEnabled = enabled;
-        ++setUpdateCheckActionEnabledCallCount;
-    }
     void setUpdateIndicatorVisible(bool visible) override {
         updateIndicatorVisible = visible;
         ++setUpdateIndicatorVisibleCallCount;
     }
-    void showUpdateInfoMessage(const QString& title, const QString& message) override {
-        lastInfoTitle = title;
-        lastInfoMessage = message;
-        ++showUpdateInfoMessageCallCount;
-    }
-    void showUpdateWarningMessage(const QString& title, const QString& message) override {
-        lastWarningTitle = title;
-        lastWarningMessage = message;
-        ++showUpdateWarningMessageCallCount;
-    }
-    void showUpdateCriticalMessage(const QString& title, const QString& message) override {
-        lastCriticalTitle = title;
-        lastCriticalMessage = message;
-        ++showUpdateCriticalMessageCallCount;
-    }
-    [[nodiscard]] bool confirmOpenDownloadPage(const QString& latestVersion) override {
-        lastConfirmedLatestVersion = latestVersion;
-        ++confirmOpenDownloadPageCallCount;
-        return confirmOpenDownloadPageResult;
-    }
-    void showUpdateCommandDialog(const QString& latestVersion,
-                                 const QString& command,
-                                 const QString& releaseUrl) override {
-        lastCommandDialogLatestVersion = latestVersion;
-        lastCommandDialogCommand = command;
-        lastCommandDialogReleaseUrl = releaseUrl;
-        ++showUpdateCommandDialogCallCount;
-    }
-    [[nodiscard]] ui::application::UpdatePromptChoice promptUpdateAction(const QString& currentVersion,
-                                                                         const QString& latestVersion) override {
-        lastPromptCurrentVersion = currentVersion;
-        lastPromptLatestVersion = latestVersion;
-        ++promptUpdateActionCallCount;
-        return promptChoice;
-    }
-    void showUpdateProgress(std::function<void()> onCancel) override {
-        lastCancelCallback = std::move(onCancel);
-        ++showUpdateProgressCallCount;
-    }
-    void updateProgress(int percent, const QString& message) override {
-        lastProgressPercent = percent;
-        lastProgressMessage = message;
-        ++updateProgressCallCount;
-    }
-    void hideUpdateProgress() override {
-        ++hideUpdateProgressCallCount;
+    void setUpdateState(const ui::application::UpdateInlineState& state) override {
+        lastUpdateState = state;
+        ++setUpdateStateCallCount;
     }
 
     bool navigationCollapsed = false;
@@ -125,26 +79,8 @@ public:
     bool disclaimerDialogResult = true;
     std::optional<QString> disclaimerChosenLocale;
     QString lastRetranslatedLocale;
-    bool updateCheckActionEnabled = true;
     bool updateIndicatorVisible = false;
-    bool confirmOpenDownloadPageResult = false;
-    ui::application::UpdatePromptChoice promptChoice = ui::application::UpdatePromptChoice::Cancel;
-    core::update::UpdateManager* lastProgressUpdateManager = nullptr;
-    std::function<void()> lastCancelCallback;
-    int lastProgressPercent = -1;
-    QString lastProgressMessage;
-    QString lastInfoTitle;
-    QString lastInfoMessage;
-    QString lastWarningTitle;
-    QString lastWarningMessage;
-    QString lastCriticalTitle;
-    QString lastCriticalMessage;
-    QString lastConfirmedLatestVersion;
-    QString lastCommandDialogLatestVersion;
-    QString lastCommandDialogCommand;
-    QString lastCommandDialogReleaseUrl;
-    QString lastPromptCurrentVersion;
-    QString lastPromptLatestVersion;
+    ui::application::UpdateInlineState lastUpdateState;
     int initializeUiCallCount = 0;
     int restoreWindowGeometryCallCount = 0;
     int restoreWindowStateCallCount = 0;
@@ -152,17 +88,8 @@ public:
     int showDisclaimerDialogCallCount = 0;
     int retranslateUiCallCount = 0;
     int requestQuitCallCount = 0;
-    int setUpdateCheckActionEnabledCallCount = 0;
     int setUpdateIndicatorVisibleCallCount = 0;
-    int showUpdateInfoMessageCallCount = 0;
-    int showUpdateWarningMessageCallCount = 0;
-    int showUpdateCriticalMessageCallCount = 0;
-    int confirmOpenDownloadPageCallCount = 0;
-    int showUpdateCommandDialogCallCount = 0;
-    int promptUpdateActionCallCount = 0;
-    int showUpdateProgressCallCount = 0;
-    int updateProgressCallCount = 0;
-    int hideUpdateProgressCallCount = 0;
+    int setUpdateStateCallCount = 0;
 };
 
 class FakeUpdateChecker : public core::update::UpdateChecker {
@@ -209,24 +136,53 @@ class FakeUpdateManager : public core::update::UpdateManager {
 public:
     explicit FakeUpdateManager(QObject* parent = nullptr) : core::update::UpdateManager(parent) {}
 
-    [[nodiscard]] core::update::UpdateInstallMode installMode() const noexcept override
-    {
+    void startUpdate(const QUrl& updateUrl,
+                     const QString& expectedSha,
+                     const QString& checksumsUrl,
+                     const QString& latestVersion) override {
+        lastUpdateUrl = updateUrl;
+        lastExpectedSha = expectedSha;
+        lastChecksumsUrl = checksumsUrl;
+        lastLatestVersion = latestVersion;
+        ++startUpdateCallCount;
+    }
+
+    void cancelUpdate() override { ++cancelUpdateCallCount; }
+
+    [[nodiscard]] core::update::UpdateInstallMode installMode() const noexcept override {
         return installMode_;
     }
 
-    void emitUpdateReadyToInstall(const QString& taskFilePath) {
-        emit updateReadyToInstall(taskFilePath);
+    [[nodiscard]] bool launchInstaller(const QString& installArtifactPath,
+                                       const QString& langCode,
+                                       QString& errorMessage) override {
+        lastLaunchedTaskFile = installArtifactPath;
+        lastLaunchedLangCode = langCode;
+        ++launchInstallerCallCount;
+        if (!launchInstallerResult) {
+            errorMessage = launchInstallerError;
+        }
+        return launchInstallerResult;
     }
 
-    void emitUpdateFailed(const QString& reason) {
-        emit updateFailed(reason);
-    }
-
-    void emitUpdateCanceled() {
-        emit updateCanceled();
-    }
+    void emitDownloadProgress(int percent) { emit downloadProgress(percent); }
+    void emitVerifyingUpdate() { emit verifyingUpdate(); }
+    void emitUpdateReadyToInstall(const QString& taskFilePath) { emit updateReadyToInstall(taskFilePath); }
+    void emitUpdateFailed(const QString& reason) { emit updateFailed(reason); }
+    void emitUpdateCanceled() { emit updateCanceled(); }
 
     core::update::UpdateInstallMode installMode_ = core::update::UpdateInstallMode::AutomaticInstaller;
+    QUrl lastUpdateUrl;
+    QString lastExpectedSha;
+    QString lastChecksumsUrl;
+    QString lastLatestVersion;
+    QString lastLaunchedTaskFile;
+    QString lastLaunchedLangCode;
+    bool launchInstallerResult = true;
+    QString launchInstallerError = QStringLiteral("Launch failed");
+    int startUpdateCallCount = 0;
+    int cancelUpdateCallCount = 0;
+    int launchInstallerCallCount = 0;
 };
 
 } // namespace tests::mocks

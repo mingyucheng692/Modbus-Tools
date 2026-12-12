@@ -3,6 +3,7 @@
 #pragma once
 
 #include "application/IMainWindowView.h"
+#include "application/UpdateCoordinator.h"
 #include "modbus/base/ModbusAddressMapping.h"
 #include <QMainWindow>
 #include <memory>
@@ -10,17 +11,15 @@
 namespace infra::platform { class PathResolver; }
 namespace infra::config { class ISettingsService; }
 
-class QStackedWidget;
-class QListWidget;
-class QAction;
-class QActionGroup;
-class QMenu;
-class QEvent;
 class QCloseEvent;
-class QResizeEvent;
+class QEvent;
+class QLabel;
+class QListWidget;
 class QObject;
-class QWidget;
+class QResizeEvent;
+class QStackedWidget;
 class QToolButton;
+class QWidget;
 
 namespace core::common { class SettingsController; }
 namespace core::update { class UpdateChecker; class UpdateManager; }
@@ -29,51 +28,54 @@ namespace ui {
 enum class MainPage : std::size_t;
 namespace views::modbus { class ModbusPage; }
 namespace views::analyzer { class FrameAnalyzerView; }
+namespace views::settings { class SettingsPage; }
 namespace common { class ThemeController; }
-namespace common { class CompactMenuBarStyle; }
 namespace shell { class NavigationController; }
 namespace application { class AnalyzerLinkCoordinator; }
 namespace application { class LanguageCoordinator; }
-namespace application { class UpdateCoordinator; }
 namespace application { class AppLifecycleCoordinator; }
-class UpdateInteractionView;
 
+// Role: Application top-level composition root implementing IMainWindowView and IUpdateInteractionView.
+// Thread-safety: Single-threaded; bound to the GUI thread.
+// Ownership: Owns coordinators via unique_ptr and child QWidgets via Qt parent-child hierarchy.
 class MainWindow : public QMainWindow,
-                   public application::IMainWindowView {
+                   public application::IMainWindowView,
+                   public application::IUpdateInteractionView {
     Q_OBJECT
 
 public:
     explicit MainWindow(infra::config::ISettingsService* settingsService,
                         common::ThemeController* themeController,
                         infra::platform::PathResolver& pathResolver,
-                        QWidget *parent = nullptr);
+                        QWidget* parent = nullptr);
     ~MainWindow() override;
     [[nodiscard]] bool isStartupAccepted() const noexcept { return startupAccepted_; }
     void setNavigationCollapsed(bool collapsed) override;
     [[nodiscard]] bool isNavigationCollapsed() const override;
 
 private:
-    // Main Window View
+    // IMainWindowView
     void initializeUi() override;
     void restoreWindowGeometry(const QByteArray& geometry) override;
     void restoreWindowState(const QByteArray& state) override;
     [[nodiscard]] QByteArray saveWindowGeometry() const override;
     [[nodiscard]] QByteArray saveWindowState() const override;
     void applyModbusSettings(int timeoutMs, int retries, int retryIntervalMs) override;
-    void openModbusSettingsDialog();
-    void openUpdateSettingsDialog();
-    void openAboutDialog();
     [[nodiscard]] application::DisclaimerResult showDisclaimerDialog() override;
     void requestQuit() override;
     void retranslateUi(const QString& effectiveLocale) override;
 
+    // IUpdateInteractionView
+    void setUpdateIndicatorVisible(bool visible) override;
+    void setUpdateState(const application::UpdateInlineState& state) override;
+
     // UI Setup
     void createNavigation();
+    void createSidebarBottomAnchors(QWidget* parentPane);
+    void setupSettingsPage();
+    void connectSettingsPageSignals();
+    void syncSettingsPageFromController();
     void navigateTo(MainPage page);
-    void setupSettingsMenu();
-    void setupLanguageMenu();
-    void setupAboutMenu();
-    void setupThemeToggle();
     void updateThemeUi();
     void updateThemeToggleUi();
 
@@ -88,25 +90,16 @@ private:
     QListWidget* navigationList_ = nullptr;
     QWidget* navigationPane_ = nullptr;
     QToolButton* navigationToggleButton_ = nullptr;
+    QToolButton* themeToggleButton_ = nullptr;
+    QToolButton* settingsButton_ = nullptr;
+    QLabel* versionLabel_ = nullptr;
     QStackedWidget* stackedWidget_ = nullptr;
     views::modbus::ModbusPage* modbusView_ = nullptr;
     views::analyzer::FrameAnalyzerView* frameAnalyzer_ = nullptr;
-    QMenu* settingsMenu_ = nullptr;
-    QAction* modbusSettingsAction_ = nullptr;
-    QAction* updateSettingsAction_ = nullptr;
-    QAction* openLogFolderAction_ = nullptr;
-    QMenu* aboutMenu_ = nullptr;
-    QAction* checkUpdatesAction_ = nullptr;
-    QAction* aboutAction_ = nullptr;
-    QMenu* languageMenu_ = nullptr;
-    QActionGroup* languageActionGroup_ = nullptr;
-    QAction* langEnAction_ = nullptr;
-    QAction* langZhCnAction_ = nullptr;
-    QAction* langZhTwAction_ = nullptr;
-    QToolButton* themeToggleButton_ = nullptr;
-    
+    views::settings::SettingsPage* settingsPage_ = nullptr;
+    int settingsPageIndex_ = -1;
+
     // Services and Controllers
-    std::unique_ptr<UpdateInteractionView> updateInteractionView_;
     common::ThemeController* themeController_ = nullptr;
     std::unique_ptr<shell::NavigationController> navigationController_;
     std::unique_ptr<core::common::SettingsController> settingsController_;
@@ -116,20 +109,14 @@ private:
     std::unique_ptr<application::LanguageCoordinator> languageCoordinator_;
     std::unique_ptr<application::UpdateCoordinator> updateCoordinator_;
     std::unique_ptr<application::AppLifecycleCoordinator> appLifecycleCoordinator_;
-    // Original UI-layer pointer retained for UI-side builders that expect
-    // the settings service interface.
     infra::config::ISettingsService* settingsService_ = nullptr;
     infra::platform::PathResolver& pathResolver_;
-    
+
     // Local State
-    QString effectiveLocale_ = "en_US";
-
+    QString effectiveLocale_ = QStringLiteral("en_US");
+    bool updateIndicatorVisible_ = false;
+    application::UpdateInlineState lastUpdateState_;
     QObject* parameterWheelBlocker_ = nullptr;
-
-    // Owns the QStyle applied to the menu bar. QWidget::setStyle does not take
-    // ownership and QStyle is not a QObject (no parent), so RAII ownership is
-    // required to avoid leaking the object (see plan.md L3).
-    std::unique_ptr<common::CompactMenuBarStyle> menuBarStyle_;
     bool startupAccepted_ = true;
 };
 

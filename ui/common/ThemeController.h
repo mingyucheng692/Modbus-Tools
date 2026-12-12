@@ -5,14 +5,6 @@
 #include "infra/config/ISettingsService.h"
 #include "Theme.h"
 #include <QObject>
-#include <QPalette>
-
-class QIcon;
-class QListWidget;
-class QMenuBar;
-class QStyle;
-class QToolButton;
-class QWidget;
 
 namespace ui::common {
 

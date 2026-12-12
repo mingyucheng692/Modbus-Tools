@@ -75,4 +75,32 @@ QIcon loadIcon(AppIcon icon, const QColor& color, int logicalSize) {
     return result;
 }
 
+QIcon loadBadgedIcon(AppIcon icon, const QColor& color, const QColor& badgeColor, int logicalSize) {
+    const QLatin1StringView path = resourcePathForIcon(icon);
+    if (path.isEmpty()) {
+        return {};
+    }
+
+    QSvgRenderer renderer{QString(path)};
+    if (!renderer.isValid()) {
+        return {};
+    }
+
+    const int safeSize = qMax(1, logicalSize);
+    QIcon result;
+    constexpr std::array<qreal, 2> kDevicePixelRatios = {1.0, 2.0};
+    for (const qreal dpr : kDevicePixelRatios) {
+        QPixmap pixmap = renderTintedPixmap(renderer, color, safeSize, dpr);
+        QPainter painter(&pixmap);
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(badgeColor);
+        constexpr qreal kDotDiameter = 6.0;
+        painter.drawEllipse(QRectF(static_cast<qreal>(safeSize) - kDotDiameter, 0.0, kDotDiameter, kDotDiameter));
+        painter.end();
+        result.addPixmap(pixmap);
+    }
+    return result;
+}
+
 } // namespace ui::common

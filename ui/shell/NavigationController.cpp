@@ -10,9 +10,12 @@
 #include <QCoreApplication>
 #include <QFontMetrics>
 #include <QIcon>
+#include <QLabel>
 #include <QListWidget>
 #include <QListWidgetItem>
 #include <QPalette>
+#include <QPointer>
+#include <QSignalBlocker>
 #include <QSize>
 #include <QStackedWidget>
 #include <QStyle>
@@ -23,6 +26,7 @@
 namespace {
 
 constexpr int kTitleRole = Qt::UserRole;
+constexpr int kBottomAnchorIconExtent = 20;
 
 constexpr std::array<ui::common::AppIcon, 5> kNavigationIcons = {
     ui::common::AppIcon::Modbus,
@@ -31,6 +35,18 @@ constexpr std::array<ui::common::AppIcon, 5> kNavigationIcons = {
     ui::common::AppIcon::Analyzer,
     ui::common::AppIcon::Utilities,
 };
+
+ui::common::AppIcon iconForThemeMode(ui::common::Theme::Mode mode) noexcept {
+    switch (mode) {
+    case ui::common::Theme::Mode::Auto:
+        return ui::common::AppIcon::ThemeAuto;
+    case ui::common::Theme::Mode::Light:
+        return ui::common::AppIcon::ThemeLight;
+    case ui::common::Theme::Mode::Dark:
+        return ui::common::AppIcon::ThemeDark;
+    }
+    return ui::common::AppIcon::ThemeAuto;
+}
 
 void applyNavigationItemIcons(QListWidget* navigationList, const QPalette& palette) {
     if (!navigationList) {
@@ -52,6 +68,22 @@ void applyNavigationItemIcons(QListWidget* navigationList, const QPalette& palet
         const QIcon icon = ui::common::loadIcon(kNavigationIcons[static_cast<std::size_t>(i)], color, iconExtent);
         item->setIcon(icon.isNull() ? navigationList->style()->standardIcon(QStyle::SP_FileIcon) : icon);
     }
+}
+
+void applySettingsButtonIcon(QToolButton* settingsButton, const QPalette& palette, bool hasBadge) {
+    if (!settingsButton) {
+        return;
+    }
+    const QColor iconColor = settingsButton->isChecked()
+        ? palette.color(QPalette::Highlight)
+        : ui::common::theme_ui::mutedTextColor(palette);
+    const QIcon icon = hasBadge
+        ? ui::common::loadBadgedIcon(ui::common::AppIcon::Settings,
+                                     iconColor,
+                                     ui::common::theme_ui::errorTextColor(palette),
+                                     kBottomAnchorIconExtent)
+        : ui::common::loadIcon(ui::common::AppIcon::Settings, iconColor, kBottomAnchorIconExtent);
+    settingsButton->setIcon(icon);
 }
 
 } // namespace
@@ -103,6 +135,7 @@ void NavigationController::setNavigationToolTips(const QStringList& toolTips) {
 }
 
 void NavigationController::bindToStack(QStackedWidget* stackedWidget, const std::vector<int>& pageIndexByNavigationRow) {
+    stackedWidget_ = stackedWidget;
     if (!navigationList_ || !stackedWidget) {
         return;
     }
@@ -115,6 +148,68 @@ void NavigationController::bindToStack(QStackedWidget* stackedWidget, const std:
                          stackedWidget->setCurrentIndex(pageIndexByNavigationRow[static_cast<std::size_t>(row)]);
                      });
     navigationList_->setCurrentRow(0);
+}
+
+void NavigationController::bindBottomAnchors(QToolButton* themeButton,
+                                             QToolButton* settingsButton,
+                                             QLabel* versionLabel,
+                                             int settingsStackIndex) {
+    themeButton_ = themeButton;
+    settingsButton_ = settingsButton;
+    versionLabel_ = versionLabel;
+    settingsStackIndex_ = settingsStackIndex;
+
+    if (navigationList_ && settingsButton_) {
+        QPointer<QToolButton> weakSettings(settingsButton_);
+        QObject::connect(navigationList_, &QListWidget::currentRowChanged, settingsButton_,
+                         [weakSettings](int row) {
+                             if (row >= 0 && weakSettings && weakSettings->isChecked()) {
+                                 weakSettings->setChecked(false);
+                             }
+                         });
+        QObject::connect(settingsButton_, &QToolButton::toggled, settingsButton_,
+                         [weakSettings](bool) {
+                             if (weakSettings) {
+                                 const bool hasBadge = weakSettings->property("hasUpdateBadge").toBool();
+                                 applySettingsButtonIcon(weakSettings, weakSettings->palette(), hasBadge);
+                             }
+                         });
+    }
+
+    updateBottomAnchorLayout();
+    refreshBottomAnchorIcons(navigationPane_ ? navigationPane_->palette() : QPalette());
+}
+
+void NavigationController::showSettingsPage() {
+    if (!stackedWidget_ || settingsStackIndex_ < 0 || settingsStackIndex_ >= stackedWidget_->count()) {
+        return;
+    }
+    if (navigationList_) {
+        const QSignalBlocker blocker(navigationList_);
+        navigationList_->clearSelection();
+        navigationList_->setCurrentRow(-1);
+        applyNavigationItemIcons(navigationList_, navigationList_->palette());
+    }
+    if (settingsButton_) {
+        settingsButton_->setChecked(true);
+    }
+    stackedWidget_->setCurrentIndex(settingsStackIndex_);
+}
+
+bool NavigationController::isSettingsActive() const noexcept {
+    return settingsButton_ && settingsButton_->isChecked();
+}
+
+void NavigationController::setUpdateIndicatorVisible(bool visible) {
+    updateIndicatorVisible_ = visible;
+    if (settingsButton_) {
+        settingsButton_->setProperty("hasUpdateBadge", visible);
+        applySettingsButtonIcon(settingsButton_, settingsButton_->palette(), visible);
+    }
+}
+
+bool NavigationController::isUpdateIndicatorVisible() const noexcept {
+    return updateIndicatorVisible_;
 }
 
 void NavigationController::setCollapsed(bool collapsed) {
@@ -130,6 +225,7 @@ void NavigationController::setCollapsed(bool collapsed) {
             item->setTextAlignment(collapsed_ ? Qt::AlignCenter : (Qt::AlignLeft | Qt::AlignVCenter));
         }
     }
+    updateBottomAnchorLayout();
     updateToggleUi(QCoreApplication::translate("ui::shell::NavigationController", "Expand Navigation"),
                    QCoreApplication::translate("ui::shell::NavigationController", "Collapse Navigation"));
 }
@@ -140,6 +236,12 @@ bool NavigationController::isCollapsed() const {
 
 void NavigationController::refreshIcons(const QPalette& palette) {
     applyNavigationItemIcons(navigationList_, palette);
+    refreshBottomAnchorIcons(palette);
+}
+
+void NavigationController::refreshIcons(const QPalette& palette, common::Theme::Mode themeMode) {
+    themeMode_ = themeMode;
+    refreshIcons(palette);
 }
 
 void NavigationController::retranslateUi(const QStringList& titles,
@@ -173,6 +275,35 @@ void NavigationController::updateToggleUi(const QString& expandNavigationText, c
     }
     navigationToggleButton_->setText(collapsed_ ? QStringLiteral("≫") : QStringLiteral("≪"));
     navigationToggleButton_->setToolTip(collapsed_ ? expandNavigationText : collapseNavigationText);
+}
+
+void NavigationController::updateBottomAnchorLayout() {
+    const Qt::ToolButtonStyle style = collapsed_ ? Qt::ToolButtonIconOnly : Qt::ToolButtonTextBesideIcon;
+    if (themeButton_) {
+        themeButton_->setToolButtonStyle(style);
+    }
+    if (settingsButton_) {
+        settingsButton_->setToolButtonStyle(style);
+    }
+    if (versionLabel_) {
+        versionLabel_->setVisible(!collapsed_);
+    }
+}
+
+void NavigationController::refreshBottomAnchorIcons(const QPalette& palette) {
+    if (themeButton_) {
+        themeButton_->setIcon(common::loadIcon(iconForThemeMode(themeMode_),
+                                               common::theme_ui::mutedTextColor(palette),
+                                               kBottomAnchorIconExtent));
+    }
+    if (settingsButton_) {
+        settingsButton_->setProperty("hasUpdateBadge", updateIndicatorVisible_);
+        applySettingsButtonIcon(settingsButton_, palette, updateIndicatorVisible_);
+    }
+    if (versionLabel_) {
+        versionLabel_->setStyleSheet(common::theme_ui::colorTextStyleSheet(
+            common::theme_ui::mutedTextColor(palette)));
+    }
 }
 
 void NavigationController::recalculateExpandedWidth() {

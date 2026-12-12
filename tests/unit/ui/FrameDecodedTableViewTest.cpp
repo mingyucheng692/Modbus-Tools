@@ -3,7 +3,6 @@
 #include <gtest/gtest.h>
 #include "views/analyzer/FrameAnalyzerView.h"
 #include "widgets/FrameDecodedTableView.h"
-#include "widgets/ModbusSettingsDialog.h"
 #include "widgets/RegisterTypeDelegate.h"
 #include "modbus/parser/ModbusFrameParser.h"
 #include "../../mocks/UiTestDoubles.h"
@@ -128,29 +127,6 @@ TEST(FrameDecodedTableViewTest, ExportCsvToFileHandlesNullCellsAndWritesCleanly)
     const QString content = QString::fromUtf8(file.readAll());
     EXPECT_TRUE(content.contains(QStringLiteral("42F6")));
     EXPECT_TRUE(content.contains(QStringLiteral("Bus Voltage")));
-}
-
-TEST(ModbusSettingsDialogTest, OutOfRangeLogLevelFallsBackToInfoAndTogglesRetryControls) {
-    ui::widgets::ModbusSettingsDialog::Settings initial{
-        1000, 3, 100, false, 999, 0
-    };
-    ui::widgets::ModbusSettingsDialog dialog(initial);
-
-    auto combos = dialog.findChildren<QComboBox*>();
-    ASSERT_GE(combos.size(), 2);
-    EXPECT_EQ(combos.at(0)->currentData().toInt(), static_cast<int>(spdlog::level::info));
-    EXPECT_EQ(dialog.settings().logLevel, static_cast<int>(spdlog::level::info));
-
-    auto* retryCheck = dialog.findChild<QCheckBox*>();
-    ASSERT_NE(retryCheck, nullptr);
-    auto spinBoxes = dialog.findChildren<QSpinBox*>();
-    ASSERT_GE(spinBoxes.size(), 3);
-    EXPECT_FALSE(spinBoxes.at(1)->isEnabled());
-    EXPECT_FALSE(spinBoxes.at(2)->isEnabled());
-
-    retryCheck->setChecked(true);
-    EXPECT_TRUE(spinBoxes.at(1)->isEnabled());
-    EXPECT_TRUE(spinBoxes.at(2)->isEnabled());
 }
 
 TEST(FrameDecodedTableViewTest, MultiDecodeTooltipCustomHighlightAddressBaseAndPaletteRefresh) {

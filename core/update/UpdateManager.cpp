@@ -340,6 +340,7 @@ void UpdateManager::processDownloadedUpdate(const QString& updateFilePath,
                                             const QString& expectedSha,
                                             const QString& checksumsPath,
                                             const std::shared_ptr<std::atomic_bool>& runToken) {
+    emit verifyingUpdate();
     const QString fileName = QFileInfo(updateFilePath).fileName();
     const QString latestVersion = pendingLatestVersion_;
     auto* watcher = new QFutureWatcher<ChecksumResult>(this);

@@ -1,82 +1,82 @@
 // Copyright (c) 2025 - present mingyucheng692. Licensed under the MIT License.
 
 #include "MainWindow.h"
+
 #include "Config.h"
-#include "UpdateInteractionView.h"
-#include "application/AppLifecycleCoordinator.h"
 #include "application/AnalyzerLinkCoordinator.h"
+#include "application/AppLifecycleCoordinator.h"
 #include "application/LanguageCoordinator.h"
 #include "application/UpdateCoordinator.h"
-#include "shell/NavigationController.h"
-#include "shell/MainWindowPageBuilder.h"
-#include "views/tools/UtilitiesView.h"
-#include "views/modbus/ModbusPage.h"
-#include "views/analyzer/FrameAnalyzerView.h"
-#include "widgets/DisclaimerDialog.h"
-#include "widgets/UpdateSettingsDialog.h"
-#include "widgets/ModbusSettingsDialog.h"
-#include "widgets/AboutDialog.h"
-#include "common/CompactMenuBarStyle.h"
-#include "common/SettingsKeys.h"
 #include "common/ThemeController.h"
 #include "common/ThemeUi.h"
-#include "update/UpdateChecker.h"
 #include "infra/config/ISettingsService.h"
-#include "../core/update/UpdateManager.h"
+#include "shell/MainWindowPageBuilder.h"
+#include "shell/NavigationController.h"
+#include "update/UpdateChecker.h"
+#include "views/analyzer/FrameAnalyzerView.h"
+#include "views/modbus/ModbusPage.h"
+#include "views/settings/SettingsPage.h"
+#include "views/tools/UtilitiesView.h"
+#include "widgets/DisclaimerDialog.h"
 #include "../core/common/SettingsController.h"
+#include "../core/update/UpdateManager.h"
 #include "../infra/logging/Logger.h"
 #include "../infra/platform/PathResolver.h"
-#include <QStackedWidget>
-#include <QListWidget>
-#include <QHBoxLayout>
-#include <QVBoxLayout>
-#include <QMenuBar>
-#include <QMenu>
-#include <QAction>
-#include <QActionGroup>
-#include <QToolButton>
+
+#include <QAbstractScrollArea>
 #include <QApplication>
-#include <QEvent>
+#include <QClipboard>
 #include <QCloseEvent>
-#include <QResizeEvent>
-#include <QMessageBox>
-#include <QProgressDialog>
-#include <QPushButton>
-#include <QPointer>
-#include <QDir>
+#include <QCoreApplication>
 #include <QDesktopServices>
+#include <QEvent>
+#include <QFrame>
+#include <QHBoxLayout>
+#include <QKeySequence>
+#include <QLabel>
+#include <QListWidget>
+#include <QResizeEvent>
+#include <QStackedWidget>
+#include <QToolButton>
 #include <QUrl>
-#include <QStyle>
-#include <vector>
+#include <QVBoxLayout>
 #include <spdlog/spdlog.h>
+#include <vector>
 
 namespace {
-// Helper functions moved from MainWindow or kept for UI utility
 
-class ParameterWheelBlocker : public QObject {
+class ParameterWheelBlocker final : public QObject {
 public:
     explicit ParameterWheelBlocker(QObject* parent = nullptr) : QObject(parent) {}
+
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override {
-        if (event->type() == QEvent::Wheel) {
-            if (watched->inherits("QAbstractSpinBox") || watched->inherits("QComboBox")) {
-                event->ignore();
-                return true;
+        if (event->type() == QEvent::Wheel &&
+            (watched->inherits("QAbstractSpinBox") || watched->inherits("QComboBox"))) {
+            if (auto* widget = qobject_cast<QWidget*>(watched)) {
+                for (QWidget* p = widget->parentWidget(); p != nullptr; p = p->parentWidget()) {
+                    if (auto* scroll = qobject_cast<QAbstractScrollArea*>(p)) {
+                        QCoreApplication::sendEvent(scroll->viewport(), event);
+                        return true;
+                    }
+                }
             }
+            event->ignore();
+            return true;
         }
         return QObject::eventFilter(watched, event);
     }
 };
-}
+
+} // namespace
 
 namespace ui {
 
 MainWindow::MainWindow(infra::config::ISettingsService* settingsService,
                        common::ThemeController* themeController,
                        infra::platform::PathResolver& pathResolver,
-                       QWidget *parent)
+                       QWidget* parent)
     : QMainWindow(parent),
-      updateInteractionView_(std::make_unique<UpdateInteractionView>(this)),
       themeController_(themeController),
       settingsController_(std::make_unique<core::common::SettingsController>(settingsService)),
       updateChecker_(std::make_unique<core::update::UpdateChecker>()),
@@ -88,10 +88,7 @@ MainWindow::MainWindow(infra::config::ISettingsService* settingsService,
       analyzerLinkCoordinator_(std::make_unique<application::AnalyzerLinkCoordinator>()),
       languageCoordinator_(std::make_unique<application::LanguageCoordinator>(settingsController_.get())),
       updateCoordinator_(std::make_unique<application::UpdateCoordinator>(
-          updateInteractionView_.get(),
-          // Replaces the former IApplicationExitView* parameter.
-          // Safe capture: updateCoordinator_ is a member destroyed before
-          // the MainWindow base, so `this` outlives the callback holder.
+          this,
           [this] { requestQuit(); },
           updateChecker_.get(),
           updateManager_.get(),
@@ -112,16 +109,12 @@ MainWindow::~MainWindow() {
 
 void MainWindow::initializeUi() {
     setWindowTitle(tr("Modbus Tools"));
-    setMinimumSize(config::Ui::kMainWindowMinWidth, 
-                   config::Ui::kMainWindowMinHeight);
-    menuBarStyle_ = std::make_unique<common::CompactMenuBarStyle>(menuBar()->style()->name());
-    menuBar()->setStyle(menuBarStyle_.get());
-    resize(config::Ui::kMainWindowDefaultWidth,
-           config::Ui::kMainWindowDefaultHeight);
+    setMinimumSize(config::Ui::kMainWindowMinWidth, config::Ui::kMainWindowMinHeight);
+    resize(config::Ui::kMainWindowDefaultWidth, config::Ui::kMainWindowDefaultHeight);
 
-    auto centralWidget = new QWidget(this);
+    auto* centralWidget = new QWidget(this);
     setCentralWidget(centralWidget);
-    auto mainLayout = new QHBoxLayout(centralWidget);
+    auto* mainLayout = new QHBoxLayout(centralWidget);
     mainLayout->setContentsMargins(0, 0, 0, 0);
     mainLayout->setSpacing(0);
 
@@ -131,8 +124,7 @@ void MainWindow::initializeUi() {
     stackedWidget_ = new QStackedWidget(this);
     mainLayout->addWidget(stackedWidget_, 5);
 
-    const MainWindowPages pages = buildMainWindowPages(settingsService_,
-                                                        stackedWidget_, this);
+    const MainWindowPages pages = buildMainWindowPages(settingsService_, stackedWidget_, this);
     modbusView_ = pages.modbusView;
     frameAnalyzer_ = pages.frameAnalyzer;
     if (analyzerLinkCoordinator_) {
@@ -142,16 +134,6 @@ void MainWindow::initializeUi() {
         modbusView_->setSettingsController(settingsController_.get());
         connect(modbusView_, &views::modbus::ModbusPage::addressBaseChanged,
                 this, &MainWindow::applyAddressBaseToViews);
-    }
-    applyAddressBaseToViews(settingsController_->addressBase());
-
-    if (frameAnalyzer_ && modbusView_) {
-        modbusView_->setMetadataMap(frameAnalyzer_->metadataSnapshot());
-        connect(frameAnalyzer_, &views::analyzer::FrameAnalyzerView::metadataSnapshotChanged,
-                modbusView_, &views::modbus::ModbusPage::setMetadataMap);
-    }
-
-    if (modbusView_) {
         connect(modbusView_, &views::modbus::ModbusPage::inspectInAnalyzerRequested,
                 this, [this](const QString& hex) {
                     if (analyzerLinkCoordinator_ && analyzerLinkCoordinator_->isLive()) {
@@ -163,7 +145,11 @@ void MainWindow::initializeUi() {
                     navigateTo(MainPage::FrameAnalyzer);
                 });
     }
-
+    if (frameAnalyzer_ && modbusView_) {
+        modbusView_->setMetadataMap(frameAnalyzer_->metadataSnapshot());
+        connect(frameAnalyzer_, &views::analyzer::FrameAnalyzerView::metadataSnapshotChanged,
+                modbusView_, &views::modbus::ModbusPage::setMetadataMap);
+    }
     if (pages.utilities) {
         connect(pages.utilities, &views::tools::UtilitiesView::inspectInAnalyzerRequested,
                 this, [this](const QString& hex) {
@@ -174,29 +160,28 @@ void MainWindow::initializeUi() {
                 });
     }
 
+    setupSettingsPage();
     if (navigationController_) {
         navigationController_->bindToStack(stackedWidget_,
                                            std::vector<int>(pages.pageIndexByNavigationRow.begin(),
                                                             pages.pageIndexByNavigationRow.end()));
+        navigationController_->bindBottomAnchors(themeToggleButton_, settingsButton_,
+                                                 versionLabel_, settingsPageIndex_);
     }
+    applyAddressBaseToViews(settingsController_->addressBase());
 
-    setupLanguageMenu();
-    setupSettingsMenu();
-    setupAboutMenu();
-    setupThemeToggle();
-
-    updateInteractionView_->setUpdateCheckAction(checkUpdatesAction_);
-    updateInteractionView_->setAboutMenu(aboutMenu_);
-
+    connect(themeController_, &common::ThemeController::themeChanged, this, &MainWindow::updateThemeUi);
     parameterWheelBlocker_ = new ParameterWheelBlocker(this);
     qApp->installEventFilter(parameterWheelBlocker_);
-    
+
     updateThemeUi();
+    setUpdateIndicatorVisible(updateIndicatorVisible_);
+    setUpdateState(lastUpdateState_);
 }
 
 void MainWindow::createNavigation() {
     navigationPane_ = new QWidget(this);
-    auto paneLayout = new QVBoxLayout(navigationPane_);
+    auto* paneLayout = new QVBoxLayout(navigationPane_);
     paneLayout->setContentsMargins(0, 0, 0, 0);
     paneLayout->setSpacing(0);
 
@@ -208,23 +193,155 @@ void MainWindow::createNavigation() {
 
     navigationList_ = new QListWidget(navigationPane_);
     navigationList_->setIconSize(QSize(24, 24));
-    paneLayout->addWidget(navigationList_);
+    paneLayout->addWidget(navigationList_, 1);
 
-    navigationController_ = std::make_unique<shell::NavigationController>(navigationList_, navigationPane_, navigationToggleButton_);
+    createSidebarBottomAnchors(navigationPane_);
+
+    navigationController_ = std::make_unique<shell::NavigationController>(
+        navigationList_, navigationPane_, navigationToggleButton_);
     navigationController_->initialize(
         {tr("Modbus"), tr("Network"), tr("Serial"), tr("Analyzer"), tr("Utilities")});
     navigationController_->setNavigationToolTips(
         {tr("Modbus"), tr("Network"), tr("Serial"), tr("Modbus Frame Analyzer"), tr("Utilities")});
 
-    common::theme_ui::applyNavigationTheme(navigationList_->palette(), navigationPane_, navigationToggleButton_, navigationList_);
-    auto invoke = [this](auto fn, auto&&... args) {
+    common::theme_ui::applyNavigationTheme(
+        navigationList_->palette(), navigationPane_, navigationToggleButton_, navigationList_);
+    connect(navigationToggleButton_, &QToolButton::clicked, this, [this]() {
         if (appLifecycleCoordinator_) {
-            (appLifecycleCoordinator_.get()->*fn)(std::forward<decltype(args)>(args)...);
+            appLifecycleCoordinator_->onNavigationToggleRequested();
         }
-    };
-    connect(navigationToggleButton_, &QToolButton::clicked, this, [invoke]() {
-        invoke(&application::AppLifecycleCoordinator::onNavigationToggleRequested);
     });
+}
+
+void MainWindow::createSidebarBottomAnchors(QWidget* parentPane) {
+    auto* paneLayout = qobject_cast<QVBoxLayout*>(parentPane->layout());
+    auto* divider = new QFrame(parentPane);
+    divider->setFrameShape(QFrame::HLine);
+    divider->setFrameShadow(QFrame::Sunken);
+    paneLayout->addWidget(divider);
+
+    auto* anchorContainer = new QWidget(parentPane);
+    auto* anchorLayout = new QVBoxLayout(anchorContainer);
+    anchorLayout->setContentsMargins(4, 6, 4, 6);
+    anchorLayout->setSpacing(4);
+
+    auto configureAnchorButton = [](QToolButton* btn) {
+        btn->setAutoRaise(true);
+        btn->setIconSize(QSize(20, 20));
+        btn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        btn->setMinimumHeight(32);
+    };
+
+    themeToggleButton_ = new QToolButton(anchorContainer);
+    themeToggleButton_->setObjectName(QStringLiteral("sidebarThemeButton"));
+    configureAnchorButton(themeToggleButton_);
+    anchorLayout->addWidget(themeToggleButton_);
+
+    settingsButton_ = new QToolButton(anchorContainer);
+    settingsButton_->setObjectName(QStringLiteral("sidebarSettingsButton"));
+    settingsButton_->setCheckable(true);
+    settingsButton_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Comma));
+    configureAnchorButton(settingsButton_);
+    anchorLayout->addWidget(settingsButton_);
+
+    versionLabel_ = new QLabel(anchorContainer);
+    versionLabel_->setObjectName(QStringLiteral("sidebarVersionLabel"));
+    versionLabel_->setAlignment(Qt::AlignCenter);
+    const QString appVer = QApplication::applicationVersion();
+    versionLabel_->setText(appVer.isEmpty() ? QString() : QStringLiteral("v%1").arg(appVer));
+    anchorLayout->addWidget(versionLabel_);
+
+    paneLayout->addWidget(anchorContainer);
+
+    connect(themeToggleButton_, &QToolButton::clicked, themeController_, &common::ThemeController::cycleMode);
+    connect(settingsButton_, &QToolButton::clicked, this, [this]() {
+        if (navigationController_) {
+            navigationController_->showSettingsPage();
+        }
+    });
+}
+
+void MainWindow::setupSettingsPage() {
+    settingsPage_ = new views::settings::SettingsPage(stackedWidget_);
+    settingsPageIndex_ = stackedWidget_->addWidget(settingsPage_);
+    connectSettingsPageSignals();
+    syncSettingsPageFromController();
+}
+
+void MainWindow::connectSettingsPageSignals() {
+    connect(settingsPage_, &views::settings::SettingsPage::languageChanged, this, [this](const QString& locale) {
+        if (appLifecycleCoordinator_) {
+            appLifecycleCoordinator_->onLanguageSelected(locale);
+        }
+    });
+    connect(settingsPage_, &views::settings::SettingsPage::themeModeChanged,
+            themeController_, &common::ThemeController::setMode);
+    connect(settingsPage_, &views::settings::SettingsPage::modbusSettingsChanged,
+            this, [this](int timeoutMs, int retries, int retryIntervalMs, bool retryEnabled) {
+                settingsController_->setModbusSettings(timeoutMs, retries, retryIntervalMs, retryEnabled);
+                applyModbusSettingsToViews(timeoutMs, retryEnabled ? retries : 0, retryIntervalMs);
+            });
+    connect(settingsPage_, &views::settings::SettingsPage::addressBaseChanged,
+            this, [this](::modbus::address::AddressBase base) {
+                settingsController_->setAddressBase(base);
+                applyAddressBaseToViews(base);
+            });
+    connect(settingsPage_, &views::settings::SettingsPage::updateCheckFrequencyChanged,
+            this, [this](const QString& freq) {
+                settingsController_->setUpdateCheckFrequency(freq);
+            });
+    connect(settingsPage_, &views::settings::SettingsPage::checkForUpdatesRequested, this, [this]() {
+        if (appLifecycleCoordinator_) {
+            appLifecycleCoordinator_->onCheckForUpdatesRequested();
+        }
+    });
+    connect(settingsPage_, &views::settings::SettingsPage::startSilentUpdateRequested, this, [this]() {
+        if (updateCoordinator_) updateCoordinator_->startSilentUpdate();
+    });
+    connect(settingsPage_, &views::settings::SettingsPage::cancelUpdateRequested, this, [this]() {
+        if (updateCoordinator_) updateCoordinator_->cancelUpdate();
+    });
+    connect(settingsPage_, &views::settings::SettingsPage::installPreparedUpdateRequested, this, [this]() {
+        if (updateCoordinator_) updateCoordinator_->installPreparedUpdate();
+    });
+    connect(settingsPage_, &views::settings::SettingsPage::openDownloadPageRequested,
+            this, [](const QString& url) {
+                if (!url.isEmpty()) QDesktopServices::openUrl(QUrl(url));
+            });
+    connect(settingsPage_, &views::settings::SettingsPage::linuxCommandCopyRequested,
+            this, [](const QString& command) {
+                if (auto* clipboard = QApplication::clipboard()) clipboard->setText(command);
+            });
+    connect(settingsPage_, &views::settings::SettingsPage::logLevelChanged, this, [this](int level) {
+        logging::SetLogLevel(static_cast<spdlog::level::level_enum>(level));
+        settingsController_->setLogLevel(level);
+    });
+    connect(settingsPage_, &views::settings::SettingsPage::openLogFolderRequested, this, [this]() {
+        QDesktopServices::openUrl(QUrl::fromLocalFile(pathResolver_.resolveLogDir()));
+    });
+    connect(settingsPage_, &views::settings::SettingsPage::reviewDisclaimerRequested, this, [this]() {
+        widgets::DisclaimerDialog dialog(this, widgets::DisclaimerDialog::Mode::ReadOnlyReview);
+        dialog.applyLanguage(effectiveLocale_);
+        dialog.exec();
+    });
+}
+
+void MainWindow::syncSettingsPageFromController() {
+    if (!settingsPage_) {
+        return;
+    }
+    int timeoutMs = 0;
+    int retries = 0;
+    int retryIntervalMs = 0;
+    bool retryEnabled = false;
+    settingsController_->loadModbusSettings(timeoutMs, retries, retryIntervalMs, retryEnabled);
+    settingsPage_->setLanguage(settingsController_->language());
+    settingsPage_->setThemeMode(themeController_->currentMode());
+    settingsPage_->setModbusSettings(views::settings::ModbusSettingsSnapshot{
+        timeoutMs, retries, retryIntervalMs, retryEnabled, settingsController_->addressBase()
+    });
+    settingsPage_->setUpdateCheckFrequency(settingsController_->updateCheckFrequency());
+    settingsPage_->setLogLevel(static_cast<int>(logging::GetLogLevel()));
 }
 
 void MainWindow::navigateTo(MainPage page) {
@@ -266,95 +383,38 @@ QByteArray MainWindow::saveWindowState() const {
 
 void MainWindow::applyModbusSettings(int timeoutMs, int retries, int retryIntervalMs) {
     applyModbusSettingsToViews(timeoutMs, retries, retryIntervalMs);
-}
-
-void MainWindow::setupSettingsMenu() {
-    settingsMenu_ = menuBar()->addMenu(tr("Settings"));
-    modbusSettingsAction_ = settingsMenu_->addAction(tr("Modbus Settings"), this, [this]() {
-        openModbusSettingsDialog();
-    });
-    updateSettingsAction_ = settingsMenu_->addAction(tr("Update Settings"), this, [this]() {
-        openUpdateSettingsDialog();
-    });
-    settingsMenu_->addSeparator();
-    openLogFolderAction_ = settingsMenu_->addAction(tr("Open Log Folder"), this, [this]() {
-        const QString logDir = pathResolver_.resolveLogDir();
-        QDesktopServices::openUrl(QUrl::fromLocalFile(logDir));
-    });
-}
-
-void MainWindow::setupLanguageMenu() {
-    languageMenu_ = menuBar()->addMenu(tr("Language"));
-    languageActionGroup_ = new QActionGroup(this);
-    languageActionGroup_->setExclusive(true);
-
-    auto addLang = [this](const QString& text, const QString& code) {
-        auto* action = languageMenu_->addAction(text);
-        action->setCheckable(true);
-        action->setData(code);
-        languageActionGroup_->addAction(action);
-        if (code == QLatin1String(config::App::kLocaleEn)) langEnAction_ = action;
-        else if (code == QLatin1String(config::App::kLocaleZhCn)) langZhCnAction_ = action;
-        else if (code == QLatin1String(config::App::kLocaleZhTw)) langZhTwAction_ = action;
-    };
-
-    addLang(tr("English (US)"), config::App::kLocaleEn);
-    addLang(tr("简体中文"), config::App::kLocaleZhCn);
-    addLang(tr("繁體中文"), config::App::kLocaleZhTw);
-
-    auto invoke = [this](auto fn, auto&&... args) {
-        if (appLifecycleCoordinator_) {
-            (appLifecycleCoordinator_.get()->*fn)(std::forward<decltype(args)>(args)...);
-        }
-    };
-    connect(languageActionGroup_, &QActionGroup::triggered, this, [invoke](QAction* action) {
-        invoke(&application::AppLifecycleCoordinator::onLanguageSelected, action->data().toString());
-    });
-}
-
-void MainWindow::setupAboutMenu() {
-    aboutMenu_ = menuBar()->addMenu(tr("About"));
-    auto invoke = [this](auto fn, auto&&... args) {
-        if (appLifecycleCoordinator_) {
-            (appLifecycleCoordinator_.get()->*fn)(std::forward<decltype(args)>(args)...);
-        }
-    };
-    checkUpdatesAction_ = aboutMenu_->addAction(tr("Check for Updates"), this, [invoke]() {
-        invoke(&application::AppLifecycleCoordinator::onCheckForUpdatesRequested);
-    });
-    aboutMenu_->addSeparator();
-    aboutAction_ = aboutMenu_->addAction(tr("About"), this, [this]() {
-        openAboutDialog();
-    });
-}
-
-void MainWindow::setupThemeToggle() {
-    themeToggleButton_ = new QToolButton(menuBar());
-    themeToggleButton_->setAutoRaise(true);
-    themeToggleButton_->setFixedSize(28, 28);
-    menuBar()->setCornerWidget(themeToggleButton_, Qt::TopRightCorner);
-    connect(themeToggleButton_, &QToolButton::clicked, themeController_, &common::ThemeController::cycleMode);
-    connect(themeController_, &common::ThemeController::themeChanged, this, &MainWindow::updateThemeUi);
+    syncSettingsPageFromController();
 }
 
 void MainWindow::updateThemeUi() {
     common::theme_ui::applyNavigationTheme(palette(), navigationPane_, navigationToggleButton_, navigationList_);
     if (navigationController_) {
-        navigationController_->refreshIcons(palette());
+        navigationController_->refreshIcons(palette(), themeController_->currentMode());
+    }
+    if (settingsPage_) {
+        settingsPage_->setThemeMode(themeController_->currentMode());
     }
     updateThemeToggleUi();
 }
 
 void MainWindow::updateThemeToggleUi() {
-    if (!themeToggleButton_) return;
-    common::theme_ui::applyThemeToggleAppearance(themeToggleButton_->palette(), menuBar(), style(), themeToggleButton_, themeController_->currentMode());
-    QString tooltip = (themeController_->currentMode() == common::Theme::Mode::Auto) ? tr("Theme: Auto") : 
-                      (themeController_->currentMode() == common::Theme::Mode::Light) ? tr("Theme: Light") : tr("Theme: Dark");
-    themeToggleButton_->setToolTip(tooltip);
+    if (themeToggleButton_) {
+        const auto mode = themeController_->currentMode();
+        const QString tooltip = (mode == common::Theme::Mode::Auto) ? tr("Theme: Auto") :
+                                (mode == common::Theme::Mode::Light) ? tr("Theme: Light") : tr("Theme: Dark");
+        themeToggleButton_->setText(tr("Theme"));
+        themeToggleButton_->setToolTip(tooltip);
+    }
+    if (settingsButton_) {
+        settingsButton_->setText(tr("Settings"));
+        settingsButton_->setToolTip(tr("Settings (Ctrl+,)"));
+    }
 }
 
 void MainWindow::applyModbusSettingsToViews(int timeoutMs, int retries, int retryIntervalMs) {
-    if (modbusView_) modbusView_->updateModbusSettings(timeoutMs, retries, retryIntervalMs);
+    if (modbusView_) {
+        modbusView_->updateModbusSettings(timeoutMs, retries, retryIntervalMs);
+    }
 }
 
 void MainWindow::applyAddressBaseToViews(::modbus::address::AddressBase base) {
@@ -364,40 +424,9 @@ void MainWindow::applyAddressBaseToViews(::modbus::address::AddressBase base) {
     if (frameAnalyzer_) {
         frameAnalyzer_->updateAddressBase(base);
     }
-}
-
-void MainWindow::openModbusSettingsDialog() {
-    int t, r, i; bool e;
-    settingsController_->loadModbusSettings(t, r, i, e);
-    const auto currentLevel = logging::GetLogLevel();
-    const int currentLogLevel = static_cast<int>(currentLevel);
-    const int currentAddrBase = static_cast<int>(settingsController_->addressBase());
-    widgets::ModbusSettingsDialog::Settings current{t, r, i, e, currentLogLevel, currentAddrBase};
-
-    widgets::ModbusSettingsDialog dialog(current, this);
-    if (dialog.exec() == QDialog::Accepted) {
-        auto s = dialog.settings();
-        settingsController_->setModbusSettings(s.timeoutMs, s.retries, s.retryIntervalMs, s.retryEnabled);
-        applyModbusSettingsToViews(s.timeoutMs, s.retryEnabled ? s.retries : 0, s.retryIntervalMs);
-        const auto newLevel = static_cast<spdlog::level::level_enum>(s.logLevel);
-        logging::SetLogLevel(newLevel);
-        settingsController_->setLogLevel(s.logLevel);
-        const auto newAddrBase = static_cast<::modbus::address::AddressBase>(s.addressBase);
-        settingsController_->setAddressBase(newAddrBase);
-        applyAddressBaseToViews(newAddrBase);
+    if (settingsPage_) {
+        settingsPage_->setAddressBase(base);
     }
-}
-
-void MainWindow::openUpdateSettingsDialog() {
-    widgets::UpdateSettingsDialog dialog(settingsController_->updateCheckFrequency(), this);
-    if (dialog.exec() == QDialog::Accepted) {
-        settingsController_->setUpdateCheckFrequency(dialog.selectedFrequency());
-    }
-}
-
-void MainWindow::openAboutDialog() {
-    widgets::AboutDialog dialog(this);
-    dialog.exec();
 }
 
 application::DisclaimerResult MainWindow::showDisclaimerDialog() {
@@ -408,6 +437,20 @@ application::DisclaimerResult MainWindow::showDisclaimerDialog() {
 
 void MainWindow::requestQuit() {
     qApp->quit();
+}
+
+void MainWindow::setUpdateIndicatorVisible(bool visible) {
+    updateIndicatorVisible_ = visible;
+    if (navigationController_) {
+        navigationController_->setUpdateIndicatorVisible(visible);
+    }
+}
+
+void MainWindow::setUpdateState(const application::UpdateInlineState& state) {
+    lastUpdateState_ = state;
+    if (settingsPage_) {
+        settingsPage_->setUpdateState(state);
+    }
 }
 
 void MainWindow::retranslateUi(const QString& effectiveLocale) {
@@ -431,33 +474,22 @@ void MainWindow::retranslateUi(const QString& effectiveLocale) {
         navigationController_->retranslateUi(titles, tr("Expand Navigation"), tr("Collapse Navigation"));
         navigationController_->setNavigationToolTips(toolTips);
     }
-    if (languageMenu_) languageMenu_->setTitle(tr("Language"));
-    if (settingsMenu_) settingsMenu_->setTitle(tr("Settings"));
-    if (aboutMenu_) aboutMenu_->setTitle(tr("About"));
-    if (modbusSettingsAction_) modbusSettingsAction_->setText(tr("Modbus Settings"));
-    if (updateSettingsAction_) updateSettingsAction_->setText(tr("Update Settings"));
-    if (openLogFolderAction_) openLogFolderAction_->setText(tr("Open Log Folder"));
-    if (checkUpdatesAction_) checkUpdatesAction_->setText(tr("Check for Updates"));
-    if (aboutAction_) aboutAction_->setText(tr("About"));
-    
-    if (langEnAction_) langEnAction_->setText(tr("English (US)"));
-    if (langZhCnAction_) langZhCnAction_->setText(tr("简体中文"));
-    if (langZhTwAction_) langZhTwAction_->setText(tr("繁體中文"));
-    
-    if (langEnAction_) langEnAction_->setChecked(effectiveLocale_ == config::App::kLocaleEn);
-    if (langZhCnAction_) langZhCnAction_->setChecked(effectiveLocale_ == config::App::kLocaleZhCn);
-    if (langZhTwAction_) langZhTwAction_->setChecked(effectiveLocale_ == config::App::kLocaleZhTw);
-
     updateThemeToggleUi();
-
+    if (settingsPage_) {
+        settingsPage_->setLanguage(settingsController_->language());
+        settingsPage_->retranslateUi();
+    }
     if (updateCoordinator_) {
         updateCoordinator_->refreshIndicators();
     }
 }
 
 void MainWindow::changeEvent(QEvent* event) {
-    if (event->type() == QEvent::LanguageChange) retranslateUi(effectiveLocale_);
-    else if (event->type() == QEvent::PaletteChange) updateThemeUi();
+    if (event->type() == QEvent::LanguageChange) {
+        retranslateUi(effectiveLocale_);
+    } else if (event->type() == QEvent::PaletteChange) {
+        updateThemeUi();
+    }
     QMainWindow::changeEvent(event);
 }
 

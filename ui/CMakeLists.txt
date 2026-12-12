@@ -73,8 +73,6 @@ add_library(ui STATIC)
 target_sources(ui PRIVATE
     common/AppIcons.cpp
     common/AppIcons.h
-    common/CompactMenuBarStyle.cpp
-    common/CompactMenuBarStyle.h
     common/ChannelSessionViewBinding.cpp
     common/ChannelSessionViewBinding.h
     common/FlowLayout.h
@@ -114,10 +112,6 @@ target_sources(ui PRIVATE
     assets.qrc
     MainWindow.h
     MainWindow.cpp
-    UpdateInteractionView.h
-    UpdateInteractionView.cpp
-    UpdateCommandDialog.h
-    UpdateCommandDialog.cpp
     application/AnalyzerLinkCoordinator.cpp
     application/AnalyzerLinkCoordinator.h
     application/analyzer/FrameAnalyzerPresenter.cpp
@@ -172,12 +166,6 @@ target_sources(ui PRIVATE
     widgets/CollapsibleSection.h
     widgets/DisclaimerDialog.cpp
     widgets/DisclaimerDialog.h
-    widgets/UpdateSettingsDialog.cpp
-    widgets/UpdateSettingsDialog.h
-    widgets/ModbusSettingsDialog.cpp
-    widgets/ModbusSettingsDialog.h
-    widgets/AboutDialog.cpp
-    widgets/AboutDialog.h
     views/analyzer/FrameAnalyzerView.cpp
     views/analyzer/FrameAnalyzerView.h
     widgets/FrameStructureTreeWidget.cpp
@@ -250,7 +238,6 @@ if(MODBUS_TOOLS_ENABLE_PCH AND COMMAND target_precompile_headers)
         <QtWidgets/QLayout>
         <QtWidgets/QDialog>
         <QtWidgets/QLabel>
-        <QtWidgets/QMenuBar>
         <QtWidgets/QListWidget>
         <vector>
         <memory>

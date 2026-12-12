@@ -1,35 +1,11 @@
 // Copyright (c) 2025 - present mingyucheng692. Licensed under the MIT License.
 
 #include "ThemeUi.h"
-#include "common/AppIcons.h"
 
 #include <QFrame>
-#include <QIcon>
 #include <QListWidget>
-#include <QMenuBar>
-#include <QStyle>
 #include <QToolButton>
 #include <QWidget>
-
-namespace ui::common::theme_ui {
-
-namespace {
-
-AppIcon iconForThemeMode(Theme::Mode mode) noexcept {
-    switch (mode) {
-    case Theme::Mode::Auto:
-        return AppIcon::ThemeAuto;
-    case Theme::Mode::Light:
-        return AppIcon::ThemeLight;
-    case Theme::Mode::Dark:
-        return AppIcon::ThemeDark;
-    }
-    return AppIcon::ThemeAuto;
-}
-
-} // namespace
-
-} // namespace ui::common::theme_ui
 
 // --- Static UI helpers (formerly ThemeUiHelpers.cpp + ThemeVisuals.cpp) ---
 
@@ -221,22 +197,4 @@ void ui::common::theme_ui::applyNavigationTheme(const QPalette& palette,
             navigationList->viewport()->setPalette(listPalette);
         }
     }
-}
-
-void ui::common::theme_ui::applyThemeToggleAppearance(const QPalette& palette,
-                                                      QMenuBar* menuBar,
-                                                      QStyle* style,
-                                                      QToolButton* themeToggleButton,
-                                                      Theme::Mode mode) {
-    if (!menuBar || !style || !themeToggleButton) {
-        return;
-    }
-
-    const int textHeight = menuBar->fontMetrics().height();
-    const int iconExtent = qMax(textHeight, style->pixelMetric(QStyle::PM_SmallIconSize));
-    const int buttonExtent = qMax(iconExtent + 6, style->pixelMetric(QStyle::PM_SmallIconSize) + 2);
-
-    themeToggleButton->setFixedSize(buttonExtent, buttonExtent);
-    themeToggleButton->setIconSize(QSize(iconExtent, iconExtent));
-    themeToggleButton->setIcon(loadIcon(iconForThemeMode(mode), palette.color(QPalette::ButtonText), iconExtent));
 }

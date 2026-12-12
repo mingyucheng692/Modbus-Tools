@@ -7,11 +7,9 @@
 #include "../core/common/SettingsController.h"
 #include "../core/update/UpdateCommandTemplate.h"
 #include "../core/update/UpdateManager.h"
-#include "infra/platform/PlatformInfo.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
-#include <QDesktopServices>
 #include <QUrl>
 #include <spdlog/spdlog.h>
 
@@ -35,6 +33,8 @@ UpdateCoordinator::UpdateCoordinator(IUpdateInteractionView* view,
     Q_ASSERT(updateManager_);
     Q_ASSERT(settingsController_);
 
+    currentState_.lastCheckUtc = settingsController_->lastUpdateCheckUtc();
+
     connect(updateChecker_, &core::update::UpdateChecker::updateAvailable,
             this, &UpdateCoordinator::handleUpdateAvailable);
     connect(updateChecker_, &core::update::UpdateChecker::noUpdateAvailable,
@@ -42,19 +42,27 @@ UpdateCoordinator::UpdateCoordinator(IUpdateInteractionView* view,
     connect(updateChecker_, &core::update::UpdateChecker::checkFailed,
             this, &UpdateCoordinator::handleCheckFailed);
 
+    connect(updateManager_, &core::update::UpdateManager::downloadProgress,
+            this, [this](int progress) {
+                if (currentState_.phase == UpdateInlinePhase::Downloading) {
+                    currentState_.progressPercent = progress;
+                    pushState(currentState_);
+                }
+            });
+    connect(updateManager_, &core::update::UpdateManager::verifyingUpdate,
+            this, [this]() {
+                if (currentState_.phase == UpdateInlinePhase::Downloading) {
+                    currentState_.phase = UpdateInlinePhase::Verifying;
+                    currentState_.canCheckNow = false;
+                    pushState(currentState_);
+                }
+            });
     connect(updateManager_, &core::update::UpdateManager::updateReadyToInstall,
             this, &UpdateCoordinator::handleUpdateReadyToInstall);
     connect(updateManager_, &core::update::UpdateManager::updateFailed,
             this, &UpdateCoordinator::handleUpdateFailed);
-    connect(updateManager_, &core::update::UpdateManager::downloadProgress,
-            this, [this](int progress) {
-                if (view_) view_->updateProgress(progress, {});
-            });
     connect(updateManager_, &core::update::UpdateManager::updateCanceled,
-            this, [this] {
-                checkingUpdateManually_ = false;
-                if (view_) view_->hideUpdateProgress();
-            });
+            this, &UpdateCoordinator::handleUpdateCanceled);
 }
 
 void UpdateCoordinator::setCurrentLocale(const QString& locale) {
@@ -62,37 +70,167 @@ void UpdateCoordinator::setCurrentLocale(const QString& locale) {
 }
 
 void UpdateCoordinator::checkForUpdates() {
-    if (updateAvailable_ && !pendingUpdateInfo_.latestVersion.isEmpty()) {
-        checkingUpdateManually_ = true;
-        promptUpdateAction(core::update::UpdateChecker::currentVersion());
+    if (isBusyPhase()) {
         return;
     }
 
-    if (view_) {
-        view_->setUpdateCheckActionEnabled(false);
-    }
+    UpdateInlineState checking = currentState_;
+    checking.phase = UpdateInlinePhase::Checking;
+    checking.statusMessage.clear();
+    checking.canCheckNow = false;
+    checking.lastCheckUtc = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
+    pushState(std::move(checking));
     performUpdateCheck(true);
 }
 
 void UpdateCoordinator::triggerAutoCheckIfNeeded() {
-    if (shouldAutoCheckUpdates()) {
-        performUpdateCheck(false);
+    if (isBusyPhase() || !shouldAutoCheckUpdates()) {
+        return;
     }
+    performUpdateCheck(false);
 }
 
 void UpdateCoordinator::refreshIndicators() {
-    if (view_) {
-        view_->setUpdateIndicatorVisible(updateAvailable_);
+    if (!view_) {
+        return;
     }
+    currentState_.lastCheckUtc = settingsController_->lastUpdateCheckUtc();
+    view_->setUpdateIndicatorVisible(updateAvailable_);
+    view_->setUpdateState(currentState_);
+}
+
+void UpdateCoordinator::startSilentUpdate() {
+    if (!updateAvailable_ || pendingUpdateInfo_.updateOnlyUrl.isEmpty() || !updateManager_ ||
+        updateManager_->installMode() != core::update::UpdateInstallMode::AutomaticInstaller ||
+        currentState_.phase == UpdateInlinePhase::Downloading ||
+        currentState_.phase == UpdateInlinePhase::Verifying) {
+        return;
+    }
+
+    pendingTaskFile_.clear();
+    checkingUpdateManually_ = true;
+
+    UpdateInlineState downloading = buildAvailableState();
+    downloading.phase = UpdateInlinePhase::Downloading;
+    downloading.progressPercent = 0;
+    downloading.canCheckNow = false;
+    pushState(std::move(downloading));
+
+    updateManager_->startUpdate(QUrl(pendingUpdateInfo_.updateOnlyUrl),
+                                pendingUpdateInfo_.updateOnlySha256,
+                                pendingUpdateInfo_.checksumsUrl,
+                                pendingUpdateInfo_.latestVersion);
+}
+
+void UpdateCoordinator::cancelUpdate() {
+    if (!updateManager_) {
+        return;
+    }
+    if (currentState_.phase == UpdateInlinePhase::Downloading ||
+        currentState_.phase == UpdateInlinePhase::Verifying) {
+        updateManager_->cancelUpdate();
+    }
+}
+
+void UpdateCoordinator::installPreparedUpdate() {
+    if (currentState_.phase != UpdateInlinePhase::ReadyToInstall || pendingTaskFile_.isEmpty()) {
+        return;
+    }
+
+    QString error;
+    if (updateManager_ != nullptr && updateManager_->launchInstaller(pendingTaskFile_, currentLocale_, error)) {
+        SPDLOG_INFO("UpdateCoordinator: Updater launched successfully, terminating application to apply update.");
+        if (requestQuit_) {
+            requestQuit_();
+        }
+        return;
+    }
+
+    if (updateManager_ == nullptr && error.isEmpty()) {
+        error = QCoreApplication::translate("ui::application::UpdateCoordinator", "Update service unavailable");
+    }
+    SPDLOG_ERROR("UpdateCoordinator: Failed to launch updater: {}", error.toStdString());
+    UpdateInlineState failed = currentState_;
+    failed.phase = UpdateInlinePhase::Error;
+    failed.statusMessage = error;
+    failed.canCheckNow = true;
+    pushState(std::move(failed));
 }
 
 bool UpdateCoordinator::updateAvailable() const {
     return updateAvailable_;
 }
 
+UpdateInlineState UpdateCoordinator::currentState() const {
+    return currentState_;
+}
+
+bool UpdateCoordinator::isBusyPhase() const noexcept {
+    switch (currentState_.phase) {
+    case UpdateInlinePhase::Checking:
+    case UpdateInlinePhase::Downloading:
+    case UpdateInlinePhase::Verifying:
+    case UpdateInlinePhase::ReadyToInstall:
+        return true;
+    case UpdateInlinePhase::Idle:
+    case UpdateInlinePhase::UpToDate:
+    case UpdateInlinePhase::Available:
+    case UpdateInlinePhase::Error:
+        return false;
+    }
+    return false;
+}
+
+UpdateInlineState UpdateCoordinator::buildAvailableState() const {
+    UpdateInlineState state;
+    state.phase = UpdateInlinePhase::Available;
+    state.currentVersion = pendingUpdateInfo_.currentVersion;
+    state.latestVersion = pendingUpdateInfo_.latestVersion;
+    state.lastCheckUtc = settingsController_->lastUpdateCheckUtc();
+    state.downloadUrl = pendingUpdateInfo_.fullPackageUrl.isEmpty()
+        ? pendingUpdateInfo_.releaseUrl
+        : pendingUpdateInfo_.fullPackageUrl;
+    state.canCheckNow = true;
+
+    const bool canAutoInstall = !pendingUpdateInfo_.updateOnlyUrl.isEmpty() &&
+        updateManager_ != nullptr &&
+        updateManager_->installMode() == core::update::UpdateInstallMode::AutomaticInstaller;
+    if (canAutoInstall) {
+        state.installMode = core::update::UpdateInstallMode::AutomaticInstaller;
+        state.guidance = core::update::UpdateGuidance::AutomaticInstaller;
+        return state;
+    }
+
+    state.installMode = core::update::UpdateInstallMode::DownloadOnly;
+    const bool hasDownloadablePackage =
+        !pendingUpdateInfo_.fullPackageUrl.isEmpty() &&
+        pendingUpdateInfo_.fullPackageUrl != pendingUpdateInfo_.releaseUrl;
+    if (pendingUpdateInfo_.updateOnlyUrl.isEmpty() &&
+        pendingUpdateInfo_.guidance == core::update::UpdateGuidance::TerminalCommand &&
+        hasDownloadablePackage) {
+        state.guidance = core::update::UpdateGuidance::TerminalCommand;
+        state.linuxCommand = core::update::buildLinuxUpdateCommand(
+            QUrl(pendingUpdateInfo_.fullPackageUrl), pendingUpdateInfo_.fullPackageSha256);
+        state.linuxSha256 = pendingUpdateInfo_.fullPackageSha256;
+        state.downloadUrl = pendingUpdateInfo_.releaseUrl;
+    } else {
+        state.guidance = core::update::UpdateGuidance::OpenDownloadPage;
+    }
+    return state;
+}
+
+void UpdateCoordinator::pushState(UpdateInlineState nextState) {
+    currentState_ = std::move(nextState);
+    if (view_) {
+        view_->setUpdateState(currentState_);
+    }
+}
+
 void UpdateCoordinator::performUpdateCheck(bool manual) {
     checkingUpdateManually_ = manual;
-    settingsController_->setLastUpdateCheckUtc(QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
+    const QString nowUtc = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
+    settingsController_->setLastUpdateCheckUtc(nowUtc);
+    currentState_.lastCheckUtc = nowUtc;
     updateChecker_->checkForUpdates();
 }
 
@@ -113,159 +251,104 @@ bool UpdateCoordinator::shouldAutoCheckUpdates() const {
 
     const qint64 days = lastCheck.daysTo(QDateTime::currentDateTimeUtc());
     if (freq == config::App::kUpdateCheckWeekly) {
-        if (days >= 7) {
-            SPDLOG_INFO("UpdateCoordinator: Auto update check allowed for 'weekly' frequency ({} days since last check).", days);
-        } else {
-            SPDLOG_INFO("UpdateCoordinator: Auto update check skipped for 'weekly' frequency ({} days since last check, requires >= 7).", days);
-        }
         return days >= 7;
     }
     if (freq == config::App::kUpdateCheckMonthly) {
-        if (days >= 30) {
-            SPDLOG_INFO("UpdateCoordinator: Auto update check allowed for 'monthly' frequency ({} days since last check).", days);
-        } else {
-            SPDLOG_INFO("UpdateCoordinator: Auto update check skipped for 'monthly' frequency ({} days since last check, requires >= 30).", days);
-        }
         return days >= 30;
     }
     return true;
 }
 
 void UpdateCoordinator::handleUpdateAvailable(const core::update::UpdateInfo& info) {
-    if (view_) {
-        view_->setUpdateCheckActionEnabled(true);
-    }
-
     updateAvailable_ = true;
     pendingUpdateInfo_ = info;
-    refreshIndicators();
+    pendingTaskFile_.clear();
+    checkingUpdateManually_ = false;
 
-    if (checkingUpdateManually_) {
-        promptUpdateAction(info.currentVersion);
-    }
+    currentState_ = buildAvailableState();
+    refreshIndicators();
 }
 
 void UpdateCoordinator::handleNoUpdateAvailable(const QString& currentVersion) {
-    if (view_) {
-        view_->setUpdateCheckActionEnabled(true);
-    }
-    if (checkingUpdateManually_ && view_) {
-        view_->showUpdateInfoMessage(
-            QCoreApplication::translate("ui::MainWindow", "No Updates"),
-            QCoreApplication::translate("ui::MainWindow", "You are using the latest version: v%1").arg(currentVersion));
+    updateAvailable_ = false;
+    pendingUpdateInfo_ = {};
+    pendingTaskFile_.clear();
+
+    if (checkingUpdateManually_) {
+        UpdateInlineState upToDate;
+        upToDate.phase = UpdateInlinePhase::UpToDate;
+        upToDate.currentVersion = currentVersion;
+        upToDate.lastCheckUtc = settingsController_->lastUpdateCheckUtc();
+        upToDate.canCheckNow = true;
+        currentState_ = std::move(upToDate);
+    } else {
+        currentState_.phase = UpdateInlinePhase::Idle;
+        currentState_.canCheckNow = true;
+        currentState_.lastCheckUtc = settingsController_->lastUpdateCheckUtc();
     }
     checkingUpdateManually_ = false;
+    refreshIndicators();
 }
 
 void UpdateCoordinator::handleCheckFailed(const QString& reason) {
-    if (view_) {
-        view_->setUpdateCheckActionEnabled(true);
-    }
-    if (checkingUpdateManually_ && view_) {
-        view_->showUpdateWarningMessage(QCoreApplication::translate("ui::MainWindow", "Update Check Failed"), reason);
+    if (checkingUpdateManually_) {
+        UpdateInlineState failed;
+        failed.phase = UpdateInlinePhase::Error;
+        failed.statusMessage = reason;
+        failed.lastCheckUtc = settingsController_->lastUpdateCheckUtc();
+        failed.canCheckNow = true;
+        pushState(std::move(failed));
+    } else if (currentState_.phase == UpdateInlinePhase::Checking) {
+        currentState_.phase = UpdateInlinePhase::Idle;
+        currentState_.canCheckNow = true;
+        pushState(currentState_);
     }
     checkingUpdateManually_ = false;
 }
 
 void UpdateCoordinator::handleUpdateReadyToInstall(const QString& taskFile) {
-    if (view_) view_->hideUpdateProgress();
-    QString error;
-    if (updateManager_ != nullptr && updateManager_->launchInstaller(taskFile, currentLocale_, error)) {
-        SPDLOG_INFO("UpdateCoordinator: Updater launched successfully, terminating application to apply update.");
-        if (requestQuit_) {
-            requestQuit_();
-        }
-    } else {
-        if (updateManager_ == nullptr && error.isEmpty()) {
-            error = QCoreApplication::translate("ui::MainWindow", "Update service unavailable");
-        }
-        SPDLOG_ERROR("UpdateCoordinator: Failed to launch updater: {}", error.toStdString());
-        if (view_) {
-            view_->showUpdateCriticalMessage(QCoreApplication::translate("ui::MainWindow", "Update Failed"), error);
-        }
-    }
+    pendingTaskFile_ = taskFile;
     checkingUpdateManually_ = false;
+
+    UpdateInlineState ready = buildAvailableState();
+    ready.phase = UpdateInlinePhase::ReadyToInstall;
+    ready.canCheckNow = false;
+    pushState(std::move(ready));
 }
 
 void UpdateCoordinator::handleUpdateFailed(const QString& error) {
-    if (view_) view_->hideUpdateProgress();
-    if (checkingUpdateManually_ && view_) {
-        view_->showUpdateWarningMessage(QCoreApplication::translate("ui::MainWindow", "Update Failed"), error);
-    }
+    pendingTaskFile_.clear();
+    const bool surfaceFailure =
+        checkingUpdateManually_ ||
+        currentState_.phase == UpdateInlinePhase::Downloading ||
+        currentState_.phase == UpdateInlinePhase::Verifying;
     checkingUpdateManually_ = false;
+    if (!surfaceFailure) {
+        return;
+    }
+
+    UpdateInlineState failed = updateAvailable_ ? buildAvailableState() : UpdateInlineState{};
+    failed.phase = UpdateInlinePhase::Error;
+    failed.statusMessage = error;
+    failed.lastCheckUtc = settingsController_->lastUpdateCheckUtc();
+    failed.canCheckNow = true;
+    pushState(std::move(failed));
 }
 
-void UpdateCoordinator::promptUpdateAction(const QString& currentVersion) {
-    const QString downloadUrl = pendingUpdateInfo_.fullPackageUrl.isEmpty()
-        ? pendingUpdateInfo_.releaseUrl
-        : pendingUpdateInfo_.fullPackageUrl;
+void UpdateCoordinator::handleUpdateCanceled() {
+    checkingUpdateManually_ = false;
+    pendingTaskFile_.clear();
 
-    if (pendingUpdateInfo_.updateOnlyUrl.isEmpty()) {
-        // Layout-table routing: the full-package URL equals the release page
-        // only when the release carries no package asset we recognize — in
-        // that case the terminal flow has nothing to download and we degrade
-        // gracefully to the historical "open download page" behavior.
-        const bool hasDownloadablePackage =
-            !pendingUpdateInfo_.fullPackageUrl.isEmpty() &&
-            pendingUpdateInfo_.fullPackageUrl != pendingUpdateInfo_.releaseUrl;
-        if (view_ && pendingUpdateInfo_.guidance == core::update::UpdateGuidance::TerminalCommand &&
-            hasDownloadablePackage) {
-            const QString command = core::update::buildLinuxUpdateCommand(
-                QUrl(pendingUpdateInfo_.fullPackageUrl), pendingUpdateInfo_.fullPackageSha256);
-            view_->showUpdateCommandDialog(pendingUpdateInfo_.latestVersion, command,
-                                           pendingUpdateInfo_.releaseUrl);
-        } else if (view_ && view_->confirmOpenDownloadPage(pendingUpdateInfo_.latestVersion)) {
-            QDesktopServices::openUrl(QUrl(downloadUrl));
-        }
-        checkingUpdateManually_ = false;
+    if (updateAvailable_ && !pendingUpdateInfo_.latestVersion.isEmpty()) {
+        pushState(buildAvailableState());
         return;
     }
 
-    if (updateManager_ == nullptr ||
-        updateManager_->installMode() == core::update::UpdateInstallMode::DownloadOnly) {
-        if (view_) {
-            view_->showUpdateInfoMessage(
-                QCoreApplication::translate("ui::MainWindow", "Automatic Update Unsupported"),
-                QCoreApplication::translate("ui::MainWindow", "In-app automatic update is not supported on %1. Download the latest package instead.")
-                    .arg(infra::platform::platformDisplayName()));
-            if (view_->confirmOpenDownloadPage(pendingUpdateInfo_.latestVersion)) {
-                QDesktopServices::openUrl(QUrl(downloadUrl));
-            }
-        }
-        checkingUpdateManually_ = false;
-        return;
-    }
-
-    if (!view_) {
-        checkingUpdateManually_ = false;
-        return;
-    }
-
-    switch (view_->promptUpdateAction(currentVersion, pendingUpdateInfo_.latestVersion)) {
-    case UpdatePromptChoice::StartSilentUpdate:
-        startSilentUpdate();
-        break;
-    case UpdatePromptChoice::DownloadFullPackage:
-    case UpdatePromptChoice::OpenDownloadPage:
-        QDesktopServices::openUrl(QUrl(downloadUrl));
-        checkingUpdateManually_ = false;
-        break;
-    case UpdatePromptChoice::Cancel:
-    default:
-        checkingUpdateManually_ = false;
-        break;
-    }
-}
-
-void UpdateCoordinator::startSilentUpdate() {
-    updateManager_->startUpdate(QUrl(pendingUpdateInfo_.updateOnlyUrl),
-                                pendingUpdateInfo_.updateOnlySha256,
-                                pendingUpdateInfo_.checksumsUrl,
-                                pendingUpdateInfo_.latestVersion);
-
-    if (view_) {
-        view_->showUpdateProgress([this] { updateManager_->cancelUpdate(); });
-    }
+    UpdateInlineState idle;
+    idle.phase = UpdateInlinePhase::Idle;
+    idle.lastCheckUtc = settingsController_->lastUpdateCheckUtc();
+    idle.canCheckNow = true;
+    pushState(std::move(idle));
 }
 
 } // namespace ui::application

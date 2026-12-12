@@ -533,15 +533,15 @@ TEST(ConnectionWidgets, MainWindow_AllFivePages_ZeroOverlapAtMinimumDimensions) 
 
     QStackedWidget* stack = nullptr;
     for (auto* candidate : window.findChildren<QStackedWidget*>()) {
-        if (candidate->count() == 5) {
+        if (candidate->count() == 6) {
             stack = candidate;
             break;
         }
     }
     ASSERT_NE(stack, nullptr);
 
-    // Switch across all 5 pages
-    for (int pageIdx = 0; pageIdx < 5; ++pageIdx) {
+    // Switch across all 6 pages (5 main modules + SettingsPage)
+    for (int pageIdx = 0; pageIdx < 6; ++pageIdx) {
         stack->setCurrentIndex(pageIdx);
         QCoreApplication::processEvents();
 
@@ -574,7 +574,7 @@ TEST(ConnectionWidgets, MainWindow_AllFivePages_ZeroOverlapAtMinimumDimensions) 
     QCoreApplication::processEvents();
     EXPECT_FALSE(window.isNavigationCollapsed());
 
-    for (int pageIdx = 0; pageIdx < 5; ++pageIdx) {
+    for (int pageIdx = 0; pageIdx < 6; ++pageIdx) {
         stack->setCurrentIndex(pageIdx);
         QCoreApplication::processEvents();
 

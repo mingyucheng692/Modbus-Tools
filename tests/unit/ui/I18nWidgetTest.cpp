@@ -18,7 +18,6 @@
 #include "../../mocks/UiTestDoubles.h"
 
 #include <QApplication>
-#include <QMenuBar>
 #include <QTemporaryDir>
 #include <QToolButton>
 #include <QSignalSpy>
@@ -467,14 +466,14 @@ TEST(I18nWidgets, MainWindow_RetranslateUiUpdatesThemeToggleTooltip)
     ui::common::ThemeController theme(settings);
     ui::MainWindow window(&settings, &theme, resolver);
 
-    auto* cornerBtn = qobject_cast<QToolButton*>(window.menuBar()->cornerWidget(Qt::TopRightCorner));
-    ASSERT_NE(cornerBtn, nullptr);
-    EXPECT_EQ(cornerBtn->toolTip(), QStringLiteral("Theme: Auto"));
+    auto* themeBtn = window.findChild<QToolButton*>(QStringLiteral("sidebarThemeButton"));
+    ASSERT_NE(themeBtn, nullptr);
+    EXPECT_EQ(themeBtn->toolTip(), QStringLiteral("Theme: Auto"));
 
     ScopedTranslator translator(QStringLiteral("Modbus-Tools_zh_CN.qm"));
     ASSERT_TRUE(translator.isLoaded());
     static_cast<ui::application::IMainWindowView&>(window).retranslateUi(QStringLiteral("zh_CN"));
-    EXPECT_EQ(cornerBtn->toolTip(), QStringLiteral("主题：自动"));
+    EXPECT_EQ(themeBtn->toolTip(), QStringLiteral("主题：自动"));
 }
 
 TEST(I18nWidgets, ModbusPagePresenter_ExceptionCodeTranslatesUnderClassContext)

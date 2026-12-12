@@ -7,8 +7,6 @@
 #include <functional>
 #include "update/UpdateManager.h"
 
-class QUrl;
-
 namespace core::common {
 class SettingsController;
 }
@@ -18,13 +16,6 @@ class UpdateChecker;
 }
 
 namespace ui::application {
-
-enum class UpdatePromptChoice {
-    Cancel,
-    StartSilentUpdate,
-    DownloadFullPackage,
-    OpenDownloadPage
-};
 
 enum class UpdateInlinePhase {
     Idle,
@@ -55,34 +46,20 @@ struct UpdateInlineState {
     bool canCheckNow = true;
 };
 
-// Role: View contract for update prompt dialogs and progress indication.
+// Role: View contract for sidebar update indicator and inline update status rendering.
 // Thread-safety: Must be called exclusively from the GUI thread.
 // Ownership: Interface only; implementers owned by UI hierarchy.
 class IUpdateInteractionView {
 public:
     virtual ~IUpdateInteractionView() = default;
 
-    virtual void setUpdateCheckActionEnabled(bool enabled) = 0;
     virtual void setUpdateIndicatorVisible(bool visible) = 0;
-    virtual void showUpdateInfoMessage(const QString& title, const QString& message) = 0;
-    virtual void showUpdateWarningMessage(const QString& title, const QString& message) = 0;
-    virtual void showUpdateCriticalMessage(const QString& title, const QString& message) = 0;
-    virtual bool confirmOpenDownloadPage(const QString& latestVersion) = 0;
-    /// Presents the copy-ready terminal command sequence for applying the
-    /// update in place (guidance == TerminalCommand). |releaseUrl| backs the
-    /// "open download page" fallback action inside the dialog.
-    virtual void showUpdateCommandDialog(const QString& latestVersion,
-                                         const QString& command,
-                                         const QString& releaseUrl) = 0;
-    virtual UpdatePromptChoice promptUpdateAction(const QString& currentVersion, const QString& latestVersion) = 0;
-    virtual void showUpdateProgress(std::function<void()> onCancel) = 0;
-    virtual void updateProgress(int percent, const QString& message) = 0;
-    virtual void hideUpdateProgress() = 0;
+    virtual void setUpdateState(const UpdateInlineState& state) = 0;
 };
 
-// Role: Coordinates update checking, user prompts, download progress, and restart dispatch.
+// Role: Coordinates update checking, asynchronous inline state transitions, download/verification, and install launch.
 // Thread-safety: Single-threaded; bound to the GUI thread.
-// Ownership: Owned by MainWindow via QObject parent-child hierarchy.
+// Ownership: Owned by MainWindow via unique_ptr.
 class UpdateCoordinator : public QObject {
     Q_OBJECT
 
@@ -102,18 +79,25 @@ public:
     virtual void triggerAutoCheckIfNeeded();
     virtual void refreshIndicators();
 
+    void startSilentUpdate();
+    void cancelUpdate();
+    void installPreparedUpdate();
+
     [[nodiscard]] bool updateAvailable() const;
+    [[nodiscard]] UpdateInlineState currentState() const;
 
 private:
+    [[nodiscard]] bool isBusyPhase() const noexcept;
+    [[nodiscard]] UpdateInlineState buildAvailableState() const;
+    void pushState(UpdateInlineState nextState);
     void performUpdateCheck(bool manual);
-    bool shouldAutoCheckUpdates() const;
+    [[nodiscard]] bool shouldAutoCheckUpdates() const;
     void handleUpdateAvailable(const core::update::UpdateInfo& info);
     void handleNoUpdateAvailable(const QString& currentVersion);
     void handleCheckFailed(const QString& reason);
     void handleUpdateReadyToInstall(const QString& taskFile);
     void handleUpdateFailed(const QString& error);
-    void promptUpdateAction(const QString& currentVersion);
-    void startSilentUpdate();
+    void handleUpdateCanceled();
 
     IUpdateInteractionView* view_ = nullptr;
     std::function<void()> requestQuit_;
@@ -124,6 +108,8 @@ private:
     bool updateAvailable_ = false;
     bool checkingUpdateManually_ = false;
     core::update::UpdateInfo pendingUpdateInfo_;
+    QString pendingTaskFile_;
+    UpdateInlineState currentState_;
 };
 
 } // namespace ui::application

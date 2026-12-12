@@ -3,22 +3,8 @@
 #include "ThemeController.h"
 #include "common/SettingsKeys.h"
 
-#include <QApplication>
-#include <QFrame>
 #include <QGuiApplication>
-#include <QIcon>
-#include <QImage>
-#include <QListWidget>
-#include <QMenuBar>
-#include <QPainter>
-#include <QPainterPath>
-#include <QPen>
-#include <QStyle>
 #include <QStyleHints>
-#include <QToolButton>
-#include <QWidget>
-
-#include <array>
 
 namespace ui::common {
 

@@ -9,6 +9,8 @@
 
 namespace {
 
+using ui::application::UpdateInlinePhase;
+
 class UpdateCoordinatorTest : public ::testing::Test {
 protected:
     void SetUp() override {
@@ -29,12 +31,18 @@ protected:
     std::unique_ptr<ui::application::UpdateCoordinator> coordinator_;
 };
 
-TEST_F(UpdateCoordinatorTest, ManualCheckDisablesActionAndStartsCheck) {
+TEST_F(UpdateCoordinatorTest, ManualCheckTransitionsToCheckingAndBlocksReentry) {
     coordinator_->checkForUpdates();
 
     EXPECT_EQ(updateChecker_.checkForUpdatesCallCount, 1);
-    EXPECT_FALSE(view_.updateCheckActionEnabled);
+    EXPECT_EQ(view_.lastUpdateState.phase, UpdateInlinePhase::Checking);
+    EXPECT_FALSE(view_.lastUpdateState.canCheckNow);
     EXPECT_FALSE(settingsController_->lastUpdateCheckUtc().isEmpty());
+    EXPECT_FALSE(view_.lastUpdateState.lastCheckUtc.isEmpty());
+
+    // Re-entering while Checking must be ignored.
+    coordinator_->checkForUpdates();
+    EXPECT_EQ(updateChecker_.checkForUpdatesCallCount, 1);
 }
 
 TEST_F(UpdateCoordinatorTest, AutoCheckSkipsWhenFrequencyIsNever) {
@@ -46,52 +54,106 @@ TEST_F(UpdateCoordinatorTest, AutoCheckSkipsWhenFrequencyIsNever) {
     EXPECT_TRUE(settingsController_->lastUpdateCheckUtc().isEmpty());
 }
 
-TEST_F(UpdateCoordinatorTest, UpdateAvailableBranchShowsPromptAndIndicator) {
-    view_.promptChoice = ui::application::UpdatePromptChoice::Cancel;
-
+TEST_F(UpdateCoordinatorTest, WindowsAutoInstallLifecycleWaitsForUserInstallClickBeforeQuit) {
+    coordinator_->setCurrentLocale(QStringLiteral("zh_CN"));
     coordinator_->checkForUpdates();
     updateChecker_.emitUpdateAvailable(QStringLiteral("1.0.0"),
                                        QStringLiteral("1.1.0"),
-                                       QStringLiteral("https://example.com/update-only.zip"),
+                                       QStringLiteral("https://example.com/update-only.exe"),
                                        QStringLiteral("sha256"),
                                        QStringLiteral("https://example.com/checksums.txt"),
                                        QStringLiteral("https://example.com/setup.exe"),
-                                       QStringLiteral("https://example.com/releases"));
+                                       QStringLiteral("https://example.com/releases"),
+                                       core::update::UpdateGuidance::AutomaticInstaller);
 
     EXPECT_TRUE(coordinator_->updateAvailable());
-    EXPECT_TRUE(view_.updateCheckActionEnabled);
     EXPECT_TRUE(view_.updateIndicatorVisible);
-    EXPECT_EQ(view_.promptUpdateActionCallCount, 1);
-    EXPECT_EQ(view_.lastPromptCurrentVersion, QStringLiteral("1.0.0"));
-    EXPECT_EQ(view_.lastPromptLatestVersion, QStringLiteral("1.1.0"));
+    EXPECT_EQ(view_.lastUpdateState.phase, UpdateInlinePhase::Available);
+    EXPECT_EQ(view_.lastUpdateState.installMode, core::update::UpdateInstallMode::AutomaticInstaller);
+    EXPECT_TRUE(view_.lastUpdateState.canCheckNow);
+
+    coordinator_->startSilentUpdate();
+    EXPECT_EQ(updateManager_.startUpdateCallCount, 1);
+    EXPECT_EQ(view_.lastUpdateState.phase, UpdateInlinePhase::Downloading);
+    EXPECT_FALSE(view_.lastUpdateState.canCheckNow);
+
+    updateManager_.emitDownloadProgress(65);
+    EXPECT_EQ(view_.lastUpdateState.progressPercent, 65);
+
+    updateManager_.emitVerifyingUpdate();
+    EXPECT_EQ(view_.lastUpdateState.phase, UpdateInlinePhase::Verifying);
+
+    // Verification completion must pause in ReadyToInstall — never auto-launch or quit.
+    updateManager_.emitUpdateReadyToInstall(QStringLiteral("staged/update.exe"));
+    EXPECT_EQ(view_.lastUpdateState.phase, UpdateInlinePhase::ReadyToInstall);
+    EXPECT_FALSE(view_.lastUpdateState.canCheckNow);
+    EXPECT_EQ(updateManager_.launchInstallerCallCount, 0);
+    EXPECT_EQ(requestQuitCallCount, 0);
+
+    // Re-check blocked while ReadyToInstall.
+    coordinator_->checkForUpdates();
+    EXPECT_EQ(updateChecker_.checkForUpdatesCallCount, 1);
+
+    // User clicks "Install & Restart Now".
+    coordinator_->installPreparedUpdate();
+    EXPECT_EQ(updateManager_.launchInstallerCallCount, 1);
+    EXPECT_EQ(updateManager_.lastLaunchedTaskFile, QStringLiteral("staged/update.exe"));
+    EXPECT_EQ(updateManager_.lastLaunchedLangCode, QStringLiteral("zh_CN"));
+    EXPECT_EQ(requestQuitCallCount, 1);
 }
 
-TEST_F(UpdateCoordinatorTest, DownloadOnlyPlatformShowsExplicitDownloadFlow) {
+TEST_F(UpdateCoordinatorTest, ManualRecheckAfterAvailableQueriesFreshAndClearsIndicatorWhenUpToDate) {
+    settingsController_->setUpdateCheckFrequency(config::App::kUpdateCheckStartup);
+    coordinator_->triggerAutoCheckIfNeeded();
+    updateChecker_.emitUpdateAvailable(QStringLiteral("1.0.0"),
+                                       QStringLiteral("1.1.0"),
+                                       QStringLiteral("https://example.com/update-only.exe"),
+                                       QStringLiteral("sha256"),
+                                       QStringLiteral("https://example.com/checksums.txt"),
+                                       QStringLiteral("https://example.com/setup.exe"),
+                                       QStringLiteral("https://example.com/releases"),
+                                       core::update::UpdateGuidance::AutomaticInstaller);
+    ASSERT_TRUE(coordinator_->updateAvailable());
+    ASSERT_TRUE(view_.updateIndicatorVisible);
+
+    // Manual Check Now must perform a fresh query rather than short-circuiting.
+    coordinator_->checkForUpdates();
+    EXPECT_EQ(updateChecker_.checkForUpdatesCallCount, 2);
+    EXPECT_EQ(view_.lastUpdateState.phase, UpdateInlinePhase::Checking);
+
+    updateChecker_.emitNoUpdateAvailable(QStringLiteral("1.1.0"));
+    EXPECT_FALSE(coordinator_->updateAvailable());
+    EXPECT_FALSE(view_.updateIndicatorVisible);
+    EXPECT_EQ(view_.lastUpdateState.phase, UpdateInlinePhase::UpToDate);
+    EXPECT_EQ(view_.lastUpdateState.currentVersion, QStringLiteral("1.1.0"));
+    EXPECT_TRUE(view_.lastUpdateState.canCheckNow);
+}
+
+TEST_F(UpdateCoordinatorTest, DownloadOnlyPlatformFallsBackToOpenDownloadPage) {
     updateManager_.installMode_ = core::update::UpdateInstallMode::DownloadOnly;
-    view_.confirmOpenDownloadPageResult = false;
 
     coordinator_->checkForUpdates();
     updateChecker_.emitUpdateAvailable(QStringLiteral("1.0.0"),
                                        QStringLiteral("1.1.0"),
-                                       QStringLiteral("https://example.com/update-only.zip"),
+                                       QStringLiteral("https://example.com/update-only.exe"),
                                        QStringLiteral("sha256"),
                                        QStringLiteral("https://example.com/checksums.txt"),
                                        QStringLiteral("https://example.com/setup.dmg"),
-                                       QStringLiteral("https://example.com/releases"));
+                                       QStringLiteral("https://example.com/releases"),
+                                       core::update::UpdateGuidance::AutomaticInstaller);
 
     EXPECT_TRUE(coordinator_->updateAvailable());
-    EXPECT_EQ(view_.showUpdateInfoMessageCallCount, 1);
-    EXPECT_EQ(view_.confirmOpenDownloadPageCallCount, 1);
-    EXPECT_EQ(view_.promptUpdateActionCallCount, 0);
+    EXPECT_EQ(view_.lastUpdateState.phase, UpdateInlinePhase::Available);
+    EXPECT_EQ(view_.lastUpdateState.installMode, core::update::UpdateInstallMode::DownloadOnly);
+    EXPECT_EQ(view_.lastUpdateState.guidance, core::update::UpdateGuidance::OpenDownloadPage);
+    EXPECT_EQ(view_.lastUpdateState.downloadUrl, QStringLiteral("https://example.com/setup.dmg"));
 }
 
-TEST_F(UpdateCoordinatorTest, TerminalCommandGuidanceShowsCommandDialogInsteadOfConfirm) {
-    view_.confirmOpenDownloadPageResult = true;
-
+TEST_F(UpdateCoordinatorTest, TerminalCommandGuidancePopulatesLinuxCommandAndSha) {
     coordinator_->checkForUpdates();
     updateChecker_.emitUpdateAvailable(QStringLiteral("1.0.0"),
                                        QStringLiteral("1.1.0"),
-                                       QString(),  // no UpdateOnly asset on Linux
+                                       QString(),
                                        QString(),
                                        QString(),
                                        QStringLiteral("https://example.com/Modbus-Tools-v1.1.0-linux-x86_64.tar.gz"),
@@ -99,42 +161,15 @@ TEST_F(UpdateCoordinatorTest, TerminalCommandGuidanceShowsCommandDialogInsteadOf
                                        core::update::UpdateGuidance::TerminalCommand,
                                        QStringLiteral("abc123"));
 
-    EXPECT_TRUE(coordinator_->updateAvailable());
-    EXPECT_EQ(view_.showUpdateCommandDialogCallCount, 1);
-    EXPECT_EQ(view_.lastCommandDialogLatestVersion, QStringLiteral("1.1.0"));
-    EXPECT_TRUE(view_.lastCommandDialogCommand.contains(
-        QStringLiteral("https://example.com/Modbus-Tools-v1.1.0-linux-x86_64.tar.gz")));
-    EXPECT_TRUE(view_.lastCommandDialogCommand.contains(QStringLiteral("sha256sum -c")));
-    EXPECT_TRUE(view_.lastCommandDialogCommand.contains(QStringLiteral("abc123")));
-    EXPECT_EQ(view_.lastCommandDialogReleaseUrl, QStringLiteral("https://example.com/releases/tag/v1.1.0"));
-    // The command flow replaces — never stacks with — the download-page confirm.
-    EXPECT_EQ(view_.confirmOpenDownloadPageCallCount, 0);
-    EXPECT_EQ(view_.promptUpdateActionCallCount, 0);
+    EXPECT_EQ(view_.lastUpdateState.phase, UpdateInlinePhase::Available);
+    EXPECT_EQ(view_.lastUpdateState.guidance, core::update::UpdateGuidance::TerminalCommand);
+    EXPECT_TRUE(view_.lastUpdateState.linuxCommand.contains(QStringLiteral("sha256sum -c")));
+    EXPECT_TRUE(view_.lastUpdateState.linuxCommand.contains(QStringLiteral("abc123")));
+    EXPECT_EQ(view_.lastUpdateState.linuxSha256, QStringLiteral("abc123"));
+    EXPECT_EQ(view_.lastUpdateState.downloadUrl, QStringLiteral("https://example.com/releases/tag/v1.1.0"));
 }
 
-TEST_F(UpdateCoordinatorTest, OpenDownloadPageGuidanceKeepsHistoricalConfirmFlow) {
-    view_.confirmOpenDownloadPageResult = true;
-
-    coordinator_->checkForUpdates();
-    updateChecker_.emitUpdateAvailable(QStringLiteral("1.0.0"),
-                                       QStringLiteral("1.1.0"),
-                                       QString(),
-                                       QString(),
-                                       QString(),
-                                       QStringLiteral("https://example.com/Modbus-Tools-v1.1.0-macos-arm64.dmg"),
-                                       QStringLiteral("https://example.com/releases/tag/v1.1.0"),
-                                       core::update::UpdateGuidance::OpenDownloadPage);
-
-    EXPECT_EQ(view_.showUpdateCommandDialogCallCount, 0);
-    EXPECT_EQ(view_.confirmOpenDownloadPageCallCount, 1);
-}
-
-TEST_F(UpdateCoordinatorTest, TerminalCommandWithoutPackageAssetDegradesToDownloadPage) {
-    // Older releases may carry no recognizable Linux asset: fullPackageUrl
-    // falls back to the release page itself — the terminal flow has nothing
-    // to download and must degrade to the historical behavior.
-    view_.confirmOpenDownloadPageResult = true;
-
+TEST_F(UpdateCoordinatorTest, TerminalCommandWithoutPackageAssetDegradesToOpenDownloadPage) {
     coordinator_->checkForUpdates();
     updateChecker_.emitUpdateAvailable(QStringLiteral("1.0.0"),
                                        QStringLiteral("1.1.0"),
@@ -145,13 +180,11 @@ TEST_F(UpdateCoordinatorTest, TerminalCommandWithoutPackageAssetDegradesToDownlo
                                        QStringLiteral("https://example.com/releases/tag/v1.1.0"),
                                        core::update::UpdateGuidance::TerminalCommand);
 
-    EXPECT_EQ(view_.showUpdateCommandDialogCallCount, 0);
-    EXPECT_EQ(view_.confirmOpenDownloadPageCallCount, 1);
+    EXPECT_EQ(view_.lastUpdateState.guidance, core::update::UpdateGuidance::OpenDownloadPage);
+    EXPECT_TRUE(view_.lastUpdateState.linuxCommand.isEmpty());
 }
 
-TEST_F(UpdateCoordinatorTest, TerminalCommandWithMissingDigestStillShowsCommandDialog) {
-    // Empty sha256 is surfaced by the dialog as an explicit WARNING segment,
-    // not as a silent skip — the command flow remains usable.
+TEST_F(UpdateCoordinatorTest, TerminalCommandWithMissingDigestSurfacesWarningInCommand) {
     coordinator_->checkForUpdates();
     updateChecker_.emitUpdateAvailable(QStringLiteral("1.0.0"),
                                        QStringLiteral("1.1.0"),
@@ -161,49 +194,64 @@ TEST_F(UpdateCoordinatorTest, TerminalCommandWithMissingDigestStillShowsCommandD
                                        QStringLiteral("https://example.com/Modbus-Tools-v1.1.0-linux-x86_64.tar.gz"),
                                        QStringLiteral("https://example.com/releases/tag/v1.1.0"),
                                        core::update::UpdateGuidance::TerminalCommand,
-                                       QString() /* no digest published */);
+                                       QString());
 
-    EXPECT_EQ(view_.showUpdateCommandDialogCallCount, 1);
-    EXPECT_TRUE(view_.lastCommandDialogCommand.contains(QStringLiteral("WARNING")));
-    EXPECT_FALSE(view_.lastCommandDialogCommand.contains(QStringLiteral("sha256sum")));
+    EXPECT_EQ(view_.lastUpdateState.guidance, core::update::UpdateGuidance::TerminalCommand);
+    EXPECT_TRUE(view_.lastUpdateState.linuxCommand.contains(QStringLiteral("WARNING")));
+    EXPECT_TRUE(view_.lastUpdateState.linuxSha256.isEmpty());
 }
 
-TEST_F(UpdateCoordinatorTest, DownloadFailureDuringManualCheckShowsWarning) {
+TEST_F(UpdateCoordinatorTest, CancelDuringDownloadReturnsToAvailableAndIgnoresLateFailure) {
     coordinator_->checkForUpdates();
-    updateManager_.emitUpdateFailed(QStringLiteral("Download failed"));
-
-    EXPECT_EQ(view_.showUpdateWarningMessageCallCount, 1);
-    EXPECT_EQ(view_.lastWarningMessage, QStringLiteral("Download failed"));
-}
-
-TEST_F(UpdateCoordinatorTest, CachedAutoUpdateManualStart_DownloadFailureShowsWarning) {
-    settingsController_->setUpdateCheckFrequency(config::App::kUpdateCheckStartup);
-    coordinator_->triggerAutoCheckIfNeeded();
     updateChecker_.emitUpdateAvailable(QStringLiteral("1.0.0"),
                                        QStringLiteral("1.1.0"),
-                                       QStringLiteral("https://example.com/update-only.zip"),
+                                       QStringLiteral("https://example.com/update-only.exe"),
                                        QStringLiteral("sha256"),
                                        QStringLiteral("https://example.com/checksums.txt"),
                                        QStringLiteral("https://example.com/setup.exe"),
-                                       QStringLiteral("https://example.com/releases"));
-    ASSERT_TRUE(coordinator_->updateAvailable());
+                                       QStringLiteral("https://example.com/releases"),
+                                       core::update::UpdateGuidance::AutomaticInstaller);
 
-    view_.promptChoice = ui::application::UpdatePromptChoice::StartSilentUpdate;
-    coordinator_->checkForUpdates();
-    EXPECT_EQ(view_.promptUpdateActionCallCount, 1);
+    coordinator_->startSilentUpdate();
+    ASSERT_EQ(view_.lastUpdateState.phase, UpdateInlinePhase::Downloading);
 
-    updateManager_.emitUpdateFailed(QStringLiteral("Network timeout"));
-    EXPECT_EQ(view_.showUpdateWarningMessageCallCount, 1);
-    EXPECT_EQ(view_.lastWarningMessage, QStringLiteral("Network timeout"));
+    coordinator_->cancelUpdate();
+    EXPECT_EQ(updateManager_.cancelUpdateCallCount, 1);
+
+    updateManager_.emitUpdateCanceled();
+    EXPECT_EQ(view_.lastUpdateState.phase, UpdateInlinePhase::Available);
+    EXPECT_TRUE(view_.lastUpdateState.canCheckNow);
+
+    // Late failure after cancel must not transition into Error.
+    updateManager_.emitUpdateFailed(QStringLiteral("Stale error"));
+    EXPECT_EQ(view_.lastUpdateState.phase, UpdateInlinePhase::Available);
 }
 
-TEST_F(UpdateCoordinatorTest, CancelUpdateResetsManualFlagSoLateFailureIsSilent) {
+TEST_F(UpdateCoordinatorTest, DownloadAndLaunchFailuresSurfaceInlineError) {
     coordinator_->checkForUpdates();
-    updateManager_.emitUpdateCanceled();
-    EXPECT_EQ(view_.hideUpdateProgressCallCount, 1);
+    updateChecker_.emitCheckFailed(QStringLiteral("Network unreachable"));
+    EXPECT_EQ(view_.lastUpdateState.phase, UpdateInlinePhase::Error);
+    EXPECT_EQ(view_.lastUpdateState.statusMessage, QStringLiteral("Network unreachable"));
+    EXPECT_TRUE(view_.lastUpdateState.canCheckNow);
 
-    updateManager_.emitUpdateFailed(QStringLiteral("Stale failure"));
-    EXPECT_EQ(view_.showUpdateWarningMessageCallCount, 0);
+    coordinator_->checkForUpdates();
+    updateChecker_.emitUpdateAvailable(QStringLiteral("1.0.0"),
+                                       QStringLiteral("1.1.0"),
+                                       QStringLiteral("https://example.com/update-only.exe"),
+                                       QStringLiteral("sha256"),
+                                       QStringLiteral("https://example.com/checksums.txt"),
+                                       QStringLiteral("https://example.com/setup.exe"),
+                                       QStringLiteral("https://example.com/releases"),
+                                       core::update::UpdateGuidance::AutomaticInstaller);
+    coordinator_->startSilentUpdate();
+    updateManager_.emitUpdateReadyToInstall(QStringLiteral("staged/update.exe"));
+
+    updateManager_.launchInstallerResult = false;
+    updateManager_.launchInstallerError = QStringLiteral("Elevation denied");
+    coordinator_->installPreparedUpdate();
+    EXPECT_EQ(requestQuitCallCount, 0);
+    EXPECT_EQ(view_.lastUpdateState.phase, UpdateInlinePhase::Error);
+    EXPECT_EQ(view_.lastUpdateState.statusMessage, QStringLiteral("Elevation denied"));
 }
 
 } // namespace

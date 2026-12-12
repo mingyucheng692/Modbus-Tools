@@ -19,6 +19,7 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QEvent>
+#include <QLabel>
 #include <QLayout>
 #include <QListWidget>
 #include <QPushButton>
@@ -91,7 +92,7 @@ TEST(NavigationControllerTest, UtilitiesInspectChangesMainWindowPageAndParsesFra
     auto* analyzer = window.findChild<ui::views::analyzer::FrameAnalyzerView*>();
     QStackedWidget* stack = nullptr;
     for (auto* candidate : window.findChildren<QStackedWidget*>()) {
-        if (candidate->count() == 5 && candidate->widget(3)->isAncestorOf(analyzer)) {
+        if (candidate->count() == 6 && candidate->widget(3)->isAncestorOf(analyzer)) {
             stack = candidate;
         }
     }
@@ -394,6 +395,71 @@ TEST(NavigationControllerTest, MainWindow_Utilities720x480And1440x900_ZeroClipOv
     EXPECT_FALSE(inspectBtn->styleSheet().isEmpty());
 
     window.close();
+}
+
+TEST(NavigationControllerTest, MainWindow_SidebarBottomAnchorsSettingsMutexThemeAndBadge) {
+    QTemporaryDir sandbox;
+    ASSERT_TRUE(sandbox.isValid());
+    infra::platform::PathResolver resolver(sandbox.path());
+    tests::mocks::FakeSettingsService settings;
+    settings.setValue(QStringLiteral("app/disclaimerAccepted"), true);
+    settings.setValue(QStringLiteral("app/updateCheckFrequency"), QStringLiteral("never"));
+    settings.setValue(QStringLiteral("app/language"), QStringLiteral("en_US"));
+    ui::common::ThemeController theme(settings);
+    ui::MainWindow window(&settings, &theme, resolver);
+
+    auto* navList = window.findChild<QListWidget*>();
+    auto* themeBtn = window.findChild<QToolButton*>(QStringLiteral("sidebarThemeButton"));
+    auto* settingsBtn = window.findChild<QToolButton*>(QStringLiteral("sidebarSettingsButton"));
+    auto* versionLabel = window.findChild<QLabel*>(QStringLiteral("sidebarVersionLabel"));
+    QStackedWidget* stack = nullptr;
+    for (auto* candidate : window.findChildren<QStackedWidget*>()) {
+        if (candidate->count() == 6) {
+            stack = candidate;
+            break;
+        }
+    }
+    ASSERT_NE(navList, nullptr);
+    ASSERT_NE(themeBtn, nullptr);
+    ASSERT_NE(settingsBtn, nullptr);
+    ASSERT_NE(versionLabel, nullptr);
+    ASSERT_NE(stack, nullptr);
+    EXPECT_EQ(navList->count(), 5);
+
+    // Click Settings -> activates page 5 and clears main list selection.
+    settingsBtn->click();
+    EXPECT_EQ(stack->currentIndex(), 5);
+    EXPECT_EQ(navList->currentRow(), -1);
+    EXPECT_TRUE(settingsBtn->isChecked());
+
+    // Clicking previous page (row 0) switches back and unchecks Settings.
+    navList->setCurrentRow(0);
+    EXPECT_EQ(stack->currentIndex(), 0);
+    EXPECT_FALSE(settingsBtn->isChecked());
+
+    // Bottom Theme button syncs with ThemeController and SettingsPage toggle.
+    auto* lightBtn = window.findChild<QPushButton*>(QStringLiteral("settingsThemeLightBtn"));
+    ASSERT_NE(lightBtn, nullptr);
+    themeBtn->click();
+    EXPECT_EQ(theme.currentMode(), ui::common::Theme::Mode::Light);
+    EXPECT_TRUE(lightBtn->isChecked());
+
+    // Update indicator badge toggles on Settings button.
+    static_cast<ui::application::IUpdateInteractionView&>(window).setUpdateIndicatorVisible(true);
+    EXPECT_TRUE(settingsBtn->property("hasUpdateBadge").toBool());
+    EXPECT_FALSE(settingsBtn->icon().isNull());
+    static_cast<ui::application::IUpdateInteractionView&>(window).setUpdateIndicatorVisible(false);
+    EXPECT_FALSE(settingsBtn->property("hasUpdateBadge").toBool());
+
+    // Collapsed mode hides version label and switches bottom buttons to icon-only.
+    window.setNavigationCollapsed(true);
+    EXPECT_TRUE(versionLabel->isHidden());
+    EXPECT_EQ(themeBtn->toolButtonStyle(), Qt::ToolButtonIconOnly);
+    EXPECT_EQ(settingsBtn->toolButtonStyle(), Qt::ToolButtonIconOnly);
+    window.setNavigationCollapsed(false);
+    EXPECT_FALSE(versionLabel->isHidden());
+    EXPECT_EQ(themeBtn->toolButtonStyle(), Qt::ToolButtonTextBesideIcon);
+    EXPECT_EQ(settingsBtn->toolButtonStyle(), Qt::ToolButtonTextBesideIcon);
 }
 
 } // namespace

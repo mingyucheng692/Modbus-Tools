@@ -132,7 +132,6 @@ struct Ui {
     static constexpr int kMainWindowMinHeight = 480;
     static constexpr int kMainWindowDefaultWidth = 1280;
     static constexpr int kMainWindowDefaultHeight = 800;
-    static constexpr int kAboutDialogMinWidth = 420;
     static constexpr int kFrameAnalyzerDefaultHistoryWidth = 180;
     static constexpr int kFrameAnalyzerMinHistoryWidth = 120;
     static constexpr int kFrameAnalyzerDefaultInputHeight = 140;
