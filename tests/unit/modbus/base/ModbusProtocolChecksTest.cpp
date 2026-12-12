@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include "Config.h"
 #include "modbus/base/ModbusProtocolChecks.h"
 #include "modbus/base/ModbusFrame.h"
 #include "modbus/base/ModbusCrc.h"
@@ -12,6 +13,8 @@ using namespace modbus::base;
 namespace {
 
 TEST(ModbusProtocolChecksTest, InspectRtuAdu_LengthCap) {
+    static_assert(config::Modbus::kMaxRtuAduSize == 256);
+
     // Exactly 256 bytes (1B slave + 1B FC + 252B payload + 2B CRC) with valid
     // CRC is structurally valid and must survive the size cap.
     QByteArray adu;
@@ -19,11 +22,16 @@ TEST(ModbusProtocolChecksTest, InspectRtuAdu_LengthCap) {
     adu.append(static_cast<char>(0x03));
     adu.append(QByteArray(252, '\x00'));
     appendModbusRtuCrc(adu);
-    ASSERT_EQ(adu.size(), 256);
-    EXPECT_EQ(inspectRtuAdu(adu, nullptr), 256);
+    ASSERT_EQ(adu.size(), config::Modbus::kMaxRtuAduSize);
+    EXPECT_EQ(inspectRtuAdu(adu, nullptr), config::Modbus::kMaxRtuAduSize);
 
-    // 257 bytes is physically invalid regardless of content.
-    QByteArray oversized(257, '\x00');
+    // 257 bytes exceeds kMaxRtuAduSize even when the trailing CRC is valid.
+    QByteArray oversized;
+    oversized.append(static_cast<char>(0x01));
+    oversized.append(static_cast<char>(0x03));
+    oversized.append(QByteArray(253, '\x00'));
+    appendModbusRtuCrc(oversized);
+    ASSERT_EQ(oversized.size(), config::Modbus::kMaxRtuAduSize + 1);
     EXPECT_EQ(inspectRtuAdu(oversized, nullptr), -1);
 }
 

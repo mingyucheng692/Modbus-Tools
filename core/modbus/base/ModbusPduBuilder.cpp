@@ -45,7 +45,7 @@ std::optional<Pdu> pdu_builder::buildReadRequest(FunctionCode fc, int startAddre
         }
         return std::nullopt;
     }
-    // Renamed and negated from addressRangeOverflows; quantity >= 1 is guarded above.
+    // quantity >= 1 is guarded above.
     if (!address_range::isAddressRangeValid(static_cast<uint16_t>(startAddress), static_cast<uint16_t>(quantity))) {
         setAddressRangeOverflowError(startAddress, quantity, errorOut);
         return std::nullopt;
@@ -157,7 +157,7 @@ std::optional<Pdu> pdu_builder::buildWriteMultipleCoils(int startAddress, int qu
         if (errorOut) *errorOut = QCoreApplication::translate("ModbusPduBuilder", "Invalid quantity for 0x0F");
         return std::nullopt;
     }
-    // Renamed and negated from addressRangeOverflows; quantity >= 1 is guarded above.
+    // quantity >= 1 is guarded above.
     if (!address_range::isAddressRangeValid(static_cast<uint16_t>(startAddress), static_cast<uint16_t>(quantity))) {
         setAddressRangeOverflowError(startAddress, quantity, errorOut);
         return std::nullopt;
@@ -199,7 +199,7 @@ std::optional<Pdu> pdu_builder::buildWriteMultipleRegisters(int startAddress, in
         if (errorOut) *errorOut = QCoreApplication::translate("ModbusPduBuilder", "Invalid quantity for 0x10");
         return std::nullopt;
     }
-    // Renamed and negated from addressRangeOverflows; quantity >= 1 is guarded above.
+    // quantity >= 1 is guarded above.
     if (!address_range::isAddressRangeValid(static_cast<uint16_t>(startAddress), static_cast<uint16_t>(quantity))) {
         setAddressRangeOverflowError(startAddress, quantity, errorOut);
         return std::nullopt;

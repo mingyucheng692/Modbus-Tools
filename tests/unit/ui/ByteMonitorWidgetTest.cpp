@@ -6,6 +6,7 @@
 #include "ui/widgets/LogListModel.h"
 #include "ui/common/ThemeUi.h"
 #include "core/Config.h"
+#include "core/common/SettingsKeys.h"
 #include "mocks/UiTestDoubles.h"
 
 #include <QApplication>

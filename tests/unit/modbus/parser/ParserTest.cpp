@@ -154,3 +154,16 @@ TEST_F(FrameParserTest, ByteOrderTransformation) {
     EXPECT_EQ(resDCBA.dataItems[0].value.toUInt(), 0x7856);
     EXPECT_EQ(resDCBA.dataItems[1].value.toUInt(), 0x3412);
 }
+
+TEST_F(FrameParserTest, FormatFunctionCodeHex_FormatsUppercase0F) {
+    // Malformed 1-byte exception PDU for FC 0x0F (0x80 | 0x0F = 0x8F) exercises
+    // formatFunctionCodeHex(0x0F) and must format uppercase "0x0F".
+    const QByteArray malformedFc0fEx = QByteArray::fromHex("8F");
+    ParseResult res;
+    parsePdu(res, malformedFc0fEx, 0, 0);
+
+    EXPECT_FALSE(res.isValid);
+    EXPECT_TRUE(res.isException);
+    EXPECT_TRUE(res.error.contains(QStringLiteral("0x0F"))) << res.error.toStdString();
+    EXPECT_FALSE(res.error.contains(QStringLiteral("0x0f"))) << res.error.toStdString();
+}

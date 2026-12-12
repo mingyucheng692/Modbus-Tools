@@ -88,6 +88,7 @@ target_sources(core PRIVATE
     polling/PollingStrategy.h
     polling/PollingStrategy.cpp
     common/Result.h
+    common/AtomicFileWriter.h
     common/ByteCodec.h
     common/ByteCodec.cpp
     common/HexFormat.h

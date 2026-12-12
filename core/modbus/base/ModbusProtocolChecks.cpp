@@ -146,7 +146,7 @@ int inspectRtuAdu(QByteArrayView adu, RtuAduFields* fields) {
     if (adu.size() < 5) {
         return 0;
     }
-    if (adu.size() > 256) {
+    if (adu.size() > config::Modbus::kMaxRtuAduSize) {
         // RTU ADU cap per spec: 1B slave + 253B PDU + 2B CRC. Anything longer
         // is physically invalid; report malformed so the caller drops it.
         return -1;

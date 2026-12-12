@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Layered static guards for plan7 (G1, G2, G3a, G3b, G3c).
-# Currently runs in WARN mode against tests/ci/guard_baseline.txt:
-#   - Exits 0 when all rule hit counts are <= baseline (or no regression).
-#   - Exits 1 if any rule exceeds its baseline count (blocks new violations).
+# Runs in ENFORCE mode for all rules (see ENFORCE_* flags below):
+#   - Exits 0 when every enforced rule has 0 violations.
+#   - Exits 1 if any enforced rule finds a violation (or warn rule exceeds baseline).
 # Deterministic: running twice on the same HEAD produces identical output.
 
 set -euo pipefail

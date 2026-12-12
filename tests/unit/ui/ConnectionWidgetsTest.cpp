@@ -16,6 +16,7 @@
 #include "ui/MainWindow.h"
 #include "ui/common/ThemeController.h"
 #include "ui/common/ThemeUi.h"
+#include "core/common/SettingsKeys.h"
 #include "infra/platform/PathResolver.h"
 #include "mocks/UiTestDoubles.h"
 
@@ -742,6 +743,56 @@ TEST(ConnectionWidgets, SerialPageAndResponsiveToolbars_ZeroHorizontalClippingAt
     EXPECT_LE(timestampCombo->width(), 116);
     EXPECT_GE(timestampCombo->width(), 94);
     EXPECT_LE(filterCombo->width(), 112);
+}
+
+TEST(ConnectionWidgets, ModbusPage_RtuAsciiDynamicSettingsGroupIsolation) {
+    using namespace core::common::settings_keys;
+    tests::mocks::FakeSettingsService settings;
+    settings.setValue(QString::fromLatin1(kModbusRtuBaudRate), QStringLiteral("19200"));
+    settings.setValue(QString::fromLatin1(kModbusRtuDataBits), QStringLiteral("8"));
+    settings.setValue(QString::fromLatin1(kModbusRtuParity), QStringLiteral("none"));
+    settings.setValue(QString::fromLatin1(kModbusAsciiBaudRate), QStringLiteral("9600"));
+    settings.setValue(QString::fromLatin1(kModbusAsciiDataBits), QStringLiteral("7"));
+    settings.setValue(QString::fromLatin1(kModbusAsciiParity), QStringLiteral("even"));
+
+    ui::views::modbus::ModbusPage page(&settings);
+    auto* serialWidget = page.findChild<ui::widgets::SerialConnectionWidget*>();
+    ASSERT_NE(serialWidget, nullptr);
+
+    QComboBox* baudCombo = nullptr;
+    for (auto* combo : serialWidget->findChildren<QComboBox*>()) {
+        if (combo->findText(QStringLiteral("115200")) >= 0 && combo->findText(QStringLiteral("19200")) >= 0) {
+            baudCombo = combo;
+            break;
+        }
+    }
+    ASSERT_NE(baudCombo, nullptr);
+
+    // 1. Switch to RTU: must load RTU settings group without touching ASCII group.
+    page.setProtocolType(::modbus::parser::ProtocolType::Rtu);
+    EXPECT_EQ(serialWidget->getConfig().baudRate, 19200);
+    EXPECT_EQ(serialWidget->getConfig().dataBits, 8);
+    EXPECT_EQ(serialWidget->getConfig().parity, QSerialPort::NoParity);
+
+    // Update baud rate in RTU mode: persists only to modbus/rtu/serial.
+    baudCombo->setCurrentText(QStringLiteral("38400"));
+    EXPECT_EQ(settings.value(QString::fromLatin1(kModbusRtuBaudRate)).toString(), QStringLiteral("38400"));
+    EXPECT_EQ(settings.value(QString::fromLatin1(kModbusAsciiBaudRate)).toString(), QStringLiteral("9600"));
+
+    // 2. Switch to ASCII: must load ASCII settings group without touching RTU group.
+    page.setProtocolType(::modbus::parser::ProtocolType::Ascii);
+    EXPECT_EQ(serialWidget->getConfig().baudRate, 9600);
+    EXPECT_EQ(serialWidget->getConfig().dataBits, 7);
+    EXPECT_EQ(serialWidget->getConfig().parity, QSerialPort::EvenParity);
+
+    // Update baud rate in ASCII mode: persists only to modbus/ascii/serial.
+    baudCombo->setCurrentText(QStringLiteral("115200"));
+    EXPECT_EQ(settings.value(QString::fromLatin1(kModbusAsciiBaudRate)).toString(), QStringLiteral("115200"));
+    EXPECT_EQ(settings.value(QString::fromLatin1(kModbusRtuBaudRate)).toString(), QStringLiteral("38400"));
+
+    // 3. Switch back to RTU: updated RTU baud rate must still be intact.
+    page.setProtocolType(::modbus::parser::ProtocolType::Rtu);
+    EXPECT_EQ(serialWidget->getConfig().baudRate, 38400);
 }
 
 } // namespace

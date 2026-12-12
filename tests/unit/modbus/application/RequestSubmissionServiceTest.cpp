@@ -330,18 +330,26 @@ TEST_F(RequestSubmissionServiceTest, ValidateSpec_Gate5_WirePayloadDefense) {
     spec.writeData = QByteArray("\x01\x02\x03\x04", 4);
     EXPECT_TRUE(service_->validateSpec(spec).isValid);
 
-    // Wire PDU size boundary: 253 bytes (6 header + 247 bytes? For FC 0F max is 1968 coils -> 246 bytes -> wirePdu=252;
-    // verify explicit wirePdu == 253 vs 254 via FC 10 writeData size override)
+    // Standard FC quantity limits (FC 0x10 max 123 regs -> 246B, FC 0x0F max 1968 coils -> 246B)
+    // produce a maximum wire PDU of 6 + 246 = 252 bytes <= kMaxPduSize (253); any larger quantity
+    // is rejected earlier by Gate 2 (maxAllowedQuantity), while Gate 5 guards kMaxPduSize as defense-in-depth.
+    static_assert(::config::Modbus::kMaxPduSize == ::config::Modbus::kMaxPduDataLength + 1);
+    static_assert(::config::Modbus::kMaxPduSize == 253);
     spec.functionCode = 0x10;
     spec.quantity = 123;
     spec.writeData = QByteArray(246, '\x00'); // wirePdu = 6 + 246 = 252 <= 253
     EXPECT_TRUE(service_->validateSpec(spec).isValid);
 
-    // Exactly 253 wire PDU bytes would require 247 data bytes (odd for FC 10, so test 254 rejection on > kMaxPduSize)
     spec.functionCode = 0x0F;
     spec.quantity = 1968;
     spec.writeData = QByteArray(246, '\x00'); // wirePdu = 6 + 246 = 252 <= 253
     EXPECT_TRUE(service_->validateSpec(spec).isValid);
+
+    // Exceeding max register quantity (124 -> 248B -> wirePdu 254 > 253) is rejected before wire emission.
+    spec.functionCode = 0x10;
+    spec.quantity = 124;
+    spec.writeData = QByteArray(248, '\x00');
+    EXPECT_FALSE(service_->validateSpec(spec).isValid);
 }
 
 TEST_F(RequestSubmissionServiceTest, ValidateSpec_RawMode) {

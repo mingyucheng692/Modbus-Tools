@@ -2,8 +2,10 @@
 
 #include <gtest/gtest.h>
 #include "analyzer/AnalyzerExporter.h"
+#include <QDir>
 #include <QTemporaryDir>
 #include <QFile>
+#include <QOperatingSystemVersion>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
@@ -147,15 +149,39 @@ TEST(AnalyzerExporterTest, CsvExportAndEscape) {
 TEST(AnalyzerExporterTest, WriteCsvFile_FailureLeavesExistingFileUntouched) {
     QTemporaryDir tempDir;
     ASSERT_TRUE(tempDir.isValid());
-    const QString csvPath = tempDir.filePath("existing.csv");
-    ASSERT_TRUE(exporter::writeCsvFile(csvPath, {QStringLiteral("keep,me")}, nullptr));
+    const QString subDir = tempDir.filePath(QStringLiteral("locked"));
+    ASSERT_TRUE(QDir().mkpath(subDir));
+    const QString csvPath = subDir + QStringLiteral("/existing.csv");
+    ASSERT_TRUE(exporter::writeCsvFile(csvPath, {QStringLiteral("keep,me"), QStringLiteral("row,2")}, nullptr));
+
+    QFile beforeFile(csvPath);
+    ASSERT_TRUE(beforeFile.open(QIODevice::ReadOnly));
+    const QByteArray originalBytes = beforeFile.readAll();
+    beforeFile.close();
+
+    const bool isWindows = (QOperatingSystemVersion::currentType() == QOperatingSystemVersion::Windows);
+    const QString lockPath = isWindows ? csvPath : subDir;
+    const QFileDevice::Permissions savedPerms = QFile::permissions(lockPath);
+    struct PermGuard {
+        QString path;
+        QFileDevice::Permissions perms;
+        ~PermGuard() { QFile::setPermissions(path, perms); }
+    } permGuard{lockPath, savedPerms};
+
+    if (isWindows) {
+        ASSERT_TRUE(QFile::setPermissions(
+            csvPath, QFileDevice::ReadOwner | QFileDevice::ReadUser | QFileDevice::ReadGroup | QFileDevice::ReadOther));
+    } else {
+        ASSERT_TRUE(QFile::setPermissions(
+            subDir, QFileDevice::ReadOwner | QFileDevice::ExeOwner | QFileDevice::ReadUser | QFileDevice::ExeUser));
+    }
 
     QString error;
-    // Writing to an invalid directory target must fail without clobbering existing files.
-    EXPECT_FALSE(exporter::writeCsvFile(tempDir.path(), {QStringLiteral("bad")}, &error));
+    // Overwriting the exact same locked target path must fail without truncating or corrupting it.
+    EXPECT_FALSE(exporter::writeCsvFile(csvPath, {QStringLiteral("bad,overwrite")}, &error));
     EXPECT_FALSE(error.isEmpty());
 
     QFile verifyFile(csvPath);
     ASSERT_TRUE(verifyFile.open(QIODevice::ReadOnly));
-    EXPECT_TRUE(QString::fromUtf8(verifyFile.readAll()).contains(QStringLiteral("keep,me")));
+    EXPECT_EQ(verifyFile.readAll(), originalBytes);
 }

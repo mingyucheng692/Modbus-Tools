@@ -96,7 +96,8 @@ TEST(RequestValidatorTest, LayeredSlaveIdPolicy_RtuVsTcpBoundary) {
 
 TEST(RequestValidatorTest, RtuAduSizeBoundary) {
     static_assert(config::Modbus::kMaxRtuAduSize == 256);
-    // Max standard FC 0x10 write: qty=123 -> 5 + 246 = 251 data bytes -> RTU ADU = 255 <= 256
+    static_assert(config::Modbus::kMaxPduDataLength == 252);
+    // Max standard FC 0x10 write: qty=123 -> 5 + 246 = 251 data bytes -> RTU ADU = 255 <= 256.
     QByteArray validData(5 + 246, '\x00');
     validData[0] = 0x00;
     validData[1] = 0x00;
@@ -106,8 +107,11 @@ TEST(RequestValidatorTest, RtuAduSizeBoundary) {
     const Pdu maxValidWrite(FunctionCode::WriteMultipleRegisters, validData);
     EXPECT_TRUE(validate(maxValidWrite, 1, ModbusMode::RTU).valid);
 
-    // 253 data bytes -> RTU ADU = 257 > 256 (rejected)
+    // For standard FCs, data.size() > kMaxPduDataLength (252) rejects 253B payloads
+    // before the defense-in-depth rtuAduLength (4 + data.size() > kMaxRtuAduSize) check.
     QByteArray oversizedData(253, '\x00');
     const Pdu oversizedWrite(FunctionCode::WriteMultipleRegisters, oversizedData);
-    EXPECT_FALSE(validate(oversizedWrite, 1, ModbusMode::RTU).valid);
+    const auto res = validate(oversizedWrite, 1, ModbusMode::RTU);
+    EXPECT_FALSE(res.valid);
+    EXPECT_TRUE(res.error.contains(QStringLiteral("PDU data too long"))) << res.error.toStdString();
 }

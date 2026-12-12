@@ -116,7 +116,7 @@ QString convertRadix(const QString& text, int fromRadix, int toRadix) {
         }
         bool ok = false;
         const uint32_t val = s.toUInt(&ok, fromRadix);
-        if (!ok || val > 65535U) {
+        if (!ok || val > std::numeric_limits<uint16_t>::max()) {
             return trimmed;
         }
         if (toRadix == 16) {
@@ -197,7 +197,7 @@ QString convertRadix(const QString& text, int fromRadix, int toRadix) {
         }
         bool ok = false;
         const uint32_t val = s.toUInt(&ok, radix);
-        if (!ok || val > 65535U) {
+        if (!ok || val > std::numeric_limits<uint16_t>::max()) {
             return ::common::Result<QByteArray, QString>::err(
                 QCoreApplication::translate("ui::common::ModbusDataHelper", "Invalid register value: '%1'").arg(part));
         }

@@ -210,7 +210,7 @@ TEST(FrameDecodedTableViewTest, DescriptionEditDoesNotTriggerRerenderOrStateChan
     ASSERT_NE(descItem, nullptr);
 
     QSignalSpy metadataSpy(&table, &ui::widgets::FrameDecodedTableView::metadataChanged);
-    QSignalSpy stateSpy(&table, &ui::widgets::FrameDecodedTableView::selectionStateChanged);
+    QSignalSpy stateSpy(&table, &ui::widgets::FrameDecodedTableView::selectionOrCustomTypeStateChanged);
 
     descItem->setText(QStringLiteral("Phase A Voltage"));
     EXPECT_EQ(metadataSpy.count(), 1);

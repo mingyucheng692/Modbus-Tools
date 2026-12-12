@@ -52,28 +52,48 @@ TEST(AtomicFileWriterTest, WriteLinesAtomic_UsesPlatformEolUtf8AndOptionalBom) {
 TEST(AtomicFileWriterTest, WriteFailuresLeaveExistingTargetUntouched) {
     QTemporaryDir tempDir;
     ASSERT_TRUE(tempDir.isValid());
-    const QString existingPath = tempDir.filePath(QStringLiteral("existing.txt"));
-    ASSERT_TRUE(infra::io::writeBytesAtomic(existingPath, QByteArrayView("original"), false, nullptr));
+    const QString subDir = tempDir.filePath(QStringLiteral("locked"));
+    ASSERT_TRUE(QDir().mkpath(subDir));
+    const QString existingPath = subDir + QStringLiteral("/existing.txt");
+    const QByteArray originalBytes("original\nline2\n");
+    ASSERT_TRUE(infra::io::writeBytesAtomic(existingPath, originalBytes, false, nullptr));
 
-    // Directory path cannot be committed as a regular file -> write fails cleanly.
-    const QString dirTarget = tempDir.path();
+    const bool isWindows = (QOperatingSystemVersion::currentType() == QOperatingSystemVersion::Windows);
+    const QString lockPath = isWindows ? existingPath : subDir;
+    const QFileDevice::Permissions savedPerms = QFile::permissions(lockPath);
+    struct PermGuard {
+        QString path;
+        QFileDevice::Permissions perms;
+        ~PermGuard() { QFile::setPermissions(path, perms); }
+    } permGuard{lockPath, savedPerms};
+
+    if (isWindows) {
+        ASSERT_TRUE(QFile::setPermissions(
+            existingPath, QFileDevice::ReadOwner | QFileDevice::ReadUser | QFileDevice::ReadGroup | QFileDevice::ReadOther));
+    } else {
+        ASSERT_TRUE(QFile::setPermissions(
+            subDir, QFileDevice::ReadOwner | QFileDevice::ExeOwner | QFileDevice::ReadUser | QFileDevice::ExeUser));
+    }
+
+    // Attempt to overwrite the exact same existing target path; failure must leave original bytes intact.
     QString error;
-    EXPECT_FALSE(infra::io::writeBytesAtomic(dirTarget, QByteArrayView("abc"), false, &error));
+    EXPECT_FALSE(infra::io::writeBytesAtomic(existingPath, QByteArrayView("corrupted-partial"), false, &error));
     EXPECT_FALSE(error.isEmpty());
 
     error.clear();
-    EXPECT_FALSE(infra::io::writeLinesAtomic(dirTarget, {QStringLiteral("row")}, true, &error));
+    EXPECT_FALSE(infra::io::writeLinesAtomic(existingPath, {QStringLiteral("corrupted-row")}, true, &error));
     EXPECT_FALSE(error.isEmpty());
-    EXPECT_TRUE(QDir(dirTarget).exists());
 
     // Missing parent directory also fails without creating stray files.
+    error.clear();
     const QString missingParentTarget = tempDir.filePath(QStringLiteral("missing_dir/file.txt"));
     EXPECT_FALSE(infra::io::writeLinesAtomic(missingParentTarget, {QStringLiteral("row")}, false, &error));
+    EXPECT_FALSE(error.isEmpty());
     EXPECT_FALSE(QFile::exists(missingParentTarget));
 
     QFile verifyExisting(existingPath);
     ASSERT_TRUE(verifyExisting.open(QIODevice::ReadOnly));
-    EXPECT_EQ(verifyExisting.readAll(), QByteArrayLiteral("original"));
+    EXPECT_EQ(verifyExisting.readAll(), originalBytes);
 }
 
 } // namespace

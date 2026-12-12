@@ -369,9 +369,7 @@ FrameBuildOutput buildFrame(const FrameBuildRequest& request) {
 QString formatHexCopy(const QByteArray& adu, FrameProtocol protocol, bool spaced) {
     if (adu.isEmpty()) return {};
     if (spaced) {
-        return (protocol == FrameProtocol::Ascii)
-            ? ::core::common::hex::hexSpaced(adu)
-            : ::core::common::hex::hexSpaced(adu);
+        return ::core::common::hex::hexSpaced(adu);
     }
     return (protocol == FrameProtocol::Ascii)
         ? QString::fromLatin1(adu).trimmed()
