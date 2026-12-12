@@ -33,13 +33,18 @@ public:
     [[nodiscard]] const QString& currentLanguage() const noexcept { return currentLang_; }
     [[nodiscard]] std::optional<QString> chosenLocale() const;
 
+protected:
+    void changeEvent(QEvent* event) override;
+
 private:
     void setupUi();
     void setupLanguageRow(QVBoxLayout* layout);
     void setupActionArea(QVBoxLayout* layout);
+    void updateLanguageIcon();
 
     Mode mode_ = Mode::FirstLaunch;
     QLabel* titleLabel_ = nullptr;
+    QLabel* languageIconLabel_ = nullptr;
     QLabel* languageLabel_ = nullptr;
     QComboBox* languageCombo_ = nullptr;
     QFrame* separatorLine_ = nullptr;

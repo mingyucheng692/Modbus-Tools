@@ -6,6 +6,7 @@
 #include <vector>
 
 class QListWidget;
+class QPalette;
 class QStackedWidget;
 class QToolButton;
 class QWidget;
@@ -21,6 +22,7 @@ public:
     void bindToStack(QStackedWidget* stackedWidget, const std::vector<int>& pageIndexByNavigationRow);
     void setCollapsed(bool collapsed);
     [[nodiscard]] bool isCollapsed() const;
+    void refreshIcons(const QPalette& palette);
     void retranslateUi(const QStringList& titles, const QString& expandNavigationText, const QString& collapseNavigationText);
 
 private:

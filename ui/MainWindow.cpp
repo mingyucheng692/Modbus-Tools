@@ -339,6 +339,9 @@ void MainWindow::setupThemeToggle() {
 
 void MainWindow::updateThemeUi() {
     common::theme_ui::applyNavigationTheme(palette(), navigationPane_, navigationToggleButton_, navigationList_);
+    if (navigationController_) {
+        navigationController_->refreshIcons(palette());
+    }
     updateThemeToggleUi();
 }
 

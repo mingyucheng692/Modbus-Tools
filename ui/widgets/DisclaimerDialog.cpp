@@ -4,10 +4,13 @@
 
 #include "Config.h"
 #include "application/LanguageCoordinator.h"
+#include "common/AppIcons.h"
+#include "common/ThemeUi.h"
 
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDesktopServices>
+#include <QEvent>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -103,8 +106,14 @@ void DisclaimerDialog::setupUi() {
 
 void DisclaimerDialog::setupLanguageRow(QVBoxLayout* layout) {
     auto* langRow = new QHBoxLayout();
+    languageIconLabel_ = new QLabel(this);
+    languageIconLabel_->setObjectName(QStringLiteral("disclaimerLanguageIconLabel"));
+    languageIconLabel_->setFixedSize(16, 16);
+    langRow->addWidget(languageIconLabel_);
+
     languageLabel_ = new QLabel(this);
     langRow->addWidget(languageLabel_);
+    updateLanguageIcon();
 
     languageCombo_ = new QComboBox(this);
     languageCombo_->setObjectName(QStringLiteral("disclaimerLanguageCombo"));
@@ -205,6 +214,23 @@ void DisclaimerDialog::applyLanguage(const QString& lang) {
     if (closeButton_) {
         closeButton_->setText(translateWithLocale(translator, loaded, kCloseSource));
     }
+}
+
+void DisclaimerDialog::changeEvent(QEvent* event) {
+    if (event->type() == QEvent::PaletteChange) {
+        updateLanguageIcon();
+    }
+    QDialog::changeEvent(event);
+}
+
+void DisclaimerDialog::updateLanguageIcon() {
+    if (!languageIconLabel_) {
+        return;
+    }
+    const QIcon icon = common::loadIcon(common::AppIcon::Language,
+                                        common::theme_ui::mutedTextColor(palette()),
+                                        16);
+    languageIconLabel_->setPixmap(icon.pixmap(16, 16));
 }
 
 } // namespace ui::widgets

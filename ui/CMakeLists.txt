@@ -71,6 +71,8 @@ endfunction()
 add_library(ui STATIC)
 
 target_sources(ui PRIVATE
+    common/AppIcons.cpp
+    common/AppIcons.h
     common/CompactMenuBarStyle.cpp
     common/CompactMenuBarStyle.h
     common/ChannelSessionViewBinding.cpp
@@ -226,6 +228,7 @@ add_custom_target(release_bundle
 
 target_link_libraries(ui PUBLIC
     Qt6::Widgets
+    Qt6::Svg
     Qt6::Concurrent
     Qt6::Network
     core

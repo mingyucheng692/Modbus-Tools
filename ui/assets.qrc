@@ -1,10 +1,15 @@
 <RCC>
     <qresource prefix="/assets">
-        <file alias="Frame-Analyzer.ico">../assets/Frame-Analyzer.ico</file>
-        <file alias="Modbus-RTU.ico">../assets/Modbus-RTU.ico</file>
-        <file alias="Modbus-TCP.ico">../assets/Modbus-TCP.ico</file>
-        <file alias="Serial-Port.ico">../assets/Serial-Port.ico</file>
-        <file alias="TCP-Client.ico">../assets/TCP-Client.ico</file>
+        <file alias="icons/modbus.svg">../assets/icons/modbus.svg</file>
+        <file alias="icons/network.svg">../assets/icons/network.svg</file>
+        <file alias="icons/serial.svg">../assets/icons/serial.svg</file>
+        <file alias="icons/analyzer.svg">../assets/icons/analyzer.svg</file>
+        <file alias="icons/utilities.svg">../assets/icons/utilities.svg</file>
+        <file alias="icons/settings.svg">../assets/icons/settings.svg</file>
+        <file alias="icons/languages.svg">../assets/icons/languages.svg</file>
+        <file alias="icons/theme-auto.svg">../assets/icons/theme-auto.svg</file>
+        <file alias="icons/theme-light.svg">../assets/icons/theme-light.svg</file>
+        <file alias="icons/theme-dark.svg">../assets/icons/theme-dark.svg</file>
         <file alias="logo.ico">../assets/logo.ico</file>
         <file alias="logo.svg">../assets/logo.svg</file>
     </qresource>

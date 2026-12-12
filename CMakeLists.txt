@@ -112,7 +112,7 @@ set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/app)
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 
 # Find Qt6 (>= 6.6 required: territory() replaced the deprecated country())
-find_package(Qt6 6.6 REQUIRED COMPONENTS Core Concurrent Network SerialPort Widgets LinguistTools Test)
+find_package(Qt6 6.6 REQUIRED COMPONENTS Core Concurrent Network SerialPort Svg Widgets LinguistTools Test)
 
 # Add spdlog
 # Check if spdlog exists, if not, we might need to rely on system installed or header only

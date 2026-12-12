@@ -3,87 +3,55 @@
 #include "shell/NavigationController.h"
 
 #include "Config.h"
+#include "common/AppIcons.h"
+#include "common/ThemeUi.h"
 
 #include <QColor>
 #include <QCoreApplication>
 #include <QFontMetrics>
 #include <QIcon>
-#include <QImage>
 #include <QListWidget>
 #include <QListWidgetItem>
-#include <QPainter>
-#include <QPixmap>
+#include <QPalette>
 #include <QSize>
 #include <QStackedWidget>
 #include <QStyle>
 #include <QToolButton>
 #include <QWidget>
-#include <iterator>
+#include <array>
 
 namespace {
 
 constexpr int kTitleRole = Qt::UserRole;
 
-struct NavigationItemMetadata {
-    const char* iconPath;
-    const char* accentColor;
+constexpr std::array<ui::common::AppIcon, 5> kNavigationIcons = {
+    ui::common::AppIcon::Modbus,
+    ui::common::AppIcon::Network,
+    ui::common::AppIcon::Serial,
+    ui::common::AppIcon::Analyzer,
+    ui::common::AppIcon::Utilities,
 };
 
-constexpr NavigationItemMetadata kNavigationItems[] = {
-    {":/assets/Modbus-TCP.ico", "#3B82F6"},
-    {":/assets/TCP-Client.ico", "#06B6D4"},
-    {":/assets/Serial-Port.ico", "#F59E0B"},
-    {":/assets/Frame-Analyzer.ico", "#10B981"},
-    {":/assets/Frame-Analyzer.ico", "#8B5CF6"},
-};
+void applyNavigationItemIcons(QListWidget* navigationList, const QPalette& palette) {
+    if (!navigationList) {
+        return;
+    }
 
-QIcon buildNavigationIcon(const QString& resourcePath, const QColor& accentColor) {
-    QPixmap sourcePixmap;
-    const QIcon sourceIcon(resourcePath);
-    const QList<QSize> candidateSizes = sourceIcon.availableSizes();
-    if (!candidateSizes.isEmpty()) {
-        QSize best = candidateSizes.first();
-        for (const QSize& size : candidateSizes) {
-            if (size.width() * size.height() > best.width() * best.height()) {
-                best = size;
-            }
+    const int iconExtent = qMax(16, navigationList->iconSize().width());
+    const int currentRow = navigationList->currentRow();
+    const QColor activeColor = palette.color(QPalette::Highlight);
+    const QColor inactiveColor = ui::common::theme_ui::mutedTextColor(palette);
+
+    const int itemCount = qMin(navigationList->count(), static_cast<int>(kNavigationIcons.size()));
+    for (int i = 0; i < itemCount; ++i) {
+        auto* item = navigationList->item(i);
+        if (!item) {
+            continue;
         }
-        sourcePixmap = sourceIcon.pixmap(best);
-    } else {
-        sourcePixmap.load(resourcePath);
+        const QColor color = (i == currentRow) ? activeColor : inactiveColor;
+        const QIcon icon = ui::common::loadIcon(kNavigationIcons[static_cast<std::size_t>(i)], color, iconExtent);
+        item->setIcon(icon.isNull() ? navigationList->style()->standardIcon(QStyle::SP_FileIcon) : icon);
     }
-    if (sourcePixmap.isNull()) {
-        sourcePixmap = sourceIcon.pixmap(256, 256);
-    }
-    if (sourcePixmap.isNull()) {
-        return QIcon();
-    }
-
-    QImage image = sourcePixmap.toImage().convertToFormat(QImage::Format_ARGB32);
-    for (int y = 0; y < image.height(); ++y) {
-        for (int x = 0; x < image.width(); ++x) {
-            QColor pixel = QColor::fromRgba(image.pixel(x, y));
-            if (pixel.alpha() == 0) {
-                continue;
-            }
-            if (pixel.red() > 245 && pixel.green() > 245 && pixel.blue() > 245) {
-                pixel.setAlpha(0);
-                image.setPixelColor(x, y, pixel);
-                continue;
-            }
-            const int lightness = qBound(35, qGray(pixel.red(), pixel.green(), pixel.blue()), 215);
-            QColor recolored = accentColor;
-            recolored.setHsl(accentColor.hslHue(), qMax(accentColor.hslSaturation(), 120), lightness, pixel.alpha());
-            image.setPixelColor(x, y, recolored);
-        }
-    }
-
-    QIcon resultIcon;
-    const QList<int> sizes = {20, 24, 32, 48};
-    for (const int size : sizes) {
-        resultIcon.addPixmap(QPixmap::fromImage(image).scaled(size, size, Qt::KeepAspectRatio, Qt::SmoothTransformation));
-    }
-    return resultIcon;
 }
 
 } // namespace
@@ -103,17 +71,20 @@ void NavigationController::initialize(const QStringList& titles) {
     }
 
     navigationList_->clear();
-    const int itemCount = qMin(titles.size(), static_cast<int>(std::size(kNavigationItems)));
+    const int itemCount = qMin(titles.size(), static_cast<int>(kNavigationIcons.size()));
     for (int i = 0; i < itemCount; ++i) {
-        const QIcon icon = buildNavigationIcon(QString::fromLatin1(kNavigationItems[i].iconPath),
-                                               QColor(QString::fromLatin1(kNavigationItems[i].accentColor)));
-        auto* item = new QListWidgetItem(icon.isNull() ? navigationList_->style()->standardIcon(QStyle::SP_FileIcon) : icon,
-                                         titles[i]);
+        auto* item = new QListWidgetItem(titles[i]);
         item->setData(kTitleRole, titles[i]);
         item->setToolTip(titles[i]);
         navigationList_->addItem(item);
     }
 
+    QObject::connect(navigationList_, &QListWidget::currentRowChanged, navigationList_,
+                     [list = navigationList_](int) {
+                         applyNavigationItemIcons(list, list->palette());
+                     });
+
+    applyNavigationItemIcons(navigationList_, navigationList_->palette());
     recalculateExpandedWidth();
     setCollapsed(collapsed_);
 }
@@ -165,6 +136,10 @@ void NavigationController::setCollapsed(bool collapsed) {
 
 bool NavigationController::isCollapsed() const {
     return collapsed_;
+}
+
+void NavigationController::refreshIcons(const QPalette& palette) {
+    applyNavigationItemIcons(navigationList_, palette);
 }
 
 void NavigationController::retranslateUi(const QStringList& titles,

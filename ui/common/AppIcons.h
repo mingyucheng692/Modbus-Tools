@@ -1,0 +1,28 @@
+// Copyright (c) 2025 - present mingyucheng692. Licensed under the MIT License.
+
+#pragma once
+
+#include <QColor>
+#include <QIcon>
+
+namespace ui::common {
+
+enum class AppIcon {
+    Modbus,
+    Network,
+    Serial,
+    Analyzer,
+    Utilities,
+    Settings,
+    Language,
+    ThemeAuto,
+    ThemeLight,
+    ThemeDark
+};
+
+// Role: Stateless SVG icon loader and theme-aware monochrome rasterizer.
+// Thread-safety: GUI thread only (uses QPixmap/QPainter).
+// Ownership: Returns value-type QIcon containing 1x and 2x DPR pixmaps.
+[[nodiscard]] QIcon loadIcon(AppIcon icon, const QColor& color, int logicalSize = 24);
+
+} // namespace ui::common
