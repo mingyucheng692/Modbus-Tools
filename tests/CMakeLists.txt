@@ -215,6 +215,7 @@ set(TEST_UI_WIDGETS_SOURCES
     unit/ui/NetworkPageTest.cpp
     unit/ui/SerialPageTest.cpp
     unit/ui/ServerClientPanelTest.cpp
+    unit/ui/SettingsPageTest.cpp
     unit/ui/Ieee754ConverterTest.cpp
     unit/ui/ModbusFrameBuilderWidgetTest.cpp
     unit/ui/widgets/TelemetryTableModelTest.cpp

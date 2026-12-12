@@ -26,6 +26,35 @@ enum class UpdatePromptChoice {
     OpenDownloadPage
 };
 
+enum class UpdateInlinePhase {
+    Idle,
+    Checking,
+    UpToDate,
+    Available,
+    Downloading,
+    Verifying,
+    ReadyToInstall,
+    Error
+};
+
+// Role: Immutable snapshot pushed from UpdateCoordinator to inline update UI.
+// Thread-safety: Value type; safe to pass by value/const-ref on GUI thread.
+// Ownership: Self-contained value object.
+struct UpdateInlineState {
+    UpdateInlinePhase phase = UpdateInlinePhase::Idle;
+    core::update::UpdateGuidance guidance = core::update::UpdateGuidance::OpenDownloadPage;
+    core::update::UpdateInstallMode installMode = core::update::UpdateInstallMode::DownloadOnly;
+    QString currentVersion;
+    QString latestVersion;
+    int progressPercent = 0;
+    QString statusMessage;
+    QString lastCheckUtc;
+    QString linuxCommand;
+    QString linuxSha256;
+    QString downloadUrl;
+    bool canCheckNow = true;
+};
+
 // Role: View contract for update prompt dialogs and progress indication.
 // Thread-safety: Must be called exclusively from the GUI thread.
 // Ownership: Interface only; implementers owned by UI hierarchy.
