@@ -104,16 +104,15 @@ void ModbusPagePresenter::teardownServices() {
 }
 
 void ModbusPagePresenter::switchMode(::modbus::base::ModbusMode newMode) {
-    if (isSwitchingMode_) {
+    if (pendingMode_.has_value()) {
         pendingMode_ = newMode;
         return;
     }
     if (newMode == mode_) {
         return;
     }
-    pendingMode_ = newMode;
     if (sessionPresenter_) {
-        isSwitchingMode_ = true;
+        pendingMode_ = newMode;
         syncWidgetGuards(sessionPresenter_->connectionState());
         connect(sessionPresenter_, &ModbusSessionPresenter::stackReleased,
                 this, &ModbusPagePresenter::onStackReleasedForSwitch, Qt::UniqueConnection);
@@ -146,10 +145,14 @@ void ModbusPagePresenter::onStackReleasedForSwitch() {
                this, &ModbusPagePresenter::onStackReleaseTimedOutForSwitch);
 
     QMetaObject::invokeMethod(this, [this]() {
+        if (!pendingMode_.has_value()) {
+            return;
+        }
+        const auto targetMode = *pendingMode_;
+        pendingMode_.reset();
         teardownServices();
-        mode_ = pendingMode_;
+        mode_ = targetMode;
         linked_ = false;
-        isSwitchingMode_ = false;
         lastSyncedState_.reset();
         createServices();
         wireConnections();
@@ -166,7 +169,7 @@ void ModbusPagePresenter::onStackReleaseTimedOutForSwitch(const QString& message
         disconnect(sessionPresenter_, &ModbusSessionPresenter::stackReleaseTimedOut,
                    this, &ModbusPagePresenter::onStackReleaseTimedOutForSwitch);
     }
-    isSwitchingMode_ = false;
+    pendingMode_.reset();
     syncWidgetGuards(sessionPresenter_ ? sessionPresenter_->connectionState()
                                        : SessionConnectionState::Disconnected);
     if (view_) {
@@ -206,7 +209,7 @@ TrafficLogController* ModbusPagePresenter::trafficLogController() const noexcept
 }
 
 void ModbusPagePresenter::requestConnect(const ModbusConnectionSpec& spec) {
-    if (isSwitchingMode_) {
+    if (isSwitchingMode()) {
         SPDLOG_INFO("ModbusPagePresenter: connect request ignored (mode switch in progress)");
         return;
     }
@@ -300,7 +303,7 @@ bool ModbusPagePresenter::ensureConnected() {
 
 void ModbusPagePresenter::syncWidgetGuards(SessionConnectionState state) {
     const bool isPolling = pollingController_ ? pollingController_->isPollingActive() : false;
-    const bool protocolSwitchEnabled = (state == SessionConnectionState::Disconnected) && !isSwitchingMode_;
+    const bool protocolSwitchEnabled = (state == SessionConnectionState::Disconnected) && !isSwitchingMode();
     if (lastSyncedState_.has_value()
         && *lastSyncedState_ == state
         && lastPollingActive_ == isPolling

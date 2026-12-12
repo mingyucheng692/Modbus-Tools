@@ -53,7 +53,7 @@ TEST_F(ModbusWorkbenchWidgetTest, InitialStateAndDefaults) {
     EXPECT_EQ(widget_->functionCode(), 0x03);
     EXPECT_EQ(widget_->startAddress(), 0);
     EXPECT_EQ(widget_->quantity(), 10);
-    EXPECT_EQ(widget_->radix(), 10);
+    EXPECT_EQ(widget_->addressRadix(), 10);
     EXPECT_EQ(widget_->pollingIntervalMs(), 1000);
     EXPECT_EQ(widget_->addressBase(), AddressBase::Offset0Based);
 
@@ -89,13 +89,13 @@ TEST_F(ModbusWorkbenchWidgetTest, RadixToggle_UpdatesInputs) {
     EXPECT_EQ(widget_->findChild<QLineEdit*>(QStringLiteral("workbenchFc06ValueEdit"))->text(), QStringLiteral("1234"));
 
     widget_->setRadix(16);
-    EXPECT_EQ(widget_->radix(), 16);
+    EXPECT_EQ(widget_->addressRadix(), 16);
     EXPECT_EQ(widget_->addressPreviewLabel()->text(), QStringLiteral("PDU: 0x0010 (16)"));
     // Payload remains untouched
     EXPECT_EQ(widget_->findChild<QLineEdit*>(QStringLiteral("workbenchFc06ValueEdit"))->text(), QStringLiteral("1234"));
 
     widget_->setRadix(10);
-    EXPECT_EQ(widget_->radix(), 10);
+    EXPECT_EQ(widget_->addressRadix(), 10);
     EXPECT_EQ(widget_->findChild<QLineEdit*>(QStringLiteral("workbenchFc06ValueEdit"))->text(), QStringLiteral("1234"));
 }
 
@@ -455,7 +455,7 @@ TEST_F(ModbusWorkbenchWidgetTest, RequestData_PersistentVisibilityAndZeroCoordin
     widget_->resize(400, 600);
     widget_->show();
 
-    auto* writeGroup = widget_->writeGroup();
+    auto* writeGroup = widget_->requestDataGroup();
     ASSERT_NE(writeGroup, nullptr);
     EXPECT_FALSE(writeGroup->isHidden());
 
@@ -481,11 +481,11 @@ TEST_F(ModbusWorkbenchWidgetTest, DataRadix_DecoupledFromAddressRadix) {
     EXPECT_EQ(widget_->dataRadix(), 10);
 
     widget_->setRadix(16);
-    EXPECT_EQ(widget_->radix(), 16);
+    EXPECT_EQ(widget_->addressRadix(), 16);
     EXPECT_EQ(widget_->dataRadix(), 10);
 
     widget_->setRadix(10);
-    EXPECT_EQ(widget_->radix(), 10);
+    EXPECT_EQ(widget_->addressRadix(), 10);
     EXPECT_EQ(widget_->dataRadix(), 10);
 }
 
@@ -765,7 +765,7 @@ TEST_F(ModbusWorkbenchWidgetTest, ZeroHorizontalScrollBarAndBorderIntegrityAtMin
     ASSERT_NE(scroll, nullptr);
     auto* addressingGroup = widget_->addressingGroup();
     ASSERT_NE(addressingGroup, nullptr);
-    auto* writeGroup = widget_->writeGroup();
+    auto* writeGroup = widget_->requestDataGroup();
     ASSERT_NE(writeGroup, nullptr);
 
     EXPECT_EQ(scroll->horizontalScrollBarPolicy(), Qt::ScrollBarAlwaysOff);
@@ -787,7 +787,7 @@ TEST_F(ModbusWorkbenchWidgetTest, TightVerticalDockingInTallWindowWithoutVoid) {
 
     auto* execGroup = widget_->executionGroup();
     ASSERT_NE(execGroup, nullptr);
-    auto* writeGroup = widget_->writeGroup();
+    auto* writeGroup = widget_->requestDataGroup();
     ASSERT_NE(writeGroup, nullptr);
 
     // writeGroup bottom position mapped into widget coordinates
@@ -851,7 +851,7 @@ TEST_F(ModbusWorkbenchWidgetTest, FramePreview_UpdatesAcrossWriteOperations) {
 }
 
 TEST_F(ModbusWorkbenchWidgetTest, SchemeA_WriteGroupExpandingAndStickyExecutionDocking) {
-    auto* writeGroup = widget_->writeGroup();
+    auto* writeGroup = widget_->requestDataGroup();
     ASSERT_NE(writeGroup, nullptr);
     EXPECT_EQ(writeGroup->sizePolicy().verticalPolicy(), QSizePolicy::Expanding);
 
@@ -999,7 +999,7 @@ TEST_F(ModbusWorkbenchWidgetTest, SpinBoxesHideArrowsAndNarrowPollRowNeverOverla
 TEST_F(ModbusWorkbenchWidgetTest, RightEdgesAlignAcrossSectionsWithAndWithoutVerticalScrollbar) {
     auto* scroll = widget_->scrollArea();
     auto* addrGroup = widget_->addressingGroup();
-    auto* writeGroup = widget_->writeGroup();
+    auto* writeGroup = widget_->requestDataGroup();
     auto* execGroup = widget_->executionGroup();
     auto* rawBtn = widget_->findChild<QPushButton*>(QStringLiteral("workbenchRawModeBtn"));
     ASSERT_NE(scroll, nullptr);

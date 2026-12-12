@@ -28,7 +28,7 @@ TEST(FrameBuilderModelTest, FormRulesCoverReadAndWriteFunctionCodes) {
 
 TEST(FrameBuilderModelTest, BuildRtuTcpAsciiFramesAndCopyFormats) {
     FrameBuildRequest rtuReq;
-    rtuReq.protocol = FrameProtocol::Rtu;
+    rtuReq.protocol = ::modbus::base::ModbusMode::RTU;
     rtuReq.slaveIdText = QStringLiteral("1");
     rtuReq.functionCode = modbus::base::FunctionCode::ReadHoldingRegisters;
     rtuReq.startAddressText = QStringLiteral("0x0000");
@@ -38,11 +38,11 @@ TEST(FrameBuilderModelTest, BuildRtuTcpAsciiFramesAndCopyFormats) {
     ASSERT_TRUE(rtuOut.isValid);
     EXPECT_EQ(rtuOut.spacedHex, QStringLiteral("01 03 00 00 00 02 C4 0B"));
     EXPECT_EQ(rtuOut.fieldRows.size(), 5);
-    EXPECT_EQ(formatHexCopy(rtuOut.adu, FrameProtocol::Rtu, false), QStringLiteral("010300000002C40B"));
-    EXPECT_TRUE(formatCArrayCopy(rtuOut.adu, FrameProtocol::Rtu).contains(QStringLiteral("const uint8_t frame[8]")));
+    EXPECT_EQ(formatHexCopy(rtuOut.adu, ::modbus::base::ModbusMode::RTU, false), QStringLiteral("010300000002C40B"));
+    EXPECT_TRUE(formatCArrayCopy(rtuOut.adu, ::modbus::base::ModbusMode::RTU).contains(QStringLiteral("const uint8_t frame[8]")));
 
     FrameBuildRequest tcpReq = rtuReq;
-    tcpReq.protocol = FrameProtocol::Tcp;
+    tcpReq.protocol = ::modbus::base::ModbusMode::TCP;
     tcpReq.slaveIdText = QStringLiteral("250");
     const auto tcpOut = buildFrame(tcpReq);
     ASSERT_TRUE(tcpOut.isValid);
@@ -50,12 +50,12 @@ TEST(FrameBuilderModelTest, BuildRtuTcpAsciiFramesAndCopyFormats) {
     EXPECT_EQ(tcpOut.adu.size(), 12);
 
     FrameBuildRequest asciiReq = rtuReq;
-    asciiReq.protocol = FrameProtocol::Ascii;
+    asciiReq.protocol = ::modbus::base::ModbusMode::ASCII;
     const auto asciiOut = buildFrame(asciiReq);
     ASSERT_TRUE(asciiOut.isValid);
     EXPECT_TRUE(asciiOut.spacedHex.startsWith(QLatin1Char(':')));
     EXPECT_EQ(asciiOut.fieldRows.size(), 7);
-    EXPECT_TRUE(formatCArrayCopy(asciiOut.adu, FrameProtocol::Ascii).contains(QStringLiteral("const char frame[]")));
+    EXPECT_TRUE(formatCArrayCopy(asciiOut.adu, ::modbus::base::ModbusMode::ASCII).contains(QStringLiteral("const char frame[]")));
 }
 
 TEST(FrameBuilderModelTest, WriteCoilMaskingAndValidationBoundaries) {
@@ -85,7 +85,7 @@ TEST(FrameBuilderModelTest, WriteCoilMaskingAndValidationBoundaries) {
 
 TEST(FrameBuilderModelTest, BreakdownDescriptionsPreserveCaseAndSplitAsciiWrites) {
     FrameBuildRequest req;
-    req.protocol = FrameProtocol::Tcp;
+    req.protocol = ::modbus::base::ModbusMode::TCP;
     req.slaveIdText = QStringLiteral("1");
     req.functionCode = modbus::base::FunctionCode::ReadHoldingRegisters;
     req.startAddressText = QStringLiteral("0x1F");
@@ -98,7 +98,7 @@ TEST(FrameBuilderModelTest, BreakdownDescriptionsPreserveCaseAndSplitAsciiWrites
     EXPECT_EQ(tcpOut.fieldRows[6].description, QStringLiteral("30 registers (0x001E)"));
 
     FrameBuildRequest asciiWrite;
-    asciiWrite.protocol = FrameProtocol::Ascii;
+    asciiWrite.protocol = ::modbus::base::ModbusMode::ASCII;
     asciiWrite.slaveIdText = QStringLiteral("1");
     asciiWrite.functionCode = modbus::base::FunctionCode::WriteMultipleRegisters;
     asciiWrite.startAddressText = QStringLiteral("0x0010");

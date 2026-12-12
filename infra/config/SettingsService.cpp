@@ -131,8 +131,6 @@ void SettingsService::initializeDefaults() {
     defaults_.insert(kNetworkClientPort, ::config::Network::kDefaultNetworkPort);
     defaults_.insert(kNetworkClientConnectionCollapsed, false);
     defaults_.insert(kNetworkClientTrafficAutoScroll, true);
-    defaults_.insert(kNetworkClientTrafficShowTx, true);
-    defaults_.insert(kNetworkClientTrafficShowRx, true);
     defaults_.insert(kNetworkClientInputFormat, QStringLiteral("hex"));
     defaults_.insert(kNetworkClientInputIntervalMs, ::config::GenericIo::kDefaultInputIntervalMs);
     defaults_.insert(kNetworkClientInputCollapsed, false);
@@ -149,8 +147,6 @@ void SettingsService::initializeDefaults() {
     defaults_.insert(kSerialPortName, QString());
     defaults_.insert(kSerialConnectionCollapsed, false);
     defaults_.insert(kSerialTrafficAutoScroll, true);
-    defaults_.insert(kSerialTrafficShowTx, true);
-    defaults_.insert(kSerialTrafficShowRx, true);
     defaults_.insert(kSerialInputFormat, QStringLiteral("hex"));
     defaults_.insert(kSerialInputIntervalMs, ::config::GenericIo::kDefaultInputIntervalMs);
     defaults_.insert(kSerialInputCollapsed, false);

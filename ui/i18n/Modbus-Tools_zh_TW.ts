@@ -1758,14 +1758,6 @@ Choose update method:</source>
     </message>
 </context>
 <context>
-    <name>ui::common::FileExporter</name>
-    <message>
-        <location filename="../common/FileExporter.cpp" line="22"/>
-        <source>Failed while writing text stream</source>
-        <translation>寫入文字流時失敗</translation>
-    </message>
-</context>
-<context>
     <name>ui::common::ModbusDataHelper</name>
     <message>
         <location filename="../common/ModbusDataHelper.cpp" line="201"/>

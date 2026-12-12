@@ -71,7 +71,6 @@ public:
     [[nodiscard]] uint16_t startAddress() const noexcept { return pduAddress_; }
     [[nodiscard]] uint16_t quantity() const noexcept;
     [[nodiscard]] int addressRadix() const noexcept { return addressRadix_; }
-    [[nodiscard]] int radix() const noexcept { return addressRadix_; }
     [[nodiscard]] int dataRadix() const noexcept { return dataRadix_; }
     [[nodiscard]] ::modbus::address::AddressBase addressBase() const noexcept { return addressBase_; }
     [[nodiscard]] QComboBox* addressBaseComboBox() const noexcept { return addrBaseCombo_; }
@@ -81,7 +80,6 @@ public:
     [[nodiscard]] QLabel* writeWarningLabel() const noexcept { return writeWarningLabel_; }
     [[nodiscard]] QGroupBox* addressingGroup() const noexcept { return addressingGroup_; }
     [[nodiscard]] QGroupBox* requestDataGroup() const noexcept { return requestDataGroup_; }
-    [[nodiscard]] QGroupBox* writeGroup() const noexcept { return requestDataGroup_; }
     [[nodiscard]] QLabel* framePreviewLabel() const noexcept { return framePreviewLabel_; }
     [[nodiscard]] QPlainTextEdit* framePreviewEdit() const noexcept { return framePreviewEdit_; }
     [[nodiscard]] QGroupBox* executionGroup() const noexcept { return executionGroup_; }

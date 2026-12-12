@@ -86,14 +86,30 @@ TEST(AtomicFileWriterTest, WriteFailuresLeaveExistingTargetUntouched) {
 
     // Missing parent directory also fails without creating stray files.
     error.clear();
+    infra::io::AtomicWriteError errorCode = infra::io::AtomicWriteError::None;
     const QString missingParentTarget = tempDir.filePath(QStringLiteral("missing_dir/file.txt"));
-    EXPECT_FALSE(infra::io::writeLinesAtomic(missingParentTarget, {QStringLiteral("row")}, false, &error));
+    EXPECT_FALSE(infra::io::writeLinesAtomic(missingParentTarget, {QStringLiteral("row")}, false, &error, &errorCode));
     EXPECT_FALSE(error.isEmpty());
+    EXPECT_EQ(errorCode, infra::io::AtomicWriteError::OpenFailed);
     EXPECT_FALSE(QFile::exists(missingParentTarget));
 
     QFile verifyExisting(existingPath);
     ASSERT_TRUE(verifyExisting.open(QIODevice::ReadOnly));
     EXPECT_EQ(verifyExisting.readAll(), originalBytes);
+}
+
+TEST(AtomicFileWriterTest, WriteLinesAtomic_NoBomSuccessClearsErrorCode) {
+    QTemporaryDir tempDir;
+    ASSERT_TRUE(tempDir.isValid());
+    const QString targetPath = tempDir.filePath(QStringLiteral("plain.csv"));
+
+    QString error = QStringLiteral("stale");
+    infra::io::AtomicWriteError errorCode = infra::io::AtomicWriteError::WriteFailed;
+    ASSERT_TRUE(infra::io::writeLinesAtomic(
+        targetPath, {QStringLiteral("col1,col2"), QStringLiteral("hello,world")}, false, &error, &errorCode))
+        << error.toStdString();
+    EXPECT_TRUE(error.isEmpty());
+    EXPECT_EQ(errorCode, infra::io::AtomicWriteError::None);
 }
 
 } // namespace

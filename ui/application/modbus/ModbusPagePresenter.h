@@ -46,7 +46,7 @@ public:
     [[nodiscard]] const ModbusTimingParams& timingParams() const noexcept { return timingParams_; }
     [[nodiscard]] bool hasTimingParams() const noexcept { return hasTimingParams_; }
     [[nodiscard]] ::modbus::base::ModbusMode mode() const noexcept { return mode_; }
-    [[nodiscard]] bool isSwitchingMode() const noexcept { return isSwitchingMode_; }
+    [[nodiscard]] bool isSwitchingMode() const noexcept { return pendingMode_.has_value(); }
 
     void setLinked(bool linked);
     [[nodiscard]] bool isLinked() const noexcept;
@@ -101,8 +101,7 @@ private:
 
     IModbusPageView* view_ = nullptr;
     ::modbus::base::ModbusMode mode_;
-    ::modbus::base::ModbusMode pendingMode_{};
-    bool isSwitchingMode_ = false;
+    std::optional<::modbus::base::ModbusMode> pendingMode_;
     ModbusTimingParams timingParams_{};
     bool hasTimingParams_ = false;
 

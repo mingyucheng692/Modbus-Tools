@@ -104,8 +104,6 @@ private:
         ReleaseStage stage = ReleaseStage::Initial;
         bool workerStopped = false;         // ModbusWorker::stopped() signal received or thread exited
         bool threadFinished = false;        // IO/Worker thread finished() received (prerequisite for finalize())
-        bool completionLogged = false;      // Prevents dual emission between onTimeout and tryComplete
-        bool channelShutdownStarted = false;// Re-entrancy guard for beginChannelShutdown()
 
         QString timeoutMessage;
         QTimer* timeoutTimer = nullptr;

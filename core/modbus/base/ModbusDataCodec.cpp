@@ -15,6 +15,10 @@
 // translation entries remain intact without i18n churn.
 namespace modbus::base::data_codec {
 
+namespace {
+constexpr char kLegacyModbusDataHelperTrContext[] = "ui::common::ModbusDataHelper";
+} // namespace
+
 QByteArray parseHex(const QString& input) {
     QString cleaned = input;
     cleaned.remove(QRegularExpression(QStringLiteral("[^0-9A-Fa-f]")));
@@ -134,7 +138,7 @@ QString convertRadix(const QString& text, int fromRadix, int toRadix) {
 ::common::Result<QByteArray, QString> packCoilBits(const QString& bitStr, int expectedQuantity) {
     if (expectedQuantity <= 0) {
         return ::common::Result<QByteArray, QString>::err(
-            QCoreApplication::translate("ui::common::ModbusDataHelper", "Expected quantity must be greater than zero"));
+            QCoreApplication::translate(kLegacyModbusDataHelperTrContext, "Expected quantity must be greater than zero"));
     }
 
     QString cleaned = bitStr;
@@ -143,13 +147,13 @@ QString convertRadix(const QString& text, int fromRadix, int toRadix) {
     for (const QChar& ch : cleaned) {
         if (ch != QLatin1Char('0') && ch != QLatin1Char('1')) {
             return ::common::Result<QByteArray, QString>::err(
-                QCoreApplication::translate("ui::common::ModbusDataHelper", "Invalid bit character: only '0' and '1' are allowed"));
+                QCoreApplication::translate(kLegacyModbusDataHelperTrContext, "Invalid bit character: only '0' and '1' are allowed"));
         }
     }
 
     if (cleaned.length() != expectedQuantity) {
         return ::common::Result<QByteArray, QString>::err(
-            QCoreApplication::translate("ui::common::ModbusDataHelper", "Bit count (%1) does not match expected quantity (%2)")
+            QCoreApplication::translate(kLegacyModbusDataHelperTrContext, "Bit count (%1) does not match expected quantity (%2)")
                 .arg(cleaned.length())
                 .arg(expectedQuantity));
     }
@@ -163,17 +167,17 @@ QString convertRadix(const QString& text, int fromRadix, int toRadix) {
     const QString& text, int radix, int expectedQuantity) {
     if (expectedQuantity <= 0) {
         return ::common::Result<QByteArray, QString>::err(
-            QCoreApplication::translate("ui::common::ModbusDataHelper", "Expected quantity must be greater than zero"));
+            QCoreApplication::translate(kLegacyModbusDataHelperTrContext, "Expected quantity must be greater than zero"));
     }
     if (radix != 10 && radix != 16 && radix != 2) {
         return ::common::Result<QByteArray, QString>::err(
-            QCoreApplication::translate("ui::common::ModbusDataHelper", "Unsupported radix (only 10, 16, and 2 supported)"));
+            QCoreApplication::translate(kLegacyModbusDataHelperTrContext, "Unsupported radix (only 10, 16, and 2 supported)"));
     }
 
     const QStringList parts = text.split(QRegularExpression(QStringLiteral("[\\s,;]+")), Qt::SkipEmptyParts);
     if (parts.size() != expectedQuantity) {
         return ::common::Result<QByteArray, QString>::err(
-            QCoreApplication::translate("ui::common::ModbusDataHelper", "Word count (%1) does not match expected quantity (%2)")
+            QCoreApplication::translate(kLegacyModbusDataHelperTrContext, "Word count (%1) does not match expected quantity (%2)")
                 .arg(parts.size())
                 .arg(expectedQuantity));
     }
@@ -199,7 +203,7 @@ QString convertRadix(const QString& text, int fromRadix, int toRadix) {
         const uint32_t val = s.toUInt(&ok, radix);
         if (!ok || val > std::numeric_limits<uint16_t>::max()) {
             return ::common::Result<QByteArray, QString>::err(
-                QCoreApplication::translate("ui::common::ModbusDataHelper", "Invalid register value: '%1'").arg(part));
+                QCoreApplication::translate(kLegacyModbusDataHelperTrContext, "Invalid register value: '%1'").arg(part));
         }
         appendBigEndian(result, static_cast<uint16_t>(val));
     }

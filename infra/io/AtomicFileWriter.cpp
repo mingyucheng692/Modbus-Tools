@@ -10,10 +10,14 @@ namespace infra::io {
 bool writeBytesAtomic(const QString& path,
                       QByteArrayView bytes,
                       bool textMode,
-                      QString* error)
+                      QString* error,
+                      AtomicWriteError* errorCode)
 {
     if (error) {
         error->clear();
+    }
+    if (errorCode) {
+        *errorCode = AtomicWriteError::None;
     }
 
     QSaveFile file(path);
@@ -25,12 +29,18 @@ bool writeBytesAtomic(const QString& path,
         if (error) {
             *error = file.errorString();
         }
+        if (errorCode) {
+            *errorCode = AtomicWriteError::OpenFailed;
+        }
         return false;
     }
 
     if (!bytes.isEmpty() && file.write(bytes.data(), bytes.size()) != bytes.size()) {
         if (error) {
             *error = file.errorString();
+        }
+        if (errorCode) {
+            *errorCode = AtomicWriteError::WriteFailed;
         }
         file.cancelWriting();
         return false;
@@ -40,6 +50,9 @@ bool writeBytesAtomic(const QString& path,
         if (error) {
             *error = file.errorString();
         }
+        if (errorCode) {
+            *errorCode = AtomicWriteError::WriteFailed;
+        }
         file.cancelWriting();
         return false;
     }
@@ -47,6 +60,9 @@ bool writeBytesAtomic(const QString& path,
     if (!file.commit()) {
         if (error) {
             *error = file.errorString();
+        }
+        if (errorCode) {
+            *errorCode = AtomicWriteError::CommitFailed;
         }
         return false;
     }
@@ -56,16 +72,23 @@ bool writeBytesAtomic(const QString& path,
 bool writeLinesAtomic(const QString& path,
                       const QStringList& lines,
                       bool withUtf8Bom,
-                      QString* error)
+                      QString* error,
+                      AtomicWriteError* errorCode)
 {
     if (error) {
         error->clear();
+    }
+    if (errorCode) {
+        *errorCode = AtomicWriteError::None;
     }
 
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
         if (error) {
             *error = file.errorString();
+        }
+        if (errorCode) {
+            *errorCode = AtomicWriteError::OpenFailed;
         }
         return false;
     }
@@ -84,6 +107,9 @@ bool writeLinesAtomic(const QString& path,
         if (error) {
             *error = QStringLiteral("Failed while writing text stream");
         }
+        if (errorCode) {
+            *errorCode = AtomicWriteError::WriteFailed;
+        }
         file.cancelWriting();
         return false;
     }
@@ -92,6 +118,9 @@ bool writeLinesAtomic(const QString& path,
         if (error) {
             *error = file.errorString();
         }
+        if (errorCode) {
+            *errorCode = AtomicWriteError::WriteFailed;
+        }
         file.cancelWriting();
         return false;
     }
@@ -99,6 +128,9 @@ bool writeLinesAtomic(const QString& path,
     if (!file.commit()) {
         if (error) {
             *error = file.errorString();
+        }
+        if (errorCode) {
+            *errorCode = AtomicWriteError::CommitFailed;
         }
         return false;
     }

@@ -2,7 +2,6 @@
 
 #include "ModbusTelemetryWidget.h"
 #include "Config.h"
-#include "common/FileExporter.h"
 #include "core/common/AtomicFileWriter.h"
 #include "common/HexFormat.h"
 #include "common/ThemeUi.h"
@@ -989,7 +988,14 @@ bool ModbusTelemetryWidget::exportToFile(const QString& filePath, QString* error
     if (filePath.endsWith(QStringLiteral(".json"), Qt::CaseInsensitive)) {
         return exportJsonToFile(filePath, error);
     }
-    return ::ui::common::exportLinesToFile(filePath, buildCsvLines(), error);
+    ::core::common::AtomicWriteError writeErr = ::core::common::AtomicWriteError::None;
+    if (::core::common::writeLinesAtomic(filePath, buildCsvLines(), false, error, &writeErr)) {
+        return true;
+    }
+    if (error && writeErr == ::core::common::AtomicWriteError::WriteFailed) {
+        *error = tr("Failed while writing text stream");
+    }
+    return false;
 }
 
 void ModbusTelemetryWidget::onExportClicked() {

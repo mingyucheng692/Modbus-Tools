@@ -14,9 +14,11 @@
 namespace core::common::byte_codec {
 
 /// Character encoding options for generic serial/network text payload codecs.
+/// Numeric values are persisted in config.ini and sendHistoryV2; never renumber.
 enum class TextEncoding {
     Utf8 = 0,
     Latin1 = 1,
+    // 2 reserved for removed legacy encoding (persisted in config.ini / sendHistoryV2)
     Ascii = 3
 };
 

@@ -211,7 +211,3 @@ private:
 };
 
 } // namespace ui::views::analyzer
-
-namespace ui::widgets {
-using FrameAnalyzerWidget = ui::views::analyzer::FrameAnalyzerView;
-}

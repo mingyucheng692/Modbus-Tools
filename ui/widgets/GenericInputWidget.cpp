@@ -137,9 +137,10 @@ void GenericInputWidget::setupControlBar(QVBoxLayout* mainLayout) {
     encodingCombo_->setObjectName(QStringLiteral("genericInputEncodingCombo"));
     encodingCombo_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
     encodingCombo_->setMinimumWidth(82);
-    encodingCombo_->addItem(QStringLiteral("UTF-8"), QVariant(0));
-    encodingCombo_->addItem(QStringLiteral("Latin-1"), QVariant(1));
-    encodingCombo_->addItem(QStringLiteral("ASCII"), QVariant(3));
+    using ::core::common::byte_codec::TextEncoding;
+    encodingCombo_->addItem(QStringLiteral("UTF-8"), static_cast<int>(TextEncoding::Utf8));
+    encodingCombo_->addItem(QStringLiteral("Latin-1"), static_cast<int>(TextEncoding::Latin1));
+    encodingCombo_->addItem(QStringLiteral("ASCII"), static_cast<int>(TextEncoding::Ascii));
     leftLayout->addWidget(encodingCombo_);
 
     autoSendBtn_ = new QPushButton(controlLeft_);
@@ -669,9 +670,7 @@ void GenericInputWidget::saveHistory() {
         return;
     }
     QVariantList v2List;
-    QStringList legacyList;
     v2List.reserve(historyEntries_.size());
-    legacyList.reserve(historyEntries_.size());
     for (const auto& entry : historyEntries_) {
         QVariantMap map;
         map.insert(QStringLiteral("text"), entry.text);
@@ -679,11 +678,9 @@ void GenericInputWidget::saveHistory() {
         map.insert(QStringLiteral("lineEnding"), entry.lineEnding);
         map.insert(QStringLiteral("encoding"), entry.encoding);
         v2List.append(map);
-        legacyList.append(entry.text);
     }
     using namespace core::common::settings_keys;
     settingsService_->setValue(makeKey(settingsGroup_, QLatin1StringView(suffixes::kSendHistoryV2)), v2List);
-    settingsService_->setValue(makeKey(settingsGroup_, QLatin1StringView(suffixes::kSendHistory)), legacyList);
 }
 
 void GenericInputWidget::loadHistory() {

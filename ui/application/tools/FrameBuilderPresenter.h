@@ -64,8 +64,7 @@ private:
     ::modbus::analyzer::frame_builder::FrameBuildRequest pendingRequest_;
     QByteArray currentAdu_;
     QString currentSpacedHex_;
-    ::modbus::analyzer::frame_builder::FrameProtocol currentProtocol_ =
-        ::modbus::analyzer::frame_builder::FrameProtocol::Rtu;
+    ::modbus::base::ModbusMode currentProtocol_ = ::modbus::base::ModbusMode::RTU;
 };
 
 } // namespace ui::application::tools

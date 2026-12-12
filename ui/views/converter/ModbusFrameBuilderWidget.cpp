@@ -598,7 +598,7 @@ void ModbusFrameBuilderWidget::setActionButtonsEnabled(bool enabled) {
 
 fb::FrameBuildRequest ModbusFrameBuilderWidget::buildRequest() const {
     return {
-        static_cast<fb::FrameProtocol>(protocolCombo_->currentIndex()),
+        static_cast<::modbus::base::ModbusMode>(protocolCombo_->currentIndex()),
         slaveIdEdit_->text(),
         static_cast<::modbus::base::FunctionCode>(functionCombo_->currentData().toInt()),
         static_cast<::modbus::address::AddressBase>(addressBaseCombo_->currentData().toInt()),

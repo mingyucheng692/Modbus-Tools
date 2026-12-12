@@ -37,8 +37,8 @@ struct DecodedRegisterValue {
     modbus::base::RegisterOrder order
 );
 
-// formatEngineeringValue() (scale application + presentation) lives with its
-// only consumer in core/analyzer — see ValueFormatter.h. The base layer
+// modbus::analyzer::value_formatter::formatEngineeringValue() (scale application + presentation)
+// lives with its only consumer in core/analyzer — see ValueFormatter.h. The base layer
 // stops at the byte-level decode above.
 
 } // namespace modbus::codec

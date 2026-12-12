@@ -8,18 +8,13 @@
 #include <cstdint>
 #include "Config.h"
 #include "modbus/base/ModbusAddressMapping.h"
+#include "modbus/base/ModbusConfig.h"
 #include "modbus/base/ModbusFrame.h"
 
 namespace modbus::analyzer::frame_builder {
 
-enum class FrameProtocol : int {
-    Rtu = 0,
-    Tcp = 1,
-    Ascii = 2
-};
-
 struct FrameBuildRequest {
-    FrameProtocol protocol = FrameProtocol::Rtu;
+    base::ModbusMode protocol = base::ModbusMode::RTU;
     QString slaveIdText;
     base::FunctionCode functionCode = base::FunctionCode::ReadHoldingRegisters;
     address::AddressBase addressBase = address::AddressBase::Offset0Based;
@@ -53,7 +48,7 @@ struct FunctionFormRules {
 [[nodiscard]] FunctionFormRules evaluateFormRules(base::FunctionCode fc) noexcept;
 [[nodiscard]] QString formatFunctionCodeName(base::FunctionCode fc);
 [[nodiscard]] FrameBuildOutput buildFrame(const FrameBuildRequest& request);
-[[nodiscard]] QString formatHexCopy(const QByteArray& adu, FrameProtocol protocol, bool spaced);
-[[nodiscard]] QString formatCArrayCopy(const QByteArray& adu, FrameProtocol protocol);
+[[nodiscard]] QString formatHexCopy(const QByteArray& adu, base::ModbusMode protocol, bool spaced);
+[[nodiscard]] QString formatCArrayCopy(const QByteArray& adu, base::ModbusMode protocol);
 
 } // namespace modbus::analyzer::frame_builder

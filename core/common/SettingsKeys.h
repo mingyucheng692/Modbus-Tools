@@ -83,6 +83,7 @@ inline constexpr char kModbusRetryEnabled[] = "modbus/retryEnabled";
 inline constexpr char kModbusAddressBase[] = "modbus/addressBase";
 
 inline constexpr char kFrameAnalyzerStartAddr[] = "frame_analyzer/startAddr";
+// Key string "decodeMode" is preserved for historical config.ini compatibility; do not rename.
 inline constexpr char kFrameAnalyzerDecodeType[] = "frame_analyzer/decodeMode";
 inline constexpr char kFrameAnalyzerRegisterOrder[] = "frame_analyzer/registerOrder";
 inline constexpr char kFrameAnalyzerHistoryCollapsed[] = "frame_analyzer/historyCollapsed";
@@ -104,8 +105,6 @@ inline constexpr char kNetworkClientIp[] = "network/client/ip";
 inline constexpr char kNetworkClientPort[] = "network/client/port";
 inline constexpr char kNetworkClientConnectionCollapsed[] = "network/client/ui/connectionSettingsCollapsed";
 inline constexpr char kNetworkClientTrafficAutoScroll[] = "network/client/traffic/autoScroll";
-inline constexpr char kNetworkClientTrafficShowTx[] = "network/client/traffic/showTx";
-inline constexpr char kNetworkClientTrafficShowRx[] = "network/client/traffic/showRx";
 inline constexpr char kNetworkClientInputFormat[] = "network/client/input/format";
 inline constexpr char kNetworkClientInputIntervalMs[] = "network/client/input/intervalMs";
 inline constexpr char kNetworkClientInputCollapsed[] = "network/client/ui/inputCollapsed";
@@ -120,8 +119,6 @@ inline constexpr char kSerialStopBits[] = "serial/stopBits";
 inline constexpr char kSerialPortName[] = "serial/portName";
 inline constexpr char kSerialConnectionCollapsed[] = "serial/ui/connectionSettingsCollapsed";
 inline constexpr char kSerialTrafficAutoScroll[] = "serial/traffic/autoScroll";
-inline constexpr char kSerialTrafficShowTx[] = "serial/traffic/showTx";
-inline constexpr char kSerialTrafficShowRx[] = "serial/traffic/showRx";
 inline constexpr char kSerialInputFormat[] = "serial/input/format";
 inline constexpr char kSerialInputIntervalMs[] = "serial/input/intervalMs";
 inline constexpr char kSerialInputCollapsed[] = "serial/ui/inputCollapsed";

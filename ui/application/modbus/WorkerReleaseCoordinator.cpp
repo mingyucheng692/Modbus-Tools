@@ -212,8 +212,9 @@ void WorkerReleaseCoordinator::advanceStage(
     }
 
     // Monotonic progression:
-    // TimedOut and Finalized can always be transitioned to from active stages.
-    if (next != ReleaseStage::TimedOut && next != ReleaseStage::Finalized
+    // TimedOut can only be entered once from active stages (< TimedOut);
+    // Finalized can be transitioned to from any non-finalized stage.
+    if (next != ReleaseStage::Finalized
         && static_cast<int>(next) <= static_cast<int>(pending->stage)) {
         return;
     }
@@ -235,15 +236,14 @@ void WorkerReleaseCoordinator::advanceStage(
         finalize(pending);
         break;
     case ReleaseStage::TimedOut:
-        if (!pending->completionLogged) {
-            pending->completionLogged = true;
-            SPDLOG_ERROR(
-                "WorkerReleaseCoordinator: shutdown timed out; "
-                "awaiting close before force-finalize (no terminate())");
-            emit releaseTimedOut(pending->timeoutMessage);
-        }
+        SPDLOG_ERROR(
+            "WorkerReleaseCoordinator: shutdown timed out; "
+            "awaiting close before force-finalize (no terminate())");
+        emit releaseTimedOut(pending->timeoutMessage);
         quitThreadIfSafe(pending);
-        beginChannelShutdown(pending);
+        if (prevStage < ReleaseStage::ClosingChannel) {
+            beginChannelShutdown(pending);
+        }
         break;
     }
 }
@@ -336,10 +336,9 @@ void WorkerReleaseCoordinator::armForceFinalize(
 
 void WorkerReleaseCoordinator::beginChannelShutdown(
     const std::shared_ptr<PendingReleaseContext>& pending) {
-    if (!pending || pending->channelShutdownStarted) {
+    if (!pending) {
         return;
     }
-    pending->channelShutdownStarted = true;
 
     if (!pending->channel) {
         if (pending->thread && pending->thread->isRunning()) {
@@ -474,7 +473,6 @@ void WorkerReleaseCoordinator::finalize(
         }
     }
     pending->thread.reset();
-    pending->stage = ReleaseStage::Finalized;
 
     SPDLOG_DEBUG("WorkerReleaseCoordinator: release finalized");
     emit releaseCompleted();

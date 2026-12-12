@@ -101,7 +101,7 @@ Ieee754ConverterWidget::Ieee754ConverterWidget(QWidget* parent)
       rawData_(model::defaultRawData(model::Precision::Float32)) {
     setupUi();
     applyThemeStyles();
-    renderSnapshot(model::buildSnapshot(rawData_, modelPrecision()));
+    renderSnapshot(model::buildSnapshot(rawData_, precision_));
 }
 
 QFrame* Ieee754ConverterWidget::createSectionCard(const QString& objectName,
@@ -586,7 +586,7 @@ void Ieee754ConverterWidget::changeEvent(QEvent* event) {
         retranslateUi();
     } else if (event->type() == QEvent::PaletteChange) {
         applyThemeStyles();
-        renderBitfield(model::buildSnapshot(rawData_, modelPrecision()).bitfield);
+        renderBitfield(model::buildSnapshot(rawData_, precision_).bitfield);
     }
     QWidget::changeEvent(event);
 }
@@ -640,7 +640,7 @@ void Ieee754ConverterWidget::retranslateUi() {
     }
 
     updateInputFieldWidths();
-    const auto snap = model::buildSnapshot(rawData_, modelPrecision());
+    const auto snap = model::buildSnapshot(rawData_, precision_);
     for (int r = 0; r < snap.matrixRows.size() && r < 4; ++r) {
         renderMatrixRow(r, snap.matrixRows.at(r));
     }
@@ -656,30 +656,26 @@ void Ieee754ConverterWidget::updateInputFieldWidths() {
     }
 }
 
-model::Precision Ieee754ConverterWidget::modelPrecision() const noexcept {
-    return (precision_ == Precision::Float32) ? model::Precision::Float32 : model::Precision::Float64;
-}
-
 void Ieee754ConverterWidget::onPrecisionChanged(int id) {
     precision_ = (id == 0) ? Precision::Float32 : Precision::Float64;
-    rawData_ = model::defaultRawData(modelPrecision());
+    rawData_ = model::defaultRawData(precision_);
     updateInputFieldWidths();
     if (signedLabel_) signedLabel_->setText(precision_ == Precision::Float32 ? tr("Signed Int32:") : tr("Signed Int64:"));
     if (unsignedLabel_) unsignedLabel_->setText(precision_ == Precision::Float32 ? tr("Unsigned UInt32:") : tr("Unsigned UInt64:"));
 
     clearInputValidationErrors();
-    renderSnapshot(model::buildSnapshot(rawData_, modelPrecision()));
+    renderSnapshot(model::buildSnapshot(rawData_, precision_));
 }
 
 void Ieee754ConverterWidget::handleFieldEdited(QLineEdit* sourceEdit, model::InputField field) {
     if (isSyncing_ || !sourceEdit) return;
     isSyncing_ = true;
 
-    const auto parsed = model::parseInput(field, sourceEdit->text(), modelPrecision());
+    const auto parsed = model::parseInput(field, sourceEdit->text(), precision_);
     if (parsed.isValid) {
         rawData_ = parsed.rawData;
         clearInputValidationErrors();
-        renderSnapshot(model::buildSnapshot(rawData_, modelPrecision()), sourceEdit);
+        renderSnapshot(model::buildSnapshot(rawData_, precision_), sourceEdit);
     } else {
         setFieldValidationError(sourceEdit, parsed.errorMessage);
     }
@@ -687,9 +683,9 @@ void Ieee754ConverterWidget::handleFieldEdited(QLineEdit* sourceEdit, model::Inp
 }
 
 void Ieee754ConverterWidget::onPresetClicked(double value) {
-    rawData_ = model::rawFromDouble(value, modelPrecision());
+    rawData_ = model::rawFromDouble(value, precision_);
     clearInputValidationErrors();
-    renderSnapshot(model::buildSnapshot(rawData_, modelPrecision()));
+    renderSnapshot(model::buildSnapshot(rawData_, precision_));
 }
 
 void Ieee754ConverterWidget::onBitToggled(int bitIndex) {
@@ -699,7 +695,7 @@ void Ieee754ConverterWidget::onBitToggled(int bitIndex) {
         rawData_ &= 0xFFFFFFFFULL;
     }
     clearInputValidationErrors();
-    renderSnapshot(model::buildSnapshot(rawData_, modelPrecision()));
+    renderSnapshot(model::buildSnapshot(rawData_, precision_));
 }
 
 void Ieee754ConverterWidget::renderSnapshot(const model::ConversionSnapshot& snapshot, QLineEdit* skipEdit) {

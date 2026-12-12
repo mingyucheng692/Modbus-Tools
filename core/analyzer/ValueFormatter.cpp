@@ -65,7 +65,7 @@ QString value_formatter::formatScaledValue(
     if (!decoded.isValid) {
         return decoded.displayText;
     }
-    return modbus::codec::formatEngineeringValue(decoded, meta.scale, type);
+    return formatEngineeringValue(decoded, meta.scale, type);
 }
 
 QString value_formatter::buildDescriptionTooltip(const QVariant& value, const DataMetadata& meta, NumberDisplayMode mode)
@@ -111,7 +111,7 @@ QString value_formatter::buildDescriptionTooltip(
                          .arg(decoded.displayText);
         } else {
             lines << QCoreApplication::translate("modbus::analyzer::value_formatter", "Scaled: %1")
-                         .arg(modbus::codec::formatEngineeringValue(decoded, meta.scale, type));
+                         .arg(formatEngineeringValue(decoded, meta.scale, type));
         }
     }
     return lines.join('\n');
@@ -393,16 +393,10 @@ QString value_formatter::formatDecodedSummary(
     return QString();
 }
 
-} // namespace modbus::analyzer
-
-namespace modbus::codec {
-
-// Moved here from base/RegisterValueDecoder.cpp (its only consumers are the
-// rawBytes formatting paths above); see ValueFormatter.h for the rationale.
-QString formatEngineeringValue(
-    const DecodedRegisterValue& decoded,
+QString value_formatter::formatEngineeringValue(
+    const modbus::codec::DecodedRegisterValue& decoded,
     double scale,
-    modbus::analyzer::RegisterDataType type
+    RegisterDataType type
 ) {
     if (!decoded.isValid) {
         // Short-circuit: if NaN or Inf, do NOT multiply by scale, preserve clean displayText
@@ -422,14 +416,14 @@ QString formatEngineeringValue(
     }
 
     switch (type) {
-    case modbus::analyzer::RegisterDataType::Float32:
-        return formatFloatScientific(scaledVal, 7);
-    case modbus::analyzer::RegisterDataType::Float64:
-        return formatFloatScientific(scaledVal, 15);
+    case RegisterDataType::Float32:
+        return modbus::codec::formatFloatScientific(scaledVal, 7);
+    case RegisterDataType::Float64:
+        return modbus::codec::formatFloatScientific(scaledVal, 15);
     default:
         // Integer types scaled to floating values
-        return formatFloatScientific(scaledVal, 12);
+        return modbus::codec::formatFloatScientific(scaledVal, 12);
     }
 }
 
-} // namespace modbus::codec
+} // namespace modbus::analyzer

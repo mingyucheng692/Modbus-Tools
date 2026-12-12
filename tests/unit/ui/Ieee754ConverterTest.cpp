@@ -362,7 +362,7 @@ TEST_F(Ieee754ConverterTest, CopyWordsFeedsFrameBuilderAndInteractiveBitFlipWork
     EXPECT_EQ(copiedWords, QStringLiteral("E979 42F6"));
 
     ::modbus::analyzer::frame_builder::FrameBuildRequest req;
-    req.protocol = ::modbus::analyzer::frame_builder::FrameProtocol::Rtu;
+    req.protocol = ::modbus::base::ModbusMode::RTU;
     req.slaveIdText = QStringLiteral("1");
     req.functionCode = ::modbus::base::FunctionCode::WriteMultipleRegisters;
     req.startAddressText = QStringLiteral("0");
@@ -434,7 +434,7 @@ TEST_F(Ieee754ConverterTest, Float64CopyWordsFeedsFrameBuilderAndToggles64BitStr
     const QString copiedWords64 = copiedSpy.takeFirst().at(0).toString();
 
     ::modbus::analyzer::frame_builder::FrameBuildRequest req;
-    req.protocol = ::modbus::analyzer::frame_builder::FrameProtocol::Rtu;
+    req.protocol = ::modbus::base::ModbusMode::RTU;
     req.slaveIdText = QStringLiteral("1");
     req.functionCode = ::modbus::base::FunctionCode::WriteMultipleRegisters;
     req.startAddressText = QStringLiteral("0");

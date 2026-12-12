@@ -2,7 +2,7 @@
 
 #include "ByteMonitorWidget.h"
 #include "Config.h"
-#include "common/FileExporter.h"
+#include "core/common/AtomicFileWriter.h"
 #include "common/HexFormat.h"
 #include "common/SettingsKeys.h"
 #include "common/ThemeUi.h"
@@ -601,7 +601,14 @@ bool ByteMonitorWidget::exportToFile(const QString& filePath, QString* errorOut,
         }
         return false;
     }
-    return ui::common::exportLinesToFile(filePath, logModel_->exportLines(filteredOnly), errorOut);
+    ::core::common::AtomicWriteError writeErr = ::core::common::AtomicWriteError::None;
+    if (::core::common::writeLinesAtomic(filePath, logModel_->exportLines(filteredOnly), false, errorOut, &writeErr)) {
+        return true;
+    }
+    if (errorOut && writeErr == ::core::common::AtomicWriteError::WriteFailed) {
+        *errorOut = tr("Failed while writing text stream");
+    }
+    return false;
 }
 
 void ByteMonitorWidget::onSaveClicked() {

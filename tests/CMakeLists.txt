@@ -206,7 +206,6 @@ set(TEST_UI_WIDGETS_SOURCES
     unit/ui/AnalyzerLinkCoordinatorTest.cpp
     unit/ui/ByteMonitorWidgetTest.cpp
     unit/ui/ConnectionWidgetsTest.cpp
-    unit/ui/FileExporterTest.cpp
     unit/ui/FrameDecodedTableViewTest.cpp
     unit/ui/GenericInputWidgetTest.cpp
     unit/ui/I18nWidgetTest.cpp

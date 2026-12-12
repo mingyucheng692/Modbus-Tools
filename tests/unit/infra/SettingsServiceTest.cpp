@@ -105,8 +105,6 @@ TEST(SettingsService, DefaultsCoverNetworkAndSerialNamespaces)
         QString::fromLatin1(kNetworkClientPort),
         QString::fromLatin1(kNetworkClientConnectionCollapsed),
         QString::fromLatin1(kNetworkClientTrafficAutoScroll),
-        QString::fromLatin1(kNetworkClientTrafficShowTx),
-        QString::fromLatin1(kNetworkClientTrafficShowRx),
         QString::fromLatin1(kNetworkClientInputFormat),
         QString::fromLatin1(kNetworkClientInputIntervalMs),
         QString::fromLatin1(kNetworkClientInputCollapsed),
@@ -119,8 +117,6 @@ TEST(SettingsService, DefaultsCoverNetworkAndSerialNamespaces)
         QString::fromLatin1(kSerialPortName),
         QString::fromLatin1(kSerialConnectionCollapsed),
         QString::fromLatin1(kSerialTrafficAutoScroll),
-        QString::fromLatin1(kSerialTrafficShowTx),
-        QString::fromLatin1(kSerialTrafficShowRx),
         QString::fromLatin1(kSerialInputFormat),
         QString::fromLatin1(kSerialInputIntervalMs),
         QString::fromLatin1(kSerialInputCollapsed),
@@ -244,19 +240,17 @@ TEST(SettingsService, CompositeKeysMatchReusableGroupFlatConstantsAndMigrationCo
         {kModbusRtuStopBits, makeKey(QLatin1StringView(groups::kModbusRtuSerial), QLatin1StringView(suffixes::kStopBits))},
         {kModbusRtuPortName, makeKey(QLatin1StringView(groups::kModbusRtuSerial), QLatin1StringView(suffixes::kPortName))},
         {kModbusRtuConnectionCollapsed, makeKey(QLatin1StringView(groups::kModbusRtuSerial), QLatin1StringView(suffixes::kConnectionCollapsed))},
-        // network/client + network/udp (11)
+        // network/client + network/udp (9)
         {kNetworkClientIp, makeKey(QLatin1StringView(groups::kNetworkClient), QLatin1StringView(suffixes::kIp))},
         {kNetworkClientPort, makeKey(QLatin1StringView(groups::kNetworkClient), QLatin1StringView(suffixes::kPort))},
         {kNetworkClientConnectionCollapsed, makeKey(QLatin1StringView(groups::kNetworkClient), QLatin1StringView(suffixes::kConnectionCollapsed))},
         {kNetworkClientTrafficAutoScroll, makeKey(QLatin1StringView(groups::kNetworkClientTraffic), QLatin1StringView(suffixes::kAutoScroll))},
-        {kNetworkClientTrafficShowTx, makeKey(QLatin1StringView(groups::kNetworkClientTraffic), QLatin1StringView(suffixes::kLegacyShowTx))},
-        {kNetworkClientTrafficShowRx, makeKey(QLatin1StringView(groups::kNetworkClientTraffic), QLatin1StringView(suffixes::kLegacyShowRx))},
         {kNetworkClientInputFormat, makeKey(QLatin1StringView(groups::kNetworkClientInput), QLatin1StringView(suffixes::kFormat))},
         {kNetworkClientInputIntervalMs, makeKey(QLatin1StringView(groups::kNetworkClientInput), QLatin1StringView(suffixes::kIntervalMs))},
         {kNetworkClientInputCollapsed, makeKey(QLatin1StringView(groups::kNetworkClient), QLatin1StringView(suffixes::kInputCollapsed))},
         {kNetworkUdpRemoteIp, makeKey(QLatin1StringView(groups::kNetworkUdp), QLatin1StringView(suffixes::kRemoteIp))},
         {kNetworkUdpRemotePort, makeKey(QLatin1StringView(groups::kNetworkUdp), QLatin1StringView(suffixes::kRemotePort))},
-        // serial (12)
+        // serial (10)
         {kSerialBaudRate, makeKey(QLatin1StringView(groups::kSerial), QLatin1StringView(suffixes::kBaudRate))},
         {kSerialDataBits, makeKey(QLatin1StringView(groups::kSerial), QLatin1StringView(suffixes::kDataBits))},
         {kSerialParity, makeKey(QLatin1StringView(groups::kSerial), QLatin1StringView(suffixes::kParity))},
@@ -264,8 +258,6 @@ TEST(SettingsService, CompositeKeysMatchReusableGroupFlatConstantsAndMigrationCo
         {kSerialPortName, makeKey(QLatin1StringView(groups::kSerial), QLatin1StringView(suffixes::kPortName))},
         {kSerialConnectionCollapsed, makeKey(QLatin1StringView(groups::kSerial), QLatin1StringView(suffixes::kConnectionCollapsed))},
         {kSerialTrafficAutoScroll, makeKey(QLatin1StringView(groups::kSerialTraffic), QLatin1StringView(suffixes::kAutoScroll))},
-        {kSerialTrafficShowTx, makeKey(QLatin1StringView(groups::kSerialTraffic), QLatin1StringView(suffixes::kLegacyShowTx))},
-        {kSerialTrafficShowRx, makeKey(QLatin1StringView(groups::kSerialTraffic), QLatin1StringView(suffixes::kLegacyShowRx))},
         {kSerialInputFormat, makeKey(QLatin1StringView(groups::kSerialInput), QLatin1StringView(suffixes::kFormat))},
         {kSerialInputIntervalMs, makeKey(QLatin1StringView(groups::kSerialInput), QLatin1StringView(suffixes::kIntervalMs))},
         {kSerialInputCollapsed, makeKey(QLatin1StringView(groups::kSerial), QLatin1StringView(suffixes::kInputCollapsed))},
@@ -278,7 +270,7 @@ TEST(SettingsService, CompositeKeysMatchReusableGroupFlatConstantsAndMigrationCo
         {kModbusAsciiPortName, makeKey(QLatin1StringView(groups::kModbusAsciiSerial), QLatin1StringView(suffixes::kPortName))},
         {kModbusAsciiConnectionCollapsed, makeKey(QLatin1StringView(groups::kModbusAsciiSerial), QLatin1StringView(suffixes::kConnectionCollapsed))},
     };
-    static_assert(std::size(pairs) == 39);
+    static_assert(std::size(pairs) == 35);
     for (const auto& pair : pairs) {
         EXPECT_EQ(pair.composed, QString::fromLatin1(pair.flat)) << pair.flat;
     }
@@ -289,10 +281,12 @@ TEST(SettingsService, CompositeKeysMatchReusableGroupFlatConstantsAndMigrationCo
     ConfigFileGuard guard(pathResolver.resolveConfigDir());
     infra::config::SettingsService service(pathResolver);
 
-    // Server/UDP traffic groups register autoScroll defaults, but never legacy showTx/showRx/showSys
+    // Traffic groups register autoScroll defaults, never legacy showTx/showRx/showSys
     // so ByteMonitorWidget legacy migration can still distinguish absent keys.
     EXPECT_TRUE(service.value(makeKey(QLatin1StringView(groups::kNetworkServerTraffic), QLatin1StringView(suffixes::kAutoScroll))).toBool());
     EXPECT_TRUE(service.value(makeKey(QLatin1StringView(groups::kNetworkUdpTraffic), QLatin1StringView(suffixes::kAutoScroll))).toBool());
+    EXPECT_FALSE(service.contains(makeKey(QLatin1StringView(groups::kNetworkClientTraffic), QLatin1StringView(suffixes::kLegacyShowTx))));
+    EXPECT_FALSE(service.contains(makeKey(QLatin1StringView(groups::kSerialTraffic), QLatin1StringView(suffixes::kLegacyShowRx))));
     EXPECT_FALSE(service.contains(makeKey(QLatin1StringView(groups::kNetworkServerTraffic), QLatin1StringView(suffixes::kLegacyShowTx))));
     EXPECT_FALSE(service.contains(makeKey(QLatin1StringView(groups::kNetworkUdpTraffic), QLatin1StringView(suffixes::kLegacyShowSys))));
 }

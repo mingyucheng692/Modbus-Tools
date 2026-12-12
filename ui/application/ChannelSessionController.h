@@ -57,7 +57,10 @@ struct Transition {
     io::ChannelState to;
 };
 
-// Compile-time table of legitimate state transitions.
+// Compile-time table of legitimate multi-generation UI session transitions.
+// Intentionally distinct from infra::io::ChannelBase's single-driver table:
+// beginOpen() transitions Closing -> Opening across a bumped generation, and
+// closeChannel() directly resets Error -> Closed without a driver close cycle.
 inline constexpr std::array<Transition, 14> kValidTransitions = {{
     {io::ChannelState::Closed, io::ChannelState::Opening},
     {io::ChannelState::Closed, io::ChannelState::Open},

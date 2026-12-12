@@ -198,7 +198,7 @@ QVector<FrameFieldRow> buildBinaryBreakdown(const FrameBuildRequest& req, uint8_
                                             uint16_t startPduAddr, const QByteArray& adu) {
     QVector<FrameFieldRow> rows;
     const QString devHex = ::core::common::hex::hexPadded(slaveOrUnitId, 2);
-    if (req.protocol == FrameProtocol::Rtu) {
+    if (req.protocol == base::ModbusMode::RTU) {
         rows.append({trBld("Slave ID"), ::core::common::hex::hexSpaced(adu.mid(0, 1)),
                      trBld("Device address %1 (0x%2)").arg(slaveOrUnitId).arg(devHex)});
         rows.append({trBld("Function Code"), ::core::common::hex::hexSpaced(adu.mid(1, 1)), formatFunctionCodeName(req.functionCode)});
@@ -312,7 +312,7 @@ QString formatFunctionCodeName(base::FunctionCode fc) {
 }
 
 FrameBuildOutput buildFrame(const FrameBuildRequest& request) {
-    const bool isTcp = (request.protocol == FrameProtocol::Tcp);
+    const bool isTcp = (request.protocol == base::ModbusMode::TCP);
     bool idOk = false;
     const int parsedId = base::data_codec::parseSmartInt(request.slaveIdText.trimmed(), &idOk);
     // TCP unit ID allows up to 255 (single-site protocol cap); RTU slave ID is capped at kMaxSlaveId.
@@ -353,32 +353,32 @@ FrameBuildOutput buildFrame(const FrameBuildRequest& request) {
     }
 
     const uint8_t slaveOrUnit = static_cast<uint8_t>(parsedId);
-    const QByteArray adu = (request.protocol == FrameProtocol::Rtu)
+    const QByteArray adu = (request.protocol == base::ModbusMode::RTU)
         ? base::buildRtuAdu(slaveOrUnit, *pduOpt)
-        : (request.protocol == FrameProtocol::Tcp ? base::buildTcpAdu(slaveOrUnit, *pduOpt, 0x0000)
+        : (request.protocol == base::ModbusMode::TCP ? base::buildTcpAdu(slaveOrUnit, *pduOpt, 0x0000)
                                                   : base::buildAsciiAdu(slaveOrUnit, *pduOpt));
-    const QString spacedHex = (request.protocol == FrameProtocol::Ascii)
+    const QString spacedHex = (request.protocol == base::ModbusMode::ASCII)
         ? QString::fromLatin1(adu).trimmed()
         : ::core::common::hex::hexSpaced(adu);
-    const QVector<FrameFieldRow> rows = (request.protocol == FrameProtocol::Ascii)
+    const QVector<FrameFieldRow> rows = (request.protocol == base::ModbusMode::ASCII)
         ? buildAsciiBreakdown(request, slaveOrUnit, addrResult.pduAddress, adu)
         : buildBinaryBreakdown(request, slaveOrUnit, addrResult.pduAddress, adu);
     return {true, {}, adu, spacedHex, rows};
 }
 
-QString formatHexCopy(const QByteArray& adu, FrameProtocol protocol, bool spaced) {
+QString formatHexCopy(const QByteArray& adu, base::ModbusMode protocol, bool spaced) {
     if (adu.isEmpty()) return {};
     if (spaced) {
         return ::core::common::hex::hexSpaced(adu);
     }
-    return (protocol == FrameProtocol::Ascii)
+    return (protocol == base::ModbusMode::ASCII)
         ? QString::fromLatin1(adu).trimmed()
         : ::core::common::hex::hexCompact(adu);
 }
 
-QString formatCArrayCopy(const QByteArray& adu, FrameProtocol protocol) {
+QString formatCArrayCopy(const QByteArray& adu, base::ModbusMode protocol) {
     if (adu.isEmpty()) return {};
-    if (protocol == FrameProtocol::Ascii) {
+    if (protocol == base::ModbusMode::ASCII) {
         return QStringLiteral("const char frame[] = \"%1\\r\\n\";").arg(QString::fromLatin1(adu).trimmed());
     }
     QStringList hexBytes;

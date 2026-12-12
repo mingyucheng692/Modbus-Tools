@@ -153,6 +153,7 @@ TEST(RegisterValueDecoderTest, ScientificNotationAndPrecision) {
 }
 
 TEST(RegisterValueDecoderTest, FormatEngineeringValueWithScale) {
+    using modbus::analyzer::value_formatter::formatEngineeringValue;
     DecodedRegisterValue normal;
     normal.isValid = true;
     normal.numericValue = 100.0;

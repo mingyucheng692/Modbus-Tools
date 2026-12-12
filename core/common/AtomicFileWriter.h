@@ -7,6 +7,7 @@
 namespace core::common {
 
 // Layering facade exposing infra::io stateless atomic file writers along the ui -> core -> infra DAG.
+using ::infra::io::AtomicWriteError;
 using ::infra::io::writeBytesAtomic;
 using ::infra::io::writeLinesAtomic;
 

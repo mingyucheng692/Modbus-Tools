@@ -33,10 +33,7 @@ class Ieee754ConverterWidget : public QWidget {
     Q_OBJECT
 
 public:
-    enum class Precision {
-        Float32,
-        Float64
-    };
+    using Precision = ::modbus::analyzer::ieee754::Precision;
 
     explicit Ieee754ConverterWidget(QWidget* parent = nullptr);
     ~Ieee754ConverterWidget() override = default;
@@ -86,7 +83,6 @@ private:
     void updateMatrixTableHeight();
     void retranslateUi();
 
-    [[nodiscard]] ::modbus::analyzer::ieee754::Precision modelPrecision() const noexcept;
     [[nodiscard]] QTableWidgetItem* ensureMatrixItem(int row, int col, const QFont& font);
     void handleFieldEdited(QLineEdit* sourceEdit, ::modbus::analyzer::ieee754::InputField field);
     void renderSnapshot(const ::modbus::analyzer::ieee754::ConversionSnapshot& snapshot,

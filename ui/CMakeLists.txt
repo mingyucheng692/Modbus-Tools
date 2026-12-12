@@ -76,8 +76,6 @@ target_sources(ui PRIVATE
     common/ChannelSessionViewBinding.cpp
     common/ChannelSessionViewBinding.h
     common/ConnectionAlert.h
-    common/FileExporter.h
-    common/FileExporter.cpp
     common/FlowLayout.h
     common/FlowLayout.cpp
     common/Theme.h
