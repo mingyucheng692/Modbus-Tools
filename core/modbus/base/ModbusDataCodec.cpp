@@ -90,7 +90,7 @@ QByteArray packCoilBitsLsb(QStringView bits, int quantity) {
 }
 
 QString convertRadix(const QString& text, int fromRadix, int toRadix) {
-    const QString trimmed = text.trimmed();
+    QString trimmed = text.trimmed();
     const auto isValidRadix = [](int r) noexcept { return r == 10 || r == 16 || r == 2; };
     if (trimmed.isEmpty() || fromRadix == toRadix || !isValidRadix(fromRadix) || !isValidRadix(toRadix)) {
         return trimmed;

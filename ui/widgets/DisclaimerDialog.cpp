@@ -41,7 +41,7 @@ constexpr char kCloseSource[] = QT_TRANSLATE_NOOP("ui::widgets::DisclaimerDialog
 
 QString translateWithLocale(const QTranslator& translator, bool useTranslator, const char* sourceText) {
     if (useTranslator) {
-        const QString translated = translator.translate(kDisclaimerContext, sourceText);
+        QString translated = translator.translate(kDisclaimerContext, sourceText);
         if (!translated.isEmpty()) {
             return translated;
         }

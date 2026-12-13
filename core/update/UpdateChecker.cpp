@@ -122,7 +122,7 @@ void UpdateChecker::handleReleasesPayload(const QByteArray& rawData) {
 }
 
 QString UpdateChecker::currentVersion() {
-    const QString appVersion = QCoreApplication::applicationVersion().trimmed();
+    QString appVersion = QCoreApplication::applicationVersion().trimmed();
     if (!appVersion.isEmpty()) {
         return appVersion;
     }

@@ -139,7 +139,7 @@ QString LanguageCoordinator::normalizedAppLocale(QString locale) {
 }
 
 QString LanguageCoordinator::effectiveAppLocale(const QString& locale) {
-    const QString normalized = normalizedAppLocale(locale);
+    QString normalized = normalizedAppLocale(locale);
     if (normalized != QLatin1StringView(config::App::kLocaleSystem)) {
         return normalized;
     }
@@ -152,7 +152,7 @@ QString LanguageCoordinator::resolveSystemLocale(const QStringList& uiLanguages,
                                                  const QLocale& fallbackLocale) {
     if (!uiLanguages.isEmpty()) {
         for (const QString& tag : uiLanguages) {
-            const QString matched = matchUiLanguageTag(tag);
+            QString matched = matchUiLanguageTag(tag);
             if (!matched.isEmpty()) {
                 return matched;
             }
