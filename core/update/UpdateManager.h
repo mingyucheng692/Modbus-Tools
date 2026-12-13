@@ -120,7 +120,7 @@ private:
                        const std::shared_ptr<std::atomic_bool>& runToken,
                        const std::function<void(bool, const QString&)>& onFinished);
 
-    void onDownloadFinished(QPointer<QNetworkReply> reply,
+    void onDownloadFinished(const QPointer<QNetworkReply>& reply,
                             const std::shared_ptr<std::atomic_bool>& runToken,
                             const std::function<void(bool, const QString&)>& onFinished);
 

@@ -302,7 +302,7 @@ void UpdateManager::downloadAsset(const QUrl& url,
     });
 }
 
-void UpdateManager::onDownloadFinished(QPointer<QNetworkReply> reply,
+void UpdateManager::onDownloadFinished(const QPointer<QNetworkReply>& reply,
                                        const std::shared_ptr<std::atomic_bool>& runToken,
                                        const std::function<void(bool, const QString&)>& onFinished) {
     if (!reply) return;
