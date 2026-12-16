@@ -7,8 +7,123 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QFile>
+#include <QSet>
+#include <cmath>
 
 namespace modbus::analyzer {
+
+namespace {
+
+// Appends "<what>: a, b, c" to warnings when names is not empty.
+void addNamedWarning(QStringList& warnings, const QString& what, const QStringList& names) {
+    if (!names.isEmpty()) {
+        warnings.append(QStringLiteral("%1: %2").arg(what, names.join(QStringLiteral(", "))));
+    }
+}
+
+QString mbmapRegisterLabel(const QJsonObject& reg) {
+    const QString name = reg.value(QStringLiteral("name")).toString();
+    return name.isEmpty() ? QStringLiteral("@%1").arg(reg.value(QStringLiteral("address")).toInt()) : name;
+}
+
+// Role: Reads an mbmap v2 register map into the analyzer's per-address metadata.
+// A register this model cannot hold is left out and named in ImportResult::warnings.
+ImportResult importMbmap(const QJsonObject& root) {
+    ImportResult result;
+    if (root.value(QStringLiteral("mbmap")).toInt() != 2) {
+        result.error = QStringLiteral("Unsupported mbmap version (only version 2 is read)");
+        return result;
+    }
+    const QJsonValue registersVal = root.value(QStringLiteral("registers"));
+    if (!registersVal.isArray()) {
+        result.error = QStringLiteral("Not a valid mbmap file: \"registers\" is missing");
+        return result;
+    }
+
+    const int addressBase = root.value(QStringLiteral("address_base")).toInt(0) == 1 ? 1 : 0;
+    const QString byteOrder = root.value(QStringLiteral("byte_order")).toString(QStringLiteral("big"));
+    const QString wordOrder = root.value(QStringLiteral("word_order")).toString(QStringLiteral("big"));
+
+    QStringList unsupportedType;
+    QStringList bitFields;
+    QStringList scaleFactor;
+    QStringList outOfRange;
+    QStringList duplicates;
+    QStringList withOffset;
+    bool otherOrder = byteOrder != QStringLiteral("big") || wordOrder != QStringLiteral("big");
+    QSet<uint16_t> seen;
+
+    for (const QJsonValue& value : registersVal.toArray()) {
+        if (!value.isObject())
+            continue;
+        const QJsonObject reg = value.toObject();
+        const QString label = mbmapRegisterLabel(reg);
+        const QString typeName = reg.value(QStringLiteral("type")).toString(QStringLiteral("uint16")).toLower();
+
+        const int rawAddress = reg.value(QStringLiteral("address")).toInt(-1) - addressBase;
+        if (rawAddress < 0 || rawAddress > config::Modbus::kMaxAddress) {
+            outOfRange.append(label);
+            continue;
+        }
+        if (reg.contains(QStringLiteral("scale_factor"))) {
+            scaleFactor.append(label);
+            continue;
+        }
+        if (reg.contains(QStringLiteral("bits")) ||
+            (reg.contains(QStringLiteral("bit")) && typeName != QStringLiteral("bool"))) {
+            bitFields.append(label);
+            continue;
+        }
+
+        DataMetadata meta;
+        if (typeName == QStringLiteral("bool")) {
+            // A bit or coil has no word type; only the description applies.
+        } else if (const auto type = stringToRegisterDataType(typeName); type.has_value()) {
+            meta.customType = type;
+        } else {
+            unsupportedType.append(label);
+            continue;
+        }
+
+        const uint16_t address = static_cast<uint16_t>(rawAddress);
+        if (seen.contains(address)) {
+            duplicates.append(label);
+            continue;
+        }
+        seen.insert(address);
+
+        const QString name = reg.value(QStringLiteral("name")).toString();
+        const QString description = reg.value(QStringLiteral("description")).toString();
+        meta.description =
+            description.isEmpty() ? name : (name.isEmpty() ? description : name + QStringLiteral(" - ") + description);
+        const double scale = reg.value(QStringLiteral("scale")).toDouble(1.0);
+        meta.scale = (std::isfinite(scale) && scale != 0.0) ? scale : 1.0;
+        if (reg.value(QStringLiteral("offset")).toDouble(0.0) != 0.0) {
+            withOffset.append(label);
+        }
+        result.metadata.insert(address, meta);
+    }
+
+    addNamedWarning(result.warnings, QStringLiteral("Left out, type not supported (int64, uint64, string)"),
+                    unsupportedType);
+    addNamedWarning(result.warnings, QStringLiteral("Left out, bit field"), bitFields);
+    addNamedWarning(result.warnings, QStringLiteral("Left out, scaled by another register"), scaleFactor);
+    addNamedWarning(result.warnings, QStringLiteral("Left out, address outside 0-65535"), outOfRange);
+    addNamedWarning(result.warnings, QStringLiteral("Left out, address already used by an earlier register"),
+                    duplicates);
+    addNamedWarning(result.warnings, QStringLiteral("Imported without its offset"), withOffset);
+    if (otherOrder) {
+        result.warnings.append(
+            QStringLiteral(
+                "The file uses byte order %1 and word order %2; choose the matching register order in the analyzer")
+                .arg(byteOrder, wordOrder));
+    }
+
+    result.success = true;
+    return result;
+}
+
+} // namespace
 
 bool exporter::saveMetadataJson(const QString& filePath,
                                         const QString& startAddress,
@@ -55,7 +170,10 @@ ImportResult exporter::loadMetadataJson(const QString& filePath) {
     }
 
     const QJsonObject root = doc.object();
-    
+    if (root.contains(QStringLiteral("mbmap"))) {
+        return importMbmap(root);
+    }
+
     // Parse startAddress (string or double for backward compatibility)
     const QJsonValue addrVal = root.value(QStringLiteral("startAddress"));
     if (addrVal.isString()) {

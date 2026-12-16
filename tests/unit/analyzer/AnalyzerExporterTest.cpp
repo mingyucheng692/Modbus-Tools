@@ -132,6 +132,84 @@ TEST(AnalyzerExporterTest, BackwardCompatibilityWithoutType) {
     EXPECT_EQ(result.metadata[10].description, "Legacy Item");
 }
 
+namespace {
+
+QString writeMbmapFile(const QTemporaryDir& dir, const QByteArray& json) {
+    const QString path = dir.filePath("device.mbmap.json");
+    QFile file(path);
+    EXPECT_TRUE(file.open(QIODevice::WriteOnly));
+    file.write(json);
+    return path;
+}
+
+} // namespace
+
+TEST(AnalyzerExporterTest, MbmapImportMapsTypesScalesAndDescriptions) {
+    QTemporaryDir tempDir;
+    ASSERT_TRUE(tempDir.isValid());
+    const QString path = writeMbmapFile(tempDir, R"({
+      "mbmap": 2, "address_base": 1, "vendor": "Acme", "model": "T-100",
+      "registers": [
+        {"name": "Temperature", "area": "input", "address": 1, "type": "int16", "scale": 0.1, "unit": "C"},
+        {"name": "Energy", "area": "holding", "address": 11, "type": "uint32", "description": "Total"},
+        {"name": "Voltage", "area": "holding", "address": 21, "type": "float32"},
+        {"name": "Run", "area": "coil", "address": 31, "type": "bool"}
+      ]})");
+
+    const ImportResult result = exporter::loadMetadataJson(path);
+    ASSERT_TRUE(result.success) << result.error.toStdString();
+    EXPECT_TRUE(result.warnings.isEmpty());
+    EXPECT_TRUE(result.startAddress.isEmpty());
+    ASSERT_EQ(result.metadata.size(), 4);
+
+    // address_base 1: the file's address 1 is wire address 0.
+    ASSERT_TRUE(result.metadata.contains(0));
+    EXPECT_EQ(result.metadata[0].customType, RegisterDataType::Int16);
+    EXPECT_DOUBLE_EQ(result.metadata[0].scale, 0.1);
+    EXPECT_EQ(result.metadata[0].description, "Temperature");
+    EXPECT_EQ(result.metadata[10].customType, RegisterDataType::UInt32);
+    EXPECT_EQ(result.metadata[10].description, "Energy - Total");
+    EXPECT_EQ(result.metadata[20].customType, RegisterDataType::Float32);
+    EXPECT_FALSE(result.metadata[30].customType.has_value());
+    EXPECT_EQ(result.metadata[30].description, "Run");
+}
+
+TEST(AnalyzerExporterTest, MbmapImportReportsWhatItCannotHold) {
+    QTemporaryDir tempDir;
+    ASSERT_TRUE(tempDir.isValid());
+    const QString path = writeMbmapFile(tempDir, R"({
+      "mbmap": 2, "word_order": "little",
+      "registers": [
+        {"name": "Counter", "area": "holding", "address": 0, "type": "uint64"},
+        {"name": "Label", "area": "holding", "address": 4, "type": "string", "length": 4},
+        {"name": "Mode", "area": "holding", "address": 8, "type": "uint16", "bit": 0, "bits": 3},
+        {"name": "Flow", "area": "holding", "address": 9, "type": "int16", "scale_factor": "Exp"},
+        {"name": "Same", "area": "input", "address": 20, "type": "uint16"},
+        {"name": "Twin", "area": "holding", "address": 20, "type": "uint16"},
+        {"name": "Far", "area": "holding", "address": 70000, "type": "uint16"},
+        {"name": "Level", "area": "holding", "address": 30, "type": "uint16", "offset": -40}
+      ]})");
+
+    const ImportResult result = exporter::loadMetadataJson(path);
+    ASSERT_TRUE(result.success) << result.error.toStdString();
+    EXPECT_EQ(result.metadata.keys(), (QList<uint16_t>{20, 30}));
+    const QString all = result.warnings.join('\n');
+    EXPECT_TRUE(all.contains("Counter, Label"));
+    EXPECT_TRUE(all.contains("Mode"));
+    EXPECT_TRUE(all.contains("Flow"));
+    EXPECT_TRUE(all.contains("Twin"));
+    EXPECT_TRUE(all.contains("Far"));
+    EXPECT_TRUE(all.contains("Imported without its offset: Level"));
+    EXPECT_TRUE(all.contains("word order little"));
+}
+
+TEST(AnalyzerExporterTest, MbmapImportRefusesOtherVersionsAndBrokenFiles) {
+    QTemporaryDir tempDir;
+    ASSERT_TRUE(tempDir.isValid());
+    EXPECT_FALSE(exporter::loadMetadataJson(writeMbmapFile(tempDir, R"({"mbmap": 1, "registers": []})")).success);
+    EXPECT_FALSE(exporter::loadMetadataJson(writeMbmapFile(tempDir, R"({"mbmap": 2})")).success);
+}
+
 TEST(AnalyzerExporterTest, CsvExportAndEscape) {
     EXPECT_EQ(exporter::escapeCsvValue("normal"), "\"normal\"");
     EXPECT_EQ(exporter::escapeCsvValue("with \"quotes\""), "\"with \"\"quotes\"\"\"");

@@ -66,6 +66,7 @@ struct MetadataConfigImportResult {
     QString startAddress;
     std::optional<::modbus::analyzer::RegisterDataType> defaultDecodeType;
     QMap<uint16_t, ::modbus::analyzer::DataMetadata> metadata;
+    QStringList warnings;
 };
 
 // Role: Owns the background parse worker, input normalization, settings/config orchestration,

@@ -433,6 +433,7 @@ MetadataConfigImportResult FrameAnalyzerPresenter::importMetadataConfig(const QS
     mapped.error = raw.error;
     mapped.startAddress = raw.startAddress;
     mapped.metadata = raw.metadata;
+    mapped.warnings = raw.warnings;
 
     // Boundary translation: legacy serialized "displayMode" strings resolve here
     // into RegisterDataType so deprecated naming never leaks into UI/Presenter state.

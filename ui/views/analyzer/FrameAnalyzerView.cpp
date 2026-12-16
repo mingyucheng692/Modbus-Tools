@@ -687,7 +687,8 @@ void FrameAnalyzerView::onImportConfigTriggered()
     }
 
     isUpdatingProgrammatically_ = true;
-    if (startAddrEdit_) startAddrEdit_->setText(result.startAddress);
+    if (startAddrEdit_ && !result.startAddress.isEmpty())
+        startAddrEdit_->setText(result.startAddress);
     if (decodeTypeCombo_) {
         const RegisterDataType importedType = result.defaultDecodeType.value_or(RegisterDataType::UInt16);
         const int idx = decodeTypeCombo_->findData(static_cast<int>(importedType));
@@ -708,6 +709,9 @@ void FrameAnalyzerView::onImportConfigTriggered()
         onParseClicked();
     } else {
         clearResult();
+    }
+    if (!result.warnings.isEmpty()) {
+        QMessageBox::information(this, tr("Import Notes"), result.warnings.join(QLatin1Char('\n')));
     }
 }
 

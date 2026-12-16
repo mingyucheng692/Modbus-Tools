@@ -22,7 +22,7 @@
 | Subsystem | Specifications |
 |:---|:---|
 | **Modbus Master** | • **Transports**: Modbus TCP (Client), Modbus RTU, Modbus ASCII<br/>• **Function Codes**: `0x01`–`0x06`, `0x0F`, `0x10`<br/>• **Diagnostics**: Cyclic polling with exponential backoff, raw traffic monitor (Tx/Rx separation), line-level timing validation |
-| **Protocol Analyzer** | • **Decomposition**: Heuristic ADU/PDU field inspection, CRC16/LRC validation, exception code breakdown<br/>• **Data Grid**: Multi-type decoding (`Int16/32`, `UInt16/32`, `Float32/64`) across 4-way byte orders (`ABCD`, `CDAB`, `BADC`, `DCBA`)<br/>• **Interoperability**: Real-time capture linkage, JSON register mapping import/export, CSV telemetry dump |
+| **Protocol Analyzer** | • **Decomposition**: Heuristic ADU/PDU field inspection, CRC16/LRC validation, exception code breakdown<br/>• **Data Grid**: Multi-type decoding (`Int16/32`, `UInt16/32`, `Float32/64`) across 4-way byte orders (`ABCD`, `CDAB`, `BADC`, `DCBA`)<br/>• **Interoperability**: Real-time capture linkage, JSON register mapping import/export (imports [mbmap](https://github.com/nobrega8/mbmap-library) register maps too), CSV telemetry dump |
 | **Signal Workbench** | • **Visual Frame Builder**: Interactive PDU assembler with C-array and Hex byte export<br/>• **IEEE 754 Converter**: Bidirectional Hex/Float/Integer translator with NaN/Inf/Denormal detection<br/>• **Raw Transports**: General-purpose TCP Client/Server, UDP socket, and COM/TTY serial monitors |
 | **Runtime Architecture** | • **Deployment**: 100% portable (local `config.ini`, `logs/`, zero registry pollution)<br/>• **Concurrency**: Process-isolated sessions ("One Instance, One Session")<br/>• **Localization**: Runtime dynamic switching (EN / zh-CN / zh-TW) |
 
