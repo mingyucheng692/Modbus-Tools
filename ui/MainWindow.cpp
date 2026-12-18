@@ -134,6 +134,7 @@ void MainWindow::initializeUi() {
     const MainWindowPages pages = buildMainWindowPages(settingsService_, stackedWidget_, this);
     modbusView_ = pages.modbusView;
     frameAnalyzer_ = pages.frameAnalyzer;
+    utilitiesView_ = pages.utilities;
     if (analyzerLinkCoordinator_) {
         analyzerLinkCoordinator_->bind(modbusView_, frameAnalyzer_);
     }
@@ -157,13 +158,18 @@ void MainWindow::initializeUi() {
         connect(frameAnalyzer_, &views::analyzer::FrameAnalyzerView::metadataSnapshotChanged,
                 modbusView_, &views::modbus::ModbusPage::setMetadataMap);
     }
-    if (pages.utilities) {
-        connect(pages.utilities, &views::tools::UtilitiesView::inspectInAnalyzerRequested,
+    if (utilitiesView_) {
+        connect(utilitiesView_, &views::tools::UtilitiesView::inspectInAnalyzerRequested,
                 this, [this](const QString& hex) {
                     if (frameAnalyzer_) {
                         frameAnalyzer_->loadAndParseHex(hex);
                     }
                     navigateTo(MainPage::FrameAnalyzer);
+                });
+        connect(utilitiesView_, &views::tools::UtilitiesView::addressBaseChanged,
+                this, [this](::modbus::address::AddressBase base) {
+                    settingsController_->setAddressBase(base);
+                    applyAddressBaseToViews(base);
                 });
     }
 
@@ -442,6 +448,9 @@ void MainWindow::applyAddressBaseToViews(::modbus::address::AddressBase base) {
     }
     if (frameAnalyzer_) {
         frameAnalyzer_->updateAddressBase(base);
+    }
+    if (utilitiesView_) {
+        utilitiesView_->updateAddressBase(base);
     }
     if (settingsPage_) {
         settingsPage_->setAddressBase(base);

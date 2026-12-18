@@ -56,6 +56,14 @@ void UtilitiesView::setupUi() {
 
     connect(frameBuilder_, &converter::ModbusFrameBuilderWidget::inspectInAnalyzerRequested,
             this, &UtilitiesView::inspectInAnalyzerRequested);
+    connect(frameBuilder_, &converter::ModbusFrameBuilderWidget::addressBaseChanged,
+            this, &UtilitiesView::addressBaseChanged);
+}
+
+void UtilitiesView::updateAddressBase(::modbus::address::AddressBase base) {
+    if (frameBuilder_) {
+        frameBuilder_->updateAddressBase(base);
+    }
 }
 
 void UtilitiesView::changeEvent(QEvent* event) {

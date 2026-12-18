@@ -317,7 +317,7 @@ void ModbusFrameBuilderWidget::connectSignals() {
     connect(functionCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &ModbusFrameBuilderWidget::onFunctionCodeChanged);
     connect(addressBaseCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
-            this, &ModbusFrameBuilderWidget::onParameterChanged);
+            this, &ModbusFrameBuilderWidget::onAddressBaseComboChanged);
     connect(dataFormatCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &ModbusFrameBuilderWidget::onParameterChanged);
 
@@ -530,6 +530,40 @@ void ModbusFrameBuilderWidget::onFunctionCodeChanged(int /*index*/) {
     onParameterChanged();
 }
 
+void ModbusFrameBuilderWidget::onAddressBaseComboChanged(int /*index*/) {
+    if (isSyncing_ || !addressBaseCombo_ || !addressEdit_) return;
+    const auto newBase = static_cast<::modbus::address::AddressBase>(addressBaseCombo_->currentData().toInt());
+    if (newBase == currentAddressBase_) return;
+    const QString converted = ::modbus::address::convertAddressBaseDisplay(
+        addressEdit_->text(), currentAddressBase_, newBase);
+    currentAddressBase_ = newBase;
+    {
+        const QSignalBlocker blocker(addressEdit_);
+        addressEdit_->setText(converted);
+    }
+    onParameterChanged();
+    emit addressBaseChanged(newBase);
+}
+
+void ModbusFrameBuilderWidget::updateAddressBase(::modbus::address::AddressBase base) {
+    if (!addressBaseCombo_ || !addressEdit_ || base == currentAddressBase_) return;
+    const QString converted = ::modbus::address::convertAddressBaseDisplay(
+        addressEdit_->text(), currentAddressBase_, base);
+    currentAddressBase_ = base;
+    isSyncing_ = true;
+    const int idx = addressBaseCombo_->findData(static_cast<int>(base));
+    if (idx >= 0) addressBaseCombo_->setCurrentIndex(idx);
+    addressEdit_->setText(converted);
+    isSyncing_ = false;
+    updateAddressBaseHints();
+    presenter_->saveSettings({
+        protocolCombo_->currentIndex(), slaveIdEdit_->text(), functionCombo_->currentIndex(),
+        addressBaseCombo_->currentIndex(), addressEdit_->text(), quantitySpin_->value(),
+        writeDataEdit_->text(), dataFormatCombo_->currentIndex()
+    });
+    presenter_->scheduleRebuild(buildRequest());
+}
+
 void ModbusFrameBuilderWidget::onParameterChanged() {
     if (isSyncing_) return;
     updateAddressBaseHints();
@@ -682,6 +716,7 @@ void ModbusFrameBuilderWidget::applySettingsFromPresenter() {
     if (snapshot.addressBaseIndex >= 0 && snapshot.addressBaseIndex < addressBaseCombo_->count()) {
         addressBaseCombo_->setCurrentIndex(snapshot.addressBaseIndex);
     }
+    currentAddressBase_ = static_cast<::modbus::address::AddressBase>(addressBaseCombo_->currentData().toInt());
     addressEdit_->setText(snapshot.startAddressText);
     quantitySpin_->setValue(snapshot.quantity);
     writeDataEdit_->setText(snapshot.writeDataText);

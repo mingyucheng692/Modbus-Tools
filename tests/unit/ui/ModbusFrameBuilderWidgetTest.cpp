@@ -180,6 +180,22 @@ TEST_F(FrameBuilderTest, AddressRangeOverflow_IsRejected) {
 }
 
 TEST_F(FrameBuilderTest, OneBasedAddress_MapsToWireOffset) {
+    // Switching from default 0-based "0x0000" converts in-place to "0x0001" (PDU 0) without error.
+    QSignalSpy baseSpy(widget.get(), &Builder::addressBaseChanged);
+    combo(*widget, "builderAddressBase")->setCurrentIndex(1);
+    EXPECT_EQ(edit(*widget, "builderAddress")->text(), QStringLiteral("0x0001"));
+    ASSERT_EQ(baseSpy.count(), 1);
+    EXPECT_EQ(baseSpy.at(0).at(0).value<::modbus::address::AddressBase>(),
+              ::modbus::address::AddressBase::PlcAddress1Based);
+    settle(*widget);
+    EXPECT_EQ(rtuBytes(*widget).mid(2, 2), QByteArray::fromHex("0000"));
+
+    // External updateAddressBase converts back without re-emitting addressBaseChanged.
+    widget->updateAddressBase(::modbus::address::AddressBase::Offset0Based);
+    EXPECT_EQ(baseSpy.count(), 1);
+    EXPECT_EQ(combo(*widget, "builderAddressBase")->currentIndex(), 0);
+    EXPECT_EQ(edit(*widget, "builderAddress")->text(), QStringLiteral("0x0000"));
+
     combo(*widget, "builderAddressBase")->setCurrentIndex(1);
     edit(*widget, "builderAddress")->setText(QStringLiteral("1"));
     settle(*widget);
@@ -187,6 +203,16 @@ TEST_F(FrameBuilderTest, OneBasedAddress_MapsToWireOffset) {
     edit(*widget, "builderAddress")->setText(QStringLiteral("0"));
     settle(*widget);
     expectRejected(*widget);
+}
+
+TEST_F(FrameBuilderTest, GlobalAddressBase_CrossSessionFallbackConvertsDefaultAddress) {
+    tests::mocks::FakeSettingsService globalSettings;
+    globalSettings.setValue(QStringLiteral("modbus/addressBase"), 1);
+    globalSettings.setValue(QStringLiteral("tools/builder/startAddress"), QStringLiteral("0x0000"));
+    Builder synced(&globalSettings);
+    EXPECT_EQ(combo(synced, "builderAddressBase")->currentIndex(), 1);
+    EXPECT_EQ(edit(synced, "builderAddress")->text(), QStringLiteral("0x0001"));
+    EXPECT_EQ(rtuBytes(synced).mid(2, 2), QByteArray::fromHex("0000"));
 }
 
 TEST_F(FrameBuilderTest, SlaveIdBoundary_IsProtocolSpecific) {

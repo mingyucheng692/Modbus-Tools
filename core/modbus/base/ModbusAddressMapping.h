@@ -38,5 +38,14 @@ struct AddressMappingResult {
 
 [[nodiscard]] QString toDisplayAddress(uint16_t pduAddress, AddressBase base, bool asHex = false);
 
+// Returns true when inputAddress uses explicit hexadecimal notation (0x prefix or H suffix).
+[[nodiscard]] bool isHexAddressText(const QString& inputAddress);
+
+// Converts a valid address string between AddressBase modes while preserving its PDU offset
+// and explicit hex notation. Returns currentText unchanged when invalid or when bases match.
+[[nodiscard]] QString convertAddressBaseDisplay(const QString& currentText,
+                                                  AddressBase oldBase,
+                                                  AddressBase newBase);
+
 } // namespace modbus::address
 

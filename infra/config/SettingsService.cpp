@@ -171,7 +171,6 @@ void SettingsService::initializeDefaults() {
     defaults_.insert(kModbusBuilderProtocol, 0);
     defaults_.insert(kModbusBuilderSlaveId, QString::number(::config::Modbus::kDefaultSlaveId));
     defaults_.insert(kModbusBuilderFunctionCode, 2);
-    defaults_.insert(kModbusBuilderAddressBase, 0);
     defaults_.insert(kModbusBuilderStartAddress, QStringLiteral("0x0000"));
     defaults_.insert(kModbusBuilderQuantity, 2);
     defaults_.insert(kModbusBuilderWriteData, QStringLiteral("0001 0002"));

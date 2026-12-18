@@ -182,4 +182,23 @@ QString toDisplayAddress(uint16_t pduAddress, AddressBase base, bool asHex) {
     return QString::number(displayVal);
 }
 
+bool isHexAddressText(const QString& inputAddress) {
+    const QString s = inputAddress.trimmed();
+    return s.startsWith(QLatin1String("0x"), Qt::CaseInsensitive)
+        || s.endsWith(QLatin1Char('h'), Qt::CaseInsensitive);
+}
+
+QString convertAddressBaseDisplay(const QString& currentText,
+                                  AddressBase oldBase,
+                                  AddressBase newBase) {
+    if (oldBase == newBase) {
+        return currentText;
+    }
+    const auto mapped = toPduAddress(currentText, oldBase);
+    if (!mapped.isValid) {
+        return currentText;
+    }
+    return toDisplayAddress(mapped.pduAddress, newBase, isHexAddressText(currentText));
+}
+
 } // namespace modbus::address

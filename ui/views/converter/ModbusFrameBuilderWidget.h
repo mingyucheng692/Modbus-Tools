@@ -35,9 +35,12 @@ public:
     explicit ModbusFrameBuilderWidget(infra::config::ISettingsService* settingsService, QWidget* parent = nullptr);
     ~ModbusFrameBuilderWidget() override = default;
 
+    void updateAddressBase(::modbus::address::AddressBase base);
+
 signals:
     void inspectInAnalyzerRequested(const QString& hexText);
     void frameCopied(const QString& text);
+    void addressBaseChanged(::modbus::address::AddressBase base);
 
 protected:
     void changeEvent(QEvent* event) override;
@@ -46,6 +49,7 @@ protected:
 private slots:
     void onProtocolChanged(int index);
     void onFunctionCodeChanged(int index);
+    void onAddressBaseComboChanged(int index);
     void onParameterChanged();
     void onFrameBuilt(const ::modbus::analyzer::frame_builder::FrameBuildOutput& output);
     void onCopySpacedHexClicked();
@@ -80,6 +84,7 @@ private:
     bool isSyncing_ = false;
     bool twoColParamGrid_ = false;
     bool compactActionsBar_ = false;
+    ::modbus::address::AddressBase currentAddressBase_ = ::modbus::address::AddressBase::Offset0Based;
 
     // --- UI Controls ---
     QLabel* paramTitleLabel_ = nullptr;

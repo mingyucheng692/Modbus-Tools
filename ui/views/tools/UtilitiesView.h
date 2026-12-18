@@ -3,6 +3,7 @@
 #pragma once
 
 #include <QWidget>
+#include "modbus/base/ModbusAddressMapping.h"
 
 class QTabWidget;
 
@@ -27,8 +28,11 @@ public:
     explicit UtilitiesView(infra::config::ISettingsService* settingsService, QWidget* parent = nullptr);
     ~UtilitiesView() override = default;
 
+    void updateAddressBase(::modbus::address::AddressBase base);
+
 signals:
     void inspectInAnalyzerRequested(const QString& hexText);
+    void addressBaseChanged(::modbus::address::AddressBase base);
 
 protected:
     void changeEvent(QEvent* event) override;

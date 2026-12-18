@@ -209,7 +209,6 @@ TEST(SettingsService, DefaultsCoverModbusAsciiNamespace)
              kModbusBuilderProtocol,
              kModbusBuilderSlaveId,
              kModbusBuilderFunctionCode,
-             kModbusBuilderAddressBase,
              kModbusBuilderStartAddress,
              kModbusBuilderQuantity,
              kModbusBuilderWriteData,

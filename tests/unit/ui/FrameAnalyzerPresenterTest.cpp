@@ -242,4 +242,12 @@ TEST(FrameAnalyzerPresenterTest, AddressBaseMappingPreviewConversionAndJsonRound
     FrameAnalyzerPresenter presenter1Based;
     presenter1Based.setSettingsService(&settings1Based);
     EXPECT_EQ(presenter1Based.loadSettings().startAddress, QStringLiteral("1"));
+
+    // Cross-session config mismatch: "0" left from 0-based mode converts to "1" (PDU 0) in 1-based mode.
+    settings1Based.setValue(QString::fromLatin1(core::common::settings_keys::kFrameAnalyzerStartAddr),
+                            QStringLiteral("0"));
+    EXPECT_EQ(presenter1Based.loadSettings().startAddress, QStringLiteral("1"));
+    settings1Based.setValue(QString::fromLatin1(core::common::settings_keys::kFrameAnalyzerStartAddr),
+                            QStringLiteral("garbage"));
+    EXPECT_EQ(presenter1Based.loadSettings().startAddress, QStringLiteral("1"));
 }

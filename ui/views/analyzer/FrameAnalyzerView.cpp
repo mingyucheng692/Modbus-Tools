@@ -685,14 +685,17 @@ void FrameAnalyzerView::onClearHistoryClicked()
 void FrameAnalyzerView::onExportConfigTriggered()
 {
     if (!presenter_ || !startAddrEdit_) return;
+    uint16_t pdu = 0;
+    QString error;
+    if (!presenter_->parseStartAddress(startAddrEdit_->text(), &pdu, &error, addressBase_)) {
+        QMessageBox::warning(this, tr("Export Failed"), error);
+        return;
+    }
     const QString filePath = QFileDialog::getSaveFileName(this, tr("Export Config"), QString(), tr("JSON Files (*.json)"));
     if (filePath.isEmpty()) return;
 
-    QString error;
     const auto meta = dataTable_ ? dataTable_->metadataMap() : QMap<uint16_t, DataMetadata>{};
-    const QString canonicalStart = FrameAnalyzerPresenter::canonicalStartAddressForExport(
-        startAddrEdit_->text(), addressBase_);
-    if (!presenter_->exportMetadataConfig(filePath, canonicalStart, selectedDecodeType_, meta, &error)) {
+    if (!presenter_->exportMetadataConfig(filePath, QString::number(pdu), selectedDecodeType_, meta, &error)) {
         QMessageBox::warning(this, tr("Export Failed"), error);
     }
 }

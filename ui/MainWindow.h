@@ -28,6 +28,7 @@ namespace ui {
 enum class MainPage : std::size_t;
 namespace views::modbus { class ModbusPage; }
 namespace views::analyzer { class FrameAnalyzerView; }
+namespace views::tools { class UtilitiesView; }
 namespace views::settings { class SettingsPage; }
 namespace common { class ThemeController; }
 namespace shell { class NavigationController; }
@@ -96,6 +97,7 @@ private:
     QStackedWidget* stackedWidget_ = nullptr;
     views::modbus::ModbusPage* modbusView_ = nullptr;
     views::analyzer::FrameAnalyzerView* frameAnalyzer_ = nullptr;
+    views::tools::UtilitiesView* utilitiesView_ = nullptr;
     views::settings::SettingsPage* settingsPage_ = nullptr;
     int settingsPageIndex_ = -1;
 

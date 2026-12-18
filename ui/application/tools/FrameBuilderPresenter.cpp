@@ -39,8 +39,19 @@ FrameBuilderSettingsSnapshot FrameBuilderPresenter::loadSettings() const {
     snapshot.protocolIndex = getSetting(keys::kModbusBuilderProtocol, snapshot.protocolIndex).toInt();
     snapshot.slaveIdText = getSetting(keys::kModbusBuilderSlaveId, snapshot.slaveIdText).toString();
     snapshot.functionIndex = getSetting(keys::kModbusBuilderFunctionCode, snapshot.functionIndex).toInt();
-    snapshot.addressBaseIndex = getSetting(keys::kModbusBuilderAddressBase, snapshot.addressBaseIndex).toInt();
+    snapshot.addressBaseIndex = (getSetting(keys::kModbusAddressBase, snapshot.addressBaseIndex).toInt() == 1) ? 1 : 0;
     snapshot.startAddressText = getSetting(keys::kModbusBuilderStartAddress, snapshot.startAddressText).toString();
+    const auto base = (snapshot.addressBaseIndex == 1)
+        ? ::modbus::address::AddressBase::PlcAddress1Based
+        : ::modbus::address::AddressBase::Offset0Based;
+    if (base == ::modbus::address::AddressBase::PlcAddress1Based
+        && !::modbus::address::toPduAddress(snapshot.startAddressText, base).isValid) {
+        const QString converted = ::modbus::address::convertAddressBaseDisplay(
+            snapshot.startAddressText, ::modbus::address::AddressBase::Offset0Based, base);
+        snapshot.startAddressText = ::modbus::address::toPduAddress(converted, base).isValid
+            ? converted
+            : ::modbus::address::toDisplayAddress(0, base, true);
+    }
     snapshot.quantity = getSetting(keys::kModbusBuilderQuantity, snapshot.quantity).toInt();
     snapshot.writeDataText = getSetting(keys::kModbusBuilderWriteData, snapshot.writeDataText).toString();
     snapshot.dataFormatIndex = getSetting(keys::kModbusBuilderDataFormat, snapshot.dataFormatIndex).toInt();
@@ -53,7 +64,7 @@ void FrameBuilderPresenter::saveSettings(const FrameBuilderSettingsSnapshot& set
     settingsService_->setValue(QString::fromLatin1(keys::kModbusBuilderProtocol), settings.protocolIndex);
     settingsService_->setValue(QString::fromLatin1(keys::kModbusBuilderSlaveId), settings.slaveIdText);
     settingsService_->setValue(QString::fromLatin1(keys::kModbusBuilderFunctionCode), settings.functionIndex);
-    settingsService_->setValue(QString::fromLatin1(keys::kModbusBuilderAddressBase), settings.addressBaseIndex);
+    settingsService_->setValue(QString::fromLatin1(keys::kModbusAddressBase), settings.addressBaseIndex);
     settingsService_->setValue(QString::fromLatin1(keys::kModbusBuilderStartAddress), settings.startAddressText);
     settingsService_->setValue(QString::fromLatin1(keys::kModbusBuilderQuantity), settings.quantity);
     settingsService_->setValue(QString::fromLatin1(keys::kModbusBuilderWriteData), settings.writeDataText);

@@ -22,12 +22,6 @@ using ::modbus::parser::FrameType;
 using ::modbus::parser::ParseResult;
 using ::modbus::parser::ProtocolType;
 
-bool isHexAddressText(const QString& text) {
-    const QString trimmed = text.trimmed();
-    return trimmed.startsWith(QLatin1String("0x"), Qt::CaseInsensitive)
-        || trimmed.endsWith(QLatin1Char('h'), Qt::CaseInsensitive);
-}
-
 QString normalizeAsciiInput(const QString& text) {
     const QString trimmed = text.trimmed();
     if (!trimmed.startsWith(QLatin1Char(':'))) {
@@ -242,10 +236,20 @@ AnalyzerSettingsSnapshot FrameAnalyzerPresenter::loadSettings() const {
 
     const QString savedStartAddr =
         settingsService_->value(core::common::settings_keys::kFrameAnalyzerStartAddr).toString();
-    snapshot.startAddress = savedStartAddr.isEmpty()
-        ? ::modbus::address::toDisplayAddress(
-            ::config::Modbus::kDefaultStandardStartAddress, snapshot.addressBase, false)
-        : savedStartAddr;
+    if (savedStartAddr.isEmpty()) {
+        snapshot.startAddress = ::modbus::address::toDisplayAddress(
+            ::config::Modbus::kDefaultStandardStartAddress, snapshot.addressBase, false);
+    } else if (snapshot.addressBase == ::modbus::address::AddressBase::PlcAddress1Based
+               && !::modbus::address::toPduAddress(savedStartAddr, snapshot.addressBase).isValid) {
+        const QString converted = ::modbus::address::convertAddressBaseDisplay(
+            savedStartAddr, ::modbus::address::AddressBase::Offset0Based, snapshot.addressBase);
+        snapshot.startAddress = ::modbus::address::toPduAddress(converted, snapshot.addressBase).isValid
+            ? converted
+            : ::modbus::address::toDisplayAddress(
+                ::config::Modbus::kDefaultStandardStartAddress, snapshot.addressBase, false);
+    } else {
+        snapshot.startAddress = savedStartAddr;
+    }
 
     snapshot.decodeType = decodeTypeFromSettingsValue(
         settingsService_->value(core::common::settings_keys::kFrameAnalyzerDecodeType));
@@ -303,14 +307,7 @@ QString FrameAnalyzerPresenter::formatStartAddressPreview(std::optional<uint16_t
 QString FrameAnalyzerPresenter::formatStartAddressForBaseChange(const QString& currentText,
                                                                 ::modbus::address::AddressBase oldBase,
                                                                 ::modbus::address::AddressBase newBase) {
-    if (oldBase == newBase) {
-        return currentText;
-    }
-    const auto mapped = ::modbus::address::toPduAddress(currentText, oldBase);
-    if (!mapped.isValid) {
-        return currentText;
-    }
-    return ::modbus::address::toDisplayAddress(mapped.pduAddress, newBase, isHexAddressText(currentText));
+    return ::modbus::address::convertAddressBaseDisplay(currentText, oldBase, newBase);
 }
 
 QString FrameAnalyzerPresenter::canonicalStartAddressForExport(const QString& text,
@@ -492,7 +489,7 @@ MetadataConfigImportResult FrameAnalyzerPresenter::importMetadataConfig(
         const auto pdu = ::modbus::address::toPduAddress(raw.startAddress, ::modbus::address::AddressBase::Offset0Based);
         if (pdu.isValid) {
             mapped.startAddress = ::modbus::address::toDisplayAddress(
-                pdu.pduAddress, addressBase, isHexAddressText(raw.startAddress));
+                pdu.pduAddress, addressBase, ::modbus::address::isHexAddressText(raw.startAddress));
         }
     }
     mapped.metadata = raw.metadata;
