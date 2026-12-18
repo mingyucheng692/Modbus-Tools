@@ -28,7 +28,6 @@ public:
     void bindToStack(QStackedWidget* stackedWidget, const std::vector<int>& pageIndexByNavigationRow);
     void bindBottomAnchors(QToolButton* themeButton,
                            QToolButton* settingsButton,
-                           QLabel* versionLabel,
                            int settingsStackIndex);
 
     void showSettingsPage();
@@ -57,13 +56,12 @@ private:
     QStackedWidget* stackedWidget_ = nullptr;
     QToolButton* themeButton_ = nullptr;
     QToolButton* settingsButton_ = nullptr;
-    QLabel* versionLabel_ = nullptr;
     int settingsStackIndex_ = -1;
     bool collapsed_ = false;
     bool updateIndicatorVisible_ = false;
     common::Theme::Mode themeMode_ = common::Theme::Mode::Auto;
     int expandedWidth_ = 138;
-    int collapsedWidth_ = 52;
+    int collapsedWidth_ = 56;
 };
 
 } // namespace ui::shell

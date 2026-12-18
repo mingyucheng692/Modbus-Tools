@@ -172,8 +172,7 @@ void MainWindow::initializeUi() {
         navigationController_->bindToStack(stackedWidget_,
                                            std::vector<int>(pages.pageIndexByNavigationRow.begin(),
                                                             pages.pageIndexByNavigationRow.end()));
-        navigationController_->bindBottomAnchors(themeToggleButton_, settingsButton_,
-                                                 versionLabel_, settingsPageIndex_);
+        navigationController_->bindBottomAnchors(themeToggleButton_, settingsButton_, settingsPageIndex_);
     }
     applyAddressBaseToViews(settingsController_->addressBase());
 
@@ -201,12 +200,13 @@ void MainWindow::createNavigation() {
     navigationToggleButton_->setObjectName(QStringLiteral("navigationToggleButton"));
     navigationToggleButton_->setToolButtonStyle(Qt::ToolButtonIconOnly);
     navigationToggleButton_->setIconSize(QSize(20, 20));
-    navigationToggleButton_->setFixedSize(44, 32);
+    navigationToggleButton_->setFixedSize(48, 32);
     headerLayout->addWidget(navigationToggleButton_);
     headerLayout->addStretch(1);
     paneLayout->addWidget(headerContainer);
 
     navigationList_ = new QListWidget(navigationPane_);
+    navigationList_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     navigationList_->setIconSize(QSize(24, 24));
     paneLayout->addWidget(navigationList_, 1);
 
@@ -259,13 +259,6 @@ void MainWindow::createSidebarBottomAnchors(QWidget* parentPane) {
     settingsButton_->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Comma));
     configureAnchorButton(settingsButton_);
     anchorLayout->addWidget(settingsButton_);
-
-    versionLabel_ = new QLabel(anchorContainer);
-    versionLabel_->setObjectName(QStringLiteral("sidebarVersionLabel"));
-    versionLabel_->setAlignment(Qt::AlignCenter);
-    const QString appVer = QApplication::applicationVersion();
-    versionLabel_->setText(appVer.isEmpty() ? QString() : QStringLiteral("v%1").arg(appVer));
-    anchorLayout->addWidget(versionLabel_);
 
     paneLayout->addWidget(anchorContainer);
 

@@ -31,7 +31,10 @@ enum class AppIcon {
     RefreshCw,
     GitBranch,
     Code,
-    Check
+    Check,
+    GitHub,
+    CircleDot,
+    Blocks
 };
 
 // Role: Stateless SVG icon loader and theme-aware monochrome rasterizer.

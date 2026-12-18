@@ -10,7 +10,11 @@
 // --- Static UI helpers (formerly ThemeUiHelpers.cpp + ThemeVisuals.cpp) ---
 
 bool ui::common::theme_ui::isDarkPalette(const QPalette& palette) noexcept {
-    return palette.color(QPalette::Window).lightness() < 128;
+    const QColor window = palette.color(QPalette::Window);
+    if (window.alpha() == 0) {
+        return palette.color(QPalette::WindowText).lightness() > 128;
+    }
+    return window.lightness() < 128;
 }
 
 QColor ui::common::theme_ui::mutedTextColor(const QPalette& palette) noexcept {
@@ -234,7 +238,7 @@ void ui::common::theme_ui::applyNavigationTheme(const QPalette& palette,
         }
         navigationList->setStyleSheet(QStringLiteral(
             "QListWidget { background: transparent; border: none; outline: none; padding: 4px; } "
-            "QListWidget::item { border-radius: 6px; padding: 6px 10px; margin: 1px 0; color: %1; } "
+            "QListWidget::item { border-radius: 6px; padding: 6px 8px; margin: 1px 0; color: %1; } "
             "QListWidget::item:hover { background-color: %2; } "
             "QListWidget::item:selected { background-color: %3; color: %4; font-weight: 600; } "
             "QListWidget::item:selected:hover { background-color: %5; color: %4; }")
@@ -242,7 +246,7 @@ void ui::common::theme_ui::applyNavigationTheme(const QPalette& palette,
     }
     const QString anchorCss = QStringLiteral(
         "QToolButton { background: transparent; border: none; border-radius: 6px; "
-        "padding: 6px 12px; color: %1; } "
+        "padding: 6px 14px; color: %1; } "
         "QToolButton:hover { background-color: %2; } "
         "QToolButton:checked { background-color: %3; color: %4; font-weight: 600; } "
         "QToolButton:checked:hover { background-color: %5; color: %4; }")

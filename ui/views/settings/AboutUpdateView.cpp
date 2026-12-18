@@ -43,9 +43,9 @@ struct MoreLinkSpec {
 };
 
 constexpr std::array<MoreLinkSpec, 5> kMoreLinks = {{
-    {"aboutMoreProjectRow", common::AppIcon::Code, "https://github.com/mingyucheng692/Modbus-Tools"},
-    {"aboutMoreIssuesRow", common::AppIcon::Info, "https://github.com/mingyucheng692/Modbus-Tools/issues"},
-    {"aboutMoreQtRow", common::AppIcon::Code, "https://www.qt.io/"},
+    {"aboutMoreProjectRow", common::AppIcon::GitHub, "https://github.com/mingyucheng692/Modbus-Tools"},
+    {"aboutMoreIssuesRow", common::AppIcon::CircleDot, "https://github.com/mingyucheng692/Modbus-Tools/issues"},
+    {"aboutMoreQtRow", common::AppIcon::Blocks, "https://www.qt.io/"},
     {"aboutMoreSpdlogRow", common::AppIcon::FileText, "https://github.com/gabime/spdlog"},
     {"aboutMoreLucideRow", common::AppIcon::Palette, "https://lucide.dev/"},
 }};

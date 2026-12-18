@@ -61,6 +61,12 @@ QLatin1StringView resourcePathForIcon(AppIcon icon) noexcept {
         return QLatin1StringView(":/assets/icons/code.svg");
     case AppIcon::Check:
         return QLatin1StringView(":/assets/icons/check.svg");
+    case AppIcon::GitHub:
+        return QLatin1StringView(":/assets/icons/github.svg");
+    case AppIcon::CircleDot:
+        return QLatin1StringView(":/assets/icons/circle-dot.svg");
+    case AppIcon::Blocks:
+        return QLatin1StringView(":/assets/icons/blocks.svg");
     }
     return {};
 }

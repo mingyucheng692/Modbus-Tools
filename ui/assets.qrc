@@ -24,6 +24,9 @@
         <file alias="icons/git-branch.svg">../assets/icons/git-branch.svg</file>
         <file alias="icons/code.svg">../assets/icons/code.svg</file>
         <file alias="icons/check.svg">../assets/icons/check.svg</file>
+        <file alias="icons/github.svg">../assets/icons/github.svg</file>
+        <file alias="icons/circle-dot.svg">../assets/icons/circle-dot.svg</file>
+        <file alias="icons/blocks.svg">../assets/icons/blocks.svg</file>
         <file alias="logo.ico">../assets/logo.ico</file>
         <file alias="logo.svg">../assets/logo.svg</file>
     </qresource>

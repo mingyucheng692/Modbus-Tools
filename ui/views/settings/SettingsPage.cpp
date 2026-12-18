@@ -29,8 +29,6 @@ namespace ui::views::settings {
 
 namespace {
 
-constexpr int kSettingsMaxContentWidth = 760;
-
 int normalizeLogLevel(int spdlogLevel) noexcept {
     switch (spdlogLevel) {
     case static_cast<int>(spdlog::level::debug):
@@ -82,6 +80,7 @@ void SettingsPage::setupUi() {
     scrollArea_->setObjectName(QStringLiteral("settingsScrollArea"));
     scrollArea_->setWidgetResizable(true);
     scrollArea_->setFrameShape(QFrame::NoFrame);
+    scrollArea_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     rootLayout->addWidget(scrollArea_);
 
     auto* scrollHost = new QWidget(scrollArea_);
@@ -94,7 +93,6 @@ void SettingsPage::setupUi() {
 
     cardsContainer_ = new QWidget(scrollHost);
     cardsContainer_->setObjectName(QStringLiteral("settingsCardsContainer"));
-    cardsContainer_->setMaximumWidth(kSettingsMaxContentWidth);
     cardsContainer_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
 
     auto* containerLayout = new QVBoxLayout(cardsContainer_);
@@ -116,7 +114,6 @@ void SettingsPage::setupUi() {
     setupAboutUpdateSubpage();
 
     hostLayout->addWidget(cardsContainer_, 1);
-    hostLayout->addStretch(0);
     scrollArea_->setWidget(scrollHost);
     navigateToSubpage(Subpage::Home);
 }

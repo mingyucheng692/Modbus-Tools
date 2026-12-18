@@ -6,6 +6,7 @@
 #include "../../../ui/shell/NavigationController.h"
 #include "../../../ui/MainWindow.h"
 #include "../../../ui/common/ThemeController.h"
+#include "../../../ui/common/ThemeUi.h"
 #include "../../../ui/views/settings/SettingsSectionWidgets.h"
 #include "../../../ui/views/tools/UtilitiesView.h"
 #include "../../../ui/views/converter/Ieee754ConverterWidget.h"
@@ -18,15 +19,18 @@
 #include "../../mocks/UiTestDoubles.h"
 
 #include <QApplication>
+#include <QColor>
 #include <QComboBox>
 #include <QEvent>
 #include <QFrame>
+#include <QImage>
 #include <QLabel>
 #include <QLayout>
 #include <QListWidget>
 #include <QPushButton>
 #include <QRect>
 #include <QResizeEvent>
+#include <QScrollBar>
 #include <QSignalSpy>
 #include <QStackedWidget>
 #include <QTabWidget>
@@ -435,7 +439,7 @@ TEST(NavigationControllerTest, MainWindow_SidebarBottomAnchorsSettingsMutexTheme
     EXPECT_EQ(divider->width(), config::Ui::kSidebarBorderWidthPx);
     ASSERT_NE(themeBtn, nullptr);
     ASSERT_NE(settingsBtn, nullptr);
-    ASSERT_NE(versionLabel, nullptr);
+    EXPECT_EQ(versionLabel, nullptr);
     ASSERT_NE(stack, nullptr);
     EXPECT_EQ(navList->count(), 5);
     EXPECT_FALSE(settingsBtn->styleSheet().isEmpty());
@@ -467,6 +471,34 @@ TEST(NavigationControllerTest, MainWindow_SidebarBottomAnchorsSettingsMutexTheme
     EXPECT_EQ(themeSummary->text(), QStringLiteral("Light"));
     EXPECT_FALSE(lightCheck->isHidden());
 
+    // Transparent stylesheet on navList/settingsBtn must not trigger dark-mode washed-out icon tint after clicks.
+    const QColor expectedLightActive(0x19, 0x76, 0xD2);
+    const QColor expectedLightMuted(0x61, 0x61, 0x61);
+    auto sampleOpaqueColor = [](const QIcon& icon, int size) -> QColor {
+        const QImage img = icon.pixmap(size, size).toImage().convertToFormat(QImage::Format_ARGB32);
+        for (int y = 0; y < img.height(); ++y) {
+            for (int x = 0; x < img.width(); ++x) {
+                const QColor c = img.pixelColor(x, y);
+                if (c.alpha() >= 200) {
+                    return c;
+                }
+            }
+        }
+        return {};
+    };
+    navList->setCurrentRow(1);
+    navList->setCurrentRow(0);
+    EXPECT_FALSE(ui::common::theme_ui::isDarkPalette(navList->palette()));
+    EXPECT_FALSE(ui::common::theme_ui::isDarkPalette(settingsBtn->palette()));
+    const QColor activePx = sampleOpaqueColor(navList->item(0)->icon(), 24);
+    const QColor mutedPx = sampleOpaqueColor(navList->item(1)->icon(), 24);
+    EXPECT_NEAR(activePx.red(), expectedLightActive.red(), 2);
+    EXPECT_NEAR(activePx.green(), expectedLightActive.green(), 2);
+    EXPECT_NEAR(activePx.blue(), expectedLightActive.blue(), 2);
+    EXPECT_NEAR(mutedPx.red(), expectedLightMuted.red(), 2);
+    EXPECT_NEAR(mutedPx.green(), expectedLightMuted.green(), 2);
+    EXPECT_NEAR(mutedPx.blue(), expectedLightMuted.blue(), 2);
+
     // Update indicator badge toggles on both Settings sidebar button and Settings About row.
     auto* aboutRow = window.findChild<ui::views::settings::SettingsItemRow*>(QStringLiteral("settingsAboutRow"));
     ASSERT_NE(aboutRow, nullptr);
@@ -479,16 +511,28 @@ TEST(NavigationControllerTest, MainWindow_SidebarBottomAnchorsSettingsMutexTheme
     static_cast<ui::application::IUpdateInteractionView&>(window).setUpdateIndicatorVisible(false);
     EXPECT_FALSE(settingsBtn->property("hasUpdateBadge").toBool());
     EXPECT_TRUE(aboutBadge->isHidden());
+    const QColor settingsMutedPx = sampleOpaqueColor(settingsBtn->icon(), 20);
+    EXPECT_NEAR(settingsMutedPx.red(), expectedLightMuted.red(), 2);
+    EXPECT_NEAR(settingsMutedPx.green(), expectedLightMuted.green(), 2);
+    EXPECT_NEAR(settingsMutedPx.blue(), expectedLightMuted.blue(), 2);
 
-    // Collapsed mode hides version label and switches bottom buttons to icon-only.
+    // Collapsed mode removes horizontal scrollbar overflow and switches bottom buttons to icon-only.
+    window.resize(1280, 800);
+    window.show();
     window.setNavigationCollapsed(true);
-    EXPECT_TRUE(versionLabel->isHidden());
+    QCoreApplication::processEvents();
+    EXPECT_EQ(navList->horizontalScrollBarPolicy(), Qt::ScrollBarAlwaysOff);
+    EXPECT_EQ(navList->horizontalScrollBar()->maximum(), 0);
+    for (int i = 0; i < navList->count(); ++i) {
+        EXPECT_LE(navList->visualItemRect(navList->item(i)).width(), navList->viewport()->width());
+    }
     EXPECT_EQ(themeBtn->toolButtonStyle(), Qt::ToolButtonIconOnly);
     EXPECT_EQ(settingsBtn->toolButtonStyle(), Qt::ToolButtonIconOnly);
     window.setNavigationCollapsed(false);
-    EXPECT_FALSE(versionLabel->isHidden());
+    QCoreApplication::processEvents();
     EXPECT_EQ(themeBtn->toolButtonStyle(), Qt::ToolButtonTextBesideIcon);
     EXPECT_EQ(settingsBtn->toolButtonStyle(), Qt::ToolButtonTextBesideIcon);
+    window.close();
 }
 
 TEST(NavigationControllerTest, MainWindow_AllSixPagesAlignLeftEdgeAtUnifiedOuterMargin) {
@@ -537,6 +581,9 @@ TEST(NavigationControllerTest, MainWindow_AllSixPagesAlignLeftEdgeAtUnifiedOuter
     ASSERT_NE(settingsContainer, nullptr);
     const int settingsLeftInStack = settingsContainer->mapTo(stack, QPoint(0, 0)).x();
     EXPECT_EQ(settingsLeftInStack, config::Ui::kPageOuterMarginPx);
+    EXPECT_EQ(settingsContainer->maximumWidth(), QWIDGETSIZE_MAX);
+    EXPECT_GE(settingsContainer->width(), stack->width() - 2 * config::Ui::kPageOuterMarginPx - 24);
+    EXPECT_GT(settingsContainer->width(), 760);
 
     window.close();
 }

@@ -14,7 +14,6 @@ namespace infra::config { class ISettingsService; }
 class QCloseEvent;
 class QEvent;
 class QFrame;
-class QLabel;
 class QListWidget;
 class QObject;
 class QResizeEvent;
@@ -94,7 +93,6 @@ private:
     QToolButton* navigationToggleButton_ = nullptr;
     QToolButton* themeToggleButton_ = nullptr;
     QToolButton* settingsButton_ = nullptr;
-    QLabel* versionLabel_ = nullptr;
     QStackedWidget* stackedWidget_ = nullptr;
     views::modbus::ModbusPage* modbusView_ = nullptr;
     views::analyzer::FrameAnalyzerView* frameAnalyzer_ = nullptr;

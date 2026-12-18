@@ -137,7 +137,7 @@ struct Ui {
     static constexpr int kFrameAnalyzerAdaptiveHistoryCollapseWidth = 1040;
     static constexpr int kFrameAnalyzerMaxHistoryItems = 20;
     static constexpr int kNavigationExpandedWidth = 138;
-    static constexpr int kNavigationCollapsedWidth = 52;
+    static constexpr int kNavigationCollapsedWidth = 56;
     static constexpr int kSidebarBorderWidthPx = 1;
     static constexpr int kNavigationMinIconWidth = 24;
     static constexpr int kPageOuterMarginPx = 8;
