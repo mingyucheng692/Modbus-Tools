@@ -169,7 +169,7 @@ void ModbusTelemetryWidget::setupToolbar() {
     pollFramesBtn_ = makeBtn(
         tr("Poll Frames"), QStringLiteral("telemetryPollFramesBtn"),
         tr("Sample 1 in %1 polling request/response frame pairs in traffic log; manual requests are always logged in full")
-            .arg(config::Ui::kPollFrameSampleRate),
+            .arg(pollFrameSampleRate_),
         true, false);
     connect(pollFramesBtn_, &QPushButton::toggled, this, &ModbusTelemetryWidget::pollFramesToggled);
 
@@ -1088,12 +1088,23 @@ void ModbusTelemetryWidget::retranslateToolbarUi() {
     }
     applyBtn(pollFramesBtn_, tr("Poll Frames"),
              tr("Sample 1 in %1 polling request/response frame pairs in traffic log; manual requests are always logged in full")
-                 .arg(config::Ui::kPollFrameSampleRate));
+                 .arg(pollFrameSampleRate_));
     applyBtn(autoScrollBtn_, tr("Auto-Scroll"), tr("Automatically scroll to latest traffic log entry"));
     applyBtn(clearBtn_, tr("Clear"), tr("Clear all captured traffic log entries (Ctrl+L)"));
     applyBtn(exportBtn_, tr("Export Log..."), tr("Export all captured TX/RX frames and system log entries to CSV or JSON"));
     applyBtn(liveAnalyzerBtn_, tr("Live → Analyzer"), tr("Stream received responses directly to Frame Analyzer in real time"));
     applyBtn(resetStatsBtn_, tr("Reset Stats"), tr("Reset communication statistics (TX, RX, Error, RTT)"));
+}
+
+void ModbusTelemetryWidget::setPollFrameSampleRate(int sampleRate) {
+    pollFrameSampleRate_ = qBound(config::Ui::kMinPollFrameSampleRate,
+                                  sampleRate,
+                                  config::Ui::kMaxPollFrameSampleRate);
+    if (pollFramesBtn_) {
+        pollFramesBtn_->setToolTip(
+            tr("Sample 1 in %1 polling request/response frame pairs in traffic log; manual requests are always logged in full")
+                .arg(pollFrameSampleRate_));
+    }
 }
 
 void ModbusTelemetryWidget::retranslateInspectorUi() {

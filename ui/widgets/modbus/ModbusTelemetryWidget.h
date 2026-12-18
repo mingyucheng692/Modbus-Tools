@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "Config.h"
 #include <QWidget>
 #include <QList>
 #include <QMap>
@@ -73,6 +74,7 @@ public:
     [[nodiscard]] QPushButton* inspectInAnalyzerButton() const noexcept { return inspectInAnalyzerBtn_; }
     [[nodiscard]] QComboBox* filterComboBox() const noexcept { return filterCombo_; }
     [[nodiscard]] QPushButton* pollFramesButton() const noexcept { return pollFramesBtn_; }
+    void setPollFrameSampleRate(int sampleRate);
     [[nodiscard]] QLabel* txStatsLabel() const noexcept { return txStatsLabel_; }
     [[nodiscard]] QLabel* rxStatsLabel() const noexcept { return rxStatsLabel_; }
     [[nodiscard]] QLabel* errStatsLabel() const noexcept { return errStatsLabel_; }
@@ -195,6 +197,7 @@ private:
     ::modbus::parser::ProtocolType currentProtocol_ = ::modbus::parser::ProtocolType::Tcp;
     bool autoScroll_ = true;
     int droppedEventsCount_ = 0;
+    int pollFrameSampleRate_ = config::Ui::kPollFrameSampleRate;
 
     // Metrics counters
     int txCount_ = 0;

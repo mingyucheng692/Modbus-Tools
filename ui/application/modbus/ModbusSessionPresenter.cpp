@@ -31,7 +31,8 @@ ModbusSessionPresenter::ModbusSessionPresenter(::modbus::base::ModbusMode mode,
       mode_(mode),
       timeoutMs_(config::Modbus::kDefaultTimeoutMs),
       retries_(config::Modbus::kDefaultCoreRetries),
-      retryIntervalMs_(config::Modbus::kDefaultRetryIntervalMs) {
+      retryIntervalMs_(config::Modbus::kDefaultRetryIntervalMs),
+      unresponsiveThreshold_(config::Modbus::kDefaultUnresponsiveThreshold) {
     releaseCoordinator_ = std::make_unique<WorkerReleaseCoordinator>(this);
     connect(releaseCoordinator_.get(), &WorkerReleaseCoordinator::releaseCompleted,
             this, &ModbusSessionPresenter::onReleaseCompleted);
@@ -130,6 +131,7 @@ void ModbusSessionPresenter::activateStack(quint64 generation) {
     currentConfig_.timeoutMs = timeoutMs_;
     currentConfig_.retries = retries_;
     currentConfig_.retryIntervalMs = retryIntervalMs_;
+    currentConfig_.unresponsiveThreshold = unresponsiveThreshold_;
     worker_->updateConfig(currentConfig_);
 
     setupChannelMonitor(generation);
@@ -238,10 +240,12 @@ void ModbusSessionPresenter::updateSettings(const ModbusTimingParams& params) {
     timeoutMs_ = static_cast<int>(params.timeout.count());
     retries_ = params.retryCount;
     retryIntervalMs_ = static_cast<int>(params.retryInterval.count());
+    unresponsiveThreshold_ = params.unresponsiveThreshold;
     if (worker_) {
         currentConfig_.timeoutMs = timeoutMs_;
         currentConfig_.retries = retries_;
         currentConfig_.retryIntervalMs = retryIntervalMs_;
+        currentConfig_.unresponsiveThreshold = unresponsiveThreshold_;
         worker_->updateConfig(currentConfig_);
     }
 }

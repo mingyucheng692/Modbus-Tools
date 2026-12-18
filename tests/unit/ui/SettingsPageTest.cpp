@@ -162,6 +162,18 @@ TEST(SettingsPageTest, ModbusSubpageControlsSwitchAndSummarySyncWithSignalIsolat
     page.setAddressBase(::modbus::address::AddressBase::Offset0Based);
     EXPECT_EQ(addrCombo->currentIndex(), 0);
     EXPECT_EQ(addrSpy.count(), 0);
+
+    auto* thresholdSpin = page.findChild<QSpinBox*>(QStringLiteral("settingsUnresponsiveThresholdSpin"));
+    auto* sampleRateSpin = page.findChild<QSpinBox*>(QStringLiteral("settingsPollFrameSampleRateSpin"));
+    ASSERT_NE(thresholdSpin, nullptr);
+    ASSERT_NE(sampleRateSpin, nullptr);
+    QSignalSpy advSpy(&page, &SettingsPage::modbusAdvancedSettingsChanged);
+    thresholdSpin->setValue(5);
+    ASSERT_EQ(advSpy.count(), 1);
+    EXPECT_EQ(advSpy.takeFirst().at(0).toInt(), 5);
+    sampleRateSpin->setValue(1);
+    ASSERT_EQ(advSpy.count(), 1);
+    EXPECT_EQ(advSpy.takeFirst().at(1).toInt(), 1);
 }
 
 TEST(SettingsPageTest, DiagnosticsAndDisclaimerSubpagesHandleSignalsAndSsotText) {
@@ -173,6 +185,8 @@ TEST(SettingsPageTest, DiagnosticsAndDisclaimerSubpagesHandleSignalsAndSsotText)
     auto* warnOption = page.findChild<SettingsItemRow*>(QStringLiteral("settingsLogLevelOption_warn"));
     auto* infoOption = page.findChild<SettingsItemRow*>(QStringLiteral("settingsLogLevelOption_info"));
     auto* openLogRow = page.findChild<SettingsItemRow*>(QStringLiteral("settingsOpenLogFolderRow"));
+    auto* openConfigRow = page.findChild<SettingsItemRow*>(QStringLiteral("settingsOpenConfigFolderRow"));
+    auto* resetLayoutRow = page.findChild<SettingsItemRow*>(QStringLiteral("settingsResetWindowLayoutRow"));
     auto* disclaimerRow = page.findChild<SettingsItemRow*>(QStringLiteral("settingsDisclaimerRow"));
     auto* disclaimerBody = page.findChild<QLabel*>(QStringLiteral("settingsDisclaimerBodyLabel"));
     auto* learnMoreRow = page.findChild<SettingsItemRow*>(QStringLiteral("settingsDisclaimerLearnMoreRow"));
@@ -180,6 +194,8 @@ TEST(SettingsPageTest, DiagnosticsAndDisclaimerSubpagesHandleSignalsAndSsotText)
     ASSERT_NE(warnOption, nullptr);
     ASSERT_NE(infoOption, nullptr);
     ASSERT_NE(openLogRow, nullptr);
+    ASSERT_NE(openConfigRow, nullptr);
+    ASSERT_NE(resetLayoutRow, nullptr);
     ASSERT_NE(disclaimerRow, nullptr);
     ASSERT_NE(disclaimerBody, nullptr);
     ASSERT_NE(learnMoreRow, nullptr);
@@ -192,6 +208,8 @@ TEST(SettingsPageTest, DiagnosticsAndDisclaimerSubpagesHandleSignalsAndSsotText)
 
     QSignalSpy logSpy(&page, &SettingsPage::logLevelChanged);
     QSignalSpy folderSpy(&page, &SettingsPage::openLogFolderRequested);
+    QSignalSpy configFolderSpy(&page, &SettingsPage::openConfigFolderRequested);
+    QSignalSpy resetLayoutSpy(&page, &SettingsPage::resetWindowLayoutRequested);
     QSignalSpy urlSpy(&page, &SettingsPage::openExternalUrlRequested);
 
     clickRow(diagRow);
@@ -201,6 +219,12 @@ TEST(SettingsPageTest, DiagnosticsAndDisclaimerSubpagesHandleSignalsAndSsotText)
 
     clickRow(openLogRow);
     EXPECT_EQ(folderSpy.count(), 1);
+
+    clickRow(openConfigRow);
+    EXPECT_EQ(configFolderSpy.count(), 1);
+
+    clickRow(resetLayoutRow);
+    EXPECT_EQ(resetLayoutSpy.count(), 1);
 
     // Disclaimer subpage shares DisclaimerDialog SSOT text and URL signal.
     page.findChild<QToolButton*>(QStringLiteral("settingsBackButton"))->click();

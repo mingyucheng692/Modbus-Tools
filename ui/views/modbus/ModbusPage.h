@@ -71,6 +71,7 @@ public:
 
     // --- External APIs for MainWindow & AnalyzerLinkCoordinator ---
     void updateModbusSettings(int timeoutMs, int retries, int retryIntervalMs);
+    void updateModbusAdvancedSettings(int unresponsiveThreshold, int pollFrameSampleRate);
     void setLinked(bool linked);
     [[nodiscard]] bool isLinked() const;
     void setMetadataMap(const QMap<uint16_t, ::modbus::analyzer::DataMetadata>& meta);

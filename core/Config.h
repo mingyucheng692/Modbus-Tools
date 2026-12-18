@@ -82,6 +82,8 @@ struct Modbus {
     /// reports Connected) after which the session is declared half-open and
     /// torn down. 0 disables the eviction.
     static constexpr int kDefaultUnresponsiveThreshold = 3;
+    static constexpr int kMinUnresponsiveThreshold = 0;
+    static constexpr int kMaxUnresponsiveThreshold = 20;
     static constexpr int kDefaultStandardStartAddress = 0;
     static constexpr int kMinTimeoutMs = 100;
     static constexpr int kMaxTimeoutMs = 60000;
@@ -150,6 +152,8 @@ struct Ui {
     /// are never sampled). Keeps the UI thread responsive under fast polling while
     /// Poll Frames mode is enabled.
     static constexpr int kPollFrameSampleRate = 10;
+    static constexpr int kMinPollFrameSampleRate = 1;
+    static constexpr int kMaxPollFrameSampleRate = 100;
 };
 
 struct Io {

@@ -87,6 +87,8 @@ inline constexpr char kModbusRetryCount[] = "modbus/retryCount";
 inline constexpr char kModbusRetryIntervalMs[] = "modbus/retryIntervalMs";
 inline constexpr char kModbusRetryEnabled[] = "modbus/retryEnabled";
 inline constexpr char kModbusAddressBase[] = "modbus/addressBase";
+inline constexpr char kModbusUnresponsiveThreshold[] = "modbus/unresponsiveThreshold";
+inline constexpr char kModbusPollFrameSampleRate[] = "modbus/pollFrameSampleRate";
 
 inline constexpr char kFrameAnalyzerStartAddr[] = "frame_analyzer/startAddr";
 // Key string "decodeMode" is preserved for historical config.ini compatibility; do not rename.

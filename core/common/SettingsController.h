@@ -32,6 +32,12 @@ public:
     [[nodiscard]] modbus::address::AddressBase addressBase() const;
     void setAddressBase(modbus::address::AddressBase base);
 
+    // Modbus Advanced Diagnostics / Resilience
+    [[nodiscard]] int unresponsiveThreshold() const;
+    void setUnresponsiveThreshold(int threshold);
+    [[nodiscard]] int pollFrameSampleRate() const;
+    void setPollFrameSampleRate(int sampleRate);
+
     // Update Settings
     [[nodiscard]] bool autoCheckUpdate() const;
     void setAutoCheckUpdate(bool enabled);

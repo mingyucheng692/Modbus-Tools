@@ -193,6 +193,8 @@ TEST(SettingsService, DefaultsCoverModbusAsciiNamespace)
     for (const char* key : {
              kLoggingLevel,
              kModbusAddressBase,
+             kModbusUnresponsiveThreshold,
+             kModbusPollFrameSampleRate,
              kModbusWorkbenchMode,
              kModbusWorkbenchSlaveId,
              kModbusWorkbenchFunctionCode,

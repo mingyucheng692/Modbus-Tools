@@ -5,6 +5,7 @@
 #include "Config.h"
 #include "common/HexFormat.h"
 #include <QCoreApplication>
+#include <algorithm>
 #include <utility>
 
 namespace ui::application::modbus {
@@ -32,6 +33,13 @@ bool TrafficLogController::isPollFramesEnabled() const noexcept {
     return pollFramesEnabled_;
 }
 
+void TrafficLogController::setPollFrameSampleRate(int sampleRate) noexcept {
+    pollFrameSampleRate_ = std::clamp(sampleRate,
+                                      config::Ui::kMinPollFrameSampleRate,
+                                      config::Ui::kMaxPollFrameSampleRate);
+    pollCyclePhase_ = 0;
+}
+
 void TrafficLogController::publishEvent(ui::common::TrafficEvent event) {
     emit trafficEvent(event);
 }
@@ -53,7 +61,7 @@ void TrafficLogController::logRawFrame(ui::common::TrafficDirection direction,
 
     if (suppressLog && pollEnabled) {
         if (direction == ui::common::TrafficDirection::Tx || !hasActiveCycle_) {
-            pollCyclePhase_ = (pollCyclePhase_ + 1) % config::Ui::kPollFrameSampleRate;
+            pollCyclePhase_ = (pollCyclePhase_ + 1) % pollFrameSampleRate_;
             sampleCurrentCycle_ = (pollCyclePhase_ == 0);
             hasActiveCycle_ = (direction == ui::common::TrafficDirection::Tx);
         } else if (direction == ui::common::TrafficDirection::Rx) {

@@ -5703,6 +5703,34 @@ You are solely responsible for all operations.</source>
             <translation>打开日志文件夹</translation>
         </message>
         <message>
+            <source>Open Config Folder</source>
+            <translation>打开配置文件夹</translation>
+        </message>
+        <message>
+            <source>Reset Window Layout</source>
+            <translation>重置窗口布局</translation>
+        </message>
+        <message>
+            <source>Advanced</source>
+            <translation>高级</translation>
+        </message>
+        <message>
+            <source>Unresponsive Threshold</source>
+            <translation>无响应断线阈值</translation>
+        </message>
+        <message>
+            <source>Consecutive timeouts before closing connection (0 = disabled)</source>
+            <translation>连续超时达到阈值后断开连接（0 表示禁用）</translation>
+        </message>
+        <message>
+            <source>Poll Frame Sample Rate</source>
+            <translation>轮询报文采样率</translation>
+        </message>
+        <message>
+            <source>Log 1 of every N polling cycles (1 = log all)</source>
+            <translation>每 N 个轮询周期采样记录 1 组（1 为全量记录）</translation>
+        </message>
+        <message>
             <location filename="../views/settings/SettingsPage.cpp" line="643" />
             <source>Follow System</source>
             <translation>跟随系统</translation>

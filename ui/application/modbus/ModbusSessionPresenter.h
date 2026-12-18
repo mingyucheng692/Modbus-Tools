@@ -157,6 +157,7 @@ private:
     int timeoutMs_;
     int retries_;
     int retryIntervalMs_;
+    int unresponsiveThreshold_;
 
     QPointer<TrafficLogController> trafficLogController_;
     QPointer<PollingController> pollingController_;

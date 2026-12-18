@@ -38,6 +38,8 @@ struct ModbusSettingsSnapshot {
     int retryIntervalMs = config::Modbus::kDefaultRetryIntervalMs;
     bool retryEnabled = config::Modbus::kDefaultRetryEnabled;
     ::modbus::address::AddressBase addressBase = ::modbus::address::AddressBase::Offset0Based;
+    int unresponsiveThreshold = config::Modbus::kDefaultUnresponsiveThreshold;
+    int pollFrameSampleRate = config::Ui::kPollFrameSampleRate;
 };
 
 // Role: Unified Passive View Facade for tiered Settings home page and secondary subpages.
@@ -66,6 +68,7 @@ signals:
     void languageChanged(const QString& localeCode);
     void themeModeChanged(ui::common::Theme::Mode mode);
     void modbusSettingsChanged(int timeoutMs, int retryCount, int retryIntervalMs, bool retryEnabled);
+    void modbusAdvancedSettingsChanged(int unresponsiveThreshold, int pollFrameSampleRate);
     void addressBaseChanged(::modbus::address::AddressBase base);
     void autoCheckUpdateChanged(bool enabled);
     void updateChannelChanged(core::update::UpdateChannel channel);
@@ -77,6 +80,8 @@ signals:
     void linuxCommandCopyRequested(const QString& command);
     void logLevelChanged(int spdlogLevel);
     void openLogFolderRequested();
+    void openConfigFolderRequested();
+    void resetWindowLayoutRequested();
 
 protected:
     void changeEvent(QEvent* event) override;
@@ -157,10 +162,17 @@ private:
     QSpinBox* retryIntervalSpin_ = nullptr;
     SettingsItemRow* addressBaseRow_ = nullptr;
     QComboBox* addressBaseCombo_ = nullptr;
+    QLabel* modbusAdvancedHeaderLabel_ = nullptr;
+    SettingsItemRow* unresponsiveThresholdRow_ = nullptr;
+    QSpinBox* unresponsiveThresholdSpin_ = nullptr;
+    SettingsItemRow* pollFrameSampleRateRow_ = nullptr;
+    QSpinBox* pollFrameSampleRateSpin_ = nullptr;
 
     // Diagnostics subpage controls
     QLabel* logLevelHeaderLabel_ = nullptr;
     SettingsItemRow* openLogFolderRow_ = nullptr;
+    SettingsItemRow* openConfigFolderRow_ = nullptr;
+    SettingsItemRow* resetWindowLayoutRow_ = nullptr;
 
     // Disclaimer subpage controls
     QLabel* disclaimerBodyLabel_ = nullptr;

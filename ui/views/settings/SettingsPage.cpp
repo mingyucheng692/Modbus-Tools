@@ -328,9 +328,41 @@ void SettingsPage::setupModbusSubpage() {
     addressBaseRow_ = addControlRow(QStringLiteral("settingsAddressBaseRow"), addressBaseCombo_);
 
     layout->addWidget(card);
+
+    modbusAdvancedHeaderLabel_ = createSettingsSectionHeader(QString(), page);
+    layout->addWidget(modbusAdvancedHeaderLabel_);
+    auto* advCard = new SettingsGroupCard(page);
+    advCard->setObjectName(QStringLiteral("settingsModbusAdvancedGroupCard"));
+    auto addAdvRow = [advCard](const QString& rowName, QWidget* control) {
+        auto* row = new SettingsItemRow(advCard);
+        row->setObjectName(rowName);
+        row->setRightWidget(control);
+        advCard->addRowWidget(row);
+        return row;
+    };
+    unresponsiveThresholdSpin_ = makeModbusSpin(
+        advCard, QStringLiteral("settingsUnresponsiveThresholdSpin"),
+        config::Modbus::kMinUnresponsiveThreshold, config::Modbus::kMaxUnresponsiveThreshold,
+        1, config::Modbus::kDefaultUnresponsiveThreshold);
+    unresponsiveThresholdRow_ = addAdvRow(QStringLiteral("settingsUnresponsiveThresholdRow"), unresponsiveThresholdSpin_);
+
+    pollFrameSampleRateSpin_ = makeModbusSpin(
+        advCard, QStringLiteral("settingsPollFrameSampleRateSpin"),
+        config::Ui::kMinPollFrameSampleRate, config::Ui::kMaxPollFrameSampleRate,
+        1, config::Ui::kPollFrameSampleRate);
+    pollFrameSampleRateRow_ = addAdvRow(QStringLiteral("settingsPollFrameSampleRateRow"), pollFrameSampleRateSpin_);
+
+    layout->addWidget(advCard);
     layout->addStretch(1);
     subpageStack_->addWidget(page);
     updateRetryInputsEnabled();
+
+    auto emitAdvanced = [this](int) {
+        emit modbusAdvancedSettingsChanged(unresponsiveThresholdSpin_->value(),
+                                           pollFrameSampleRateSpin_->value());
+    };
+    connect(unresponsiveThresholdSpin_, &QSpinBox::valueChanged, this, emitAdvanced);
+    connect(pollFrameSampleRateSpin_, &QSpinBox::valueChanged, this, emitAdvanced);
 
     connect(timeoutSpin_, &QSpinBox::valueChanged, this, [this](int) {
         updateModbusSummary();
@@ -378,17 +410,27 @@ void SettingsPage::setupDiagnosticsSubpage() {
     layout->addWidget(levelCard);
 
     auto* actionCard = new SettingsGroupCard(page);
-    openLogFolderRow_ = new SettingsItemRow(actionCard);
-    openLogFolderRow_->setObjectName(QStringLiteral("settingsOpenLogFolderRow"));
-    openLogFolderRow_->setIcon(common::AppIcon::FileText);
-    openLogFolderRow_->setTrailingIcon(common::AppIcon::ExternalLink);
-    openLogFolderRow_->setClickable(true);
-    actionCard->addRowWidget(openLogFolderRow_);
+    auto addActionRow = [actionCard](const QString& objName, common::AppIcon icon, bool external) {
+        auto* row = new SettingsItemRow(actionCard);
+        row->setObjectName(objName);
+        row->setIcon(icon);
+        if (external) {
+            row->setTrailingIcon(common::AppIcon::ExternalLink);
+        }
+        row->setClickable(true);
+        actionCard->addRowWidget(row);
+        return row;
+    };
+    openLogFolderRow_ = addActionRow(QStringLiteral("settingsOpenLogFolderRow"), common::AppIcon::FileText, true);
+    openConfigFolderRow_ = addActionRow(QStringLiteral("settingsOpenConfigFolderRow"), common::AppIcon::Sliders, true);
+    resetWindowLayoutRow_ = addActionRow(QStringLiteral("settingsResetWindowLayoutRow"), common::AppIcon::RefreshCw, false);
     layout->addWidget(actionCard);
     layout->addStretch(1);
 
     subpageStack_->addWidget(page);
     connect(openLogFolderRow_, &SettingsItemRow::clicked, this, &SettingsPage::openLogFolderRequested);
+    connect(openConfigFolderRow_, &SettingsItemRow::clicked, this, &SettingsPage::openConfigFolderRequested);
+    connect(resetWindowLayoutRow_, &SettingsItemRow::clicked, this, &SettingsPage::resetWindowLayoutRequested);
 }
 
 void SettingsPage::setupDisclaimerSubpage() {
@@ -507,6 +549,14 @@ void SettingsPage::setModbusSettings(const ModbusSettingsSnapshot& settings) {
         retryEnableSwitch_->setChecked(settings.retryEnabled);
         retryCountSpin_->setValue(settings.retryCount);
         retryIntervalSpin_->setValue(settings.retryIntervalMs);
+        if (unresponsiveThresholdSpin_) {
+            const QSignalBlocker b5(unresponsiveThresholdSpin_);
+            unresponsiveThresholdSpin_->setValue(settings.unresponsiveThreshold);
+        }
+        if (pollFrameSampleRateSpin_) {
+            const QSignalBlocker b6(pollFrameSampleRateSpin_);
+            pollFrameSampleRateSpin_->setValue(settings.pollFrameSampleRate);
+        }
     }
     updateRetryInputsEnabled();
     setAddressBase(settings.addressBase);
@@ -628,9 +678,16 @@ void SettingsPage::retranslateHomeAndModbus() {
         addressBaseCombo_->setItemText(0, tr("Offset (0-based)"));
         addressBaseCombo_->setItemText(1, tr("PLC Address (1-based)"));
     }
+    modbusAdvancedHeaderLabel_->setText(tr("Advanced"));
+    unresponsiveThresholdRow_->setTitle(tr("Unresponsive Threshold"));
+    unresponsiveThresholdRow_->setSubtitle(tr("Consecutive timeouts before closing connection (0 = disabled)"));
+    pollFrameSampleRateRow_->setTitle(tr("Poll Frame Sample Rate"));
+    pollFrameSampleRateRow_->setSubtitle(tr("Log 1 of every N polling cycles (1 = log all)"));
 
     logLevelHeaderLabel_->setText(tr("Log Level"));
     openLogFolderRow_->setTitle(tr("Open Log Folder"));
+    openConfigFolderRow_->setTitle(tr("Open Config Folder"));
+    resetWindowLayoutRow_->setTitle(tr("Reset Window Layout"));
 }
 
 void SettingsPage::retranslateRadioPagesAndDisclaimer() {

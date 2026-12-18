@@ -26,6 +26,8 @@ public:
     void setPollingController(PollingController* controller);
     void setPollFramesEnabled(bool enabled) noexcept;
     [[nodiscard]] bool isPollFramesEnabled() const noexcept;
+    void setPollFrameSampleRate(int sampleRate) noexcept;
+    [[nodiscard]] int pollFrameSampleRate() const noexcept { return pollFrameSampleRate_; }
 
     void logConnectionInfo(const QString& message);
     void logRawFrame(ui::common::TrafficDirection direction, const QByteArray& data);
@@ -56,6 +58,7 @@ private:
     PollingController* pollingController_ = nullptr;
     bool pollFramesEnabled_ = false;
 
+    int pollFrameSampleRate_ = config::Ui::kPollFrameSampleRate;
     int pollCyclePhase_ = 0;
     bool sampleCurrentCycle_ = false;
     bool hasActiveCycle_ = false;

@@ -296,6 +296,14 @@ void MainWindow::connectSettingsPageSignals() {
                 settingsController_->setModbusSettings(timeoutMs, retries, retryIntervalMs, retryEnabled);
                 applyModbusSettingsToViews(timeoutMs, retryEnabled ? retries : 0, retryIntervalMs);
             });
+    connect(settingsPage_, &views::settings::SettingsPage::modbusAdvancedSettingsChanged,
+            this, [this](int unresponsiveThreshold, int pollFrameSampleRate) {
+                settingsController_->setUnresponsiveThreshold(unresponsiveThreshold);
+                settingsController_->setPollFrameSampleRate(pollFrameSampleRate);
+                if (modbusView_) {
+                    modbusView_->updateModbusAdvancedSettings(unresponsiveThreshold, pollFrameSampleRate);
+                }
+            });
     connect(settingsPage_, &views::settings::SettingsPage::addressBaseChanged,
             this, [this](::modbus::address::AddressBase base) {
                 settingsController_->setAddressBase(base);
@@ -346,6 +354,15 @@ void MainWindow::connectSettingsPageSignals() {
     connect(settingsPage_, &views::settings::SettingsPage::openLogFolderRequested, this, [this]() {
         QDesktopServices::openUrl(QUrl::fromLocalFile(pathResolver_.resolveLogDir()));
     });
+    connect(settingsPage_, &views::settings::SettingsPage::openConfigFolderRequested, this, [this]() {
+        QDesktopServices::openUrl(QUrl::fromLocalFile(pathResolver_.resolveConfigDir()));
+    });
+    connect(settingsPage_, &views::settings::SettingsPage::resetWindowLayoutRequested, this, [this]() {
+        settingsController_->setMainWindowGeometry(QByteArray());
+        settingsController_->setMainWindowState(QByteArray());
+        showNormal();
+        resize(config::Ui::kMainWindowDefaultWidth, config::Ui::kMainWindowDefaultHeight);
+    });
 }
 
 void MainWindow::syncSettingsPageFromController() {
@@ -360,7 +377,8 @@ void MainWindow::syncSettingsPageFromController() {
     settingsPage_->setLanguage(settingsController_->language());
     settingsPage_->setThemeMode(themeController_->currentMode());
     settingsPage_->setModbusSettings(views::settings::ModbusSettingsSnapshot{
-        timeoutMs, retries, retryIntervalMs, retryEnabled, settingsController_->addressBase()
+        timeoutMs, retries, retryIntervalMs, retryEnabled, settingsController_->addressBase(),
+        settingsController_->unresponsiveThreshold(), settingsController_->pollFrameSampleRate()
     });
     settingsPage_->setAutoCheckUpdate(settingsController_->autoCheckUpdate());
     settingsPage_->setUpdateChannel(settingsController_->updateChannel());

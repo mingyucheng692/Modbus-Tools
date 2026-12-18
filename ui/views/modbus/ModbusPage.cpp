@@ -6,6 +6,7 @@
 #include "common/SettingsKeys.h"
 #include "infra/config/ISettingsService.h"
 #include "../../application/modbus/ModbusPagePresenter.h"
+#include "../../application/modbus/TrafficLogController.h"
 #include "../../common/ThemeUi.h"
 #include "../../widgets/BaseConnectionWidget.h"
 #include "../../widgets/CompactStackedWidget.h"
@@ -84,6 +85,10 @@ void ModbusPage::bindPresenter(ui::application::modbus::ModbusPagePresenter* pre
         ? settingsController_->addressBase()
         : ::modbus::address::AddressBase::Offset0Based;
     updateAddressBase(addrBase);
+    if (settingsController_) {
+        updateModbusAdvancedSettings(settingsController_->unresponsiveThreshold(),
+                                     settingsController_->pollFrameSampleRate());
+    }
     setProtocolType(ui::application::modbus::modeDescriptor(currentMode_).protocolType);
 }
 
@@ -348,7 +353,25 @@ void ModbusPage::showStatusMessage(const QString& message, bool isError) {
 
 void ModbusPage::updateModbusSettings(int timeoutMs, int retries, int retryIntervalMs) {
     if (pagePresenter_) {
-        pagePresenter_->updateSettings({std::chrono::milliseconds(timeoutMs), retries, std::chrono::milliseconds(retryIntervalMs)});
+        auto params = pagePresenter_->timingParams();
+        params.timeout = std::chrono::milliseconds(timeoutMs);
+        params.retryCount = retries;
+        params.retryInterval = std::chrono::milliseconds(retryIntervalMs);
+        pagePresenter_->updateSettings(params);
+    }
+}
+
+void ModbusPage::updateModbusAdvancedSettings(int unresponsiveThreshold, int pollFrameSampleRate) {
+    if (pagePresenter_) {
+        auto params = pagePresenter_->timingParams();
+        params.unresponsiveThreshold = unresponsiveThreshold;
+        pagePresenter_->updateSettings(params);
+        if (auto* logCtrl = pagePresenter_->trafficLogController()) {
+            logCtrl->setPollFrameSampleRate(pollFrameSampleRate);
+        }
+    }
+    if (telemetryWidget_) {
+        telemetryWidget_->setPollFrameSampleRate(pollFrameSampleRate);
     }
 }
 

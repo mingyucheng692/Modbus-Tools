@@ -45,6 +45,36 @@ void SettingsController::setAddressBase(modbus::address::AddressBase base) {
     settingsService_->setValue(kModbusAddressBase, static_cast<int>(base));
 }
 
+int SettingsController::unresponsiveThreshold() const {
+    const QVariant v = settingsService_->value(kModbusUnresponsiveThreshold);
+    const int raw = v.isValid() ? v.toInt() : config::Modbus::kDefaultUnresponsiveThreshold;
+    return qBound(config::Modbus::kMinUnresponsiveThreshold,
+                  raw,
+                  config::Modbus::kMaxUnresponsiveThreshold);
+}
+
+void SettingsController::setUnresponsiveThreshold(int threshold) {
+    settingsService_->setValue(kModbusUnresponsiveThreshold,
+                               qBound(config::Modbus::kMinUnresponsiveThreshold,
+                                      threshold,
+                                      config::Modbus::kMaxUnresponsiveThreshold));
+}
+
+int SettingsController::pollFrameSampleRate() const {
+    const QVariant v = settingsService_->value(kModbusPollFrameSampleRate);
+    const int raw = v.isValid() ? v.toInt() : config::Ui::kPollFrameSampleRate;
+    return qBound(config::Ui::kMinPollFrameSampleRate,
+                  raw,
+                  config::Ui::kMaxPollFrameSampleRate);
+}
+
+void SettingsController::setPollFrameSampleRate(int sampleRate) {
+    settingsService_->setValue(kModbusPollFrameSampleRate,
+                               qBound(config::Ui::kMinPollFrameSampleRate,
+                                      sampleRate,
+                                      config::Ui::kMaxPollFrameSampleRate));
+}
+
 bool SettingsController::autoCheckUpdate() const {
     if (settingsService_->contains(kAppUpdateAutoCheck)) {
         return settingsService_->value(kAppUpdateAutoCheck).toBool();

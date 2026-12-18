@@ -30,6 +30,7 @@ struct ModbusTimingParams {
     std::chrono::milliseconds timeout{config::Modbus::kDefaultTimeoutMs};
     int retryCount = config::Modbus::kDefaultRetryCount;
     std::chrono::milliseconds retryInterval{config::Modbus::kDefaultRetryIntervalMs};
+    int unresponsiveThreshold = config::Modbus::kDefaultUnresponsiveThreshold;
 };
 
 enum class RequestKind {

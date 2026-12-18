@@ -100,6 +100,8 @@ void SettingsService::initializeDefaults() {
     defaults_.insert(kModbusRetryIntervalMs, ::config::Modbus::kDefaultRetryIntervalMs);
     defaults_.insert(kModbusRetryEnabled, ::config::Modbus::kDefaultRetryEnabled);
     defaults_.insert(kModbusAddressBase, 0);
+    defaults_.insert(kModbusUnresponsiveThreshold, ::config::Modbus::kDefaultUnresponsiveThreshold);
+    defaults_.insert(kModbusPollFrameSampleRate, ::config::Ui::kPollFrameSampleRate);
 
     defaults_.insert(kFrameAnalyzerStartAddr, ::config::Modbus::kDefaultStandardStartAddress);
     defaults_.insert(kFrameAnalyzerDecodeType, 0);
