@@ -8,6 +8,7 @@
 #include <optional>
 
 #include "modbus/base/ModbusAddressMapping.h"
+#include "update/UpdateChecker.h"
 
 namespace infra::config {
 class ISettingsService;
@@ -32,8 +33,11 @@ public:
     void setAddressBase(modbus::address::AddressBase base);
 
     // Update Settings
-    QString updateCheckFrequency() const;
-    void setUpdateCheckFrequency(const QString& frequency);
+    [[nodiscard]] bool autoCheckUpdate() const;
+    void setAutoCheckUpdate(bool enabled);
+
+    [[nodiscard]] update::UpdateChannel updateChannel() const;
+    void setUpdateChannel(update::UpdateChannel channel);
 
     QString lastUpdateCheckUtc() const;
     void setLastUpdateCheckUtc(const QString& utcTime);

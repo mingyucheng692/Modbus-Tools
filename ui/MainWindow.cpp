@@ -302,9 +302,16 @@ void MainWindow::connectSettingsPageSignals() {
                 settingsController_->setAddressBase(base);
                 applyAddressBaseToViews(base);
             });
-    connect(settingsPage_, &views::settings::SettingsPage::updateCheckFrequencyChanged,
-            this, [this](const QString& freq) {
-                settingsController_->setUpdateCheckFrequency(freq);
+    connect(settingsPage_, &views::settings::SettingsPage::autoCheckUpdateChanged,
+            this, [this](bool enabled) {
+                settingsController_->setAutoCheckUpdate(enabled);
+            });
+    connect(settingsPage_, &views::settings::SettingsPage::updateChannelChanged,
+            this, [this](core::update::UpdateChannel channel) {
+                settingsController_->setUpdateChannel(channel);
+                if (updateCoordinator_) {
+                    updateCoordinator_->onUpdateChannelChanged();
+                }
             });
     connect(settingsPage_, &views::settings::SettingsPage::checkForUpdatesRequested, this, [this]() {
         if (appLifecycleCoordinator_) {
@@ -356,7 +363,8 @@ void MainWindow::syncSettingsPageFromController() {
     settingsPage_->setModbusSettings(views::settings::ModbusSettingsSnapshot{
         timeoutMs, retries, retryIntervalMs, retryEnabled, settingsController_->addressBase()
     });
-    settingsPage_->setUpdateCheckFrequency(settingsController_->updateCheckFrequency());
+    settingsPage_->setAutoCheckUpdate(settingsController_->autoCheckUpdate());
+    settingsPage_->setUpdateChannel(settingsController_->updateChannel());
     settingsPage_->setLogLevel(static_cast<int>(logging::GetLogLevel()));
 }
 

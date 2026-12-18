@@ -290,3 +290,51 @@ TEST(SettingsService, CompositeKeysMatchReusableGroupFlatConstantsAndMigrationCo
     EXPECT_FALSE(service.contains(makeKey(QLatin1StringView(groups::kNetworkServerTraffic), QLatin1StringView(suffixes::kLegacyShowTx))));
     EXPECT_FALSE(service.contains(makeKey(QLatin1StringView(groups::kNetworkUdpTraffic), QLatin1StringView(suffixes::kLegacyShowSys))));
 }
+
+TEST(SettingsService, MigratesLegacyUpdateFrequencyOnDiskAndRemovesObsoleteKey)
+{
+    using namespace core::common::settings_keys;
+
+    // 1. "never" -> autoCheckUpdate=false and removes legacy key from config.ini.
+    {
+        QTemporaryDir sandbox;
+        ASSERT_TRUE(sandbox.isValid());
+        infra::platform::PathResolver pathResolver = makeIsolatedResolver(sandbox.path());
+        ConfigFileGuard guard(pathResolver.resolveConfigDir());
+        {
+            QSettings writer(guard.path(), QSettings::IniFormat);
+            writer.setValue(QString::fromLatin1(legacy::kAppUpdateCheckFrequency), QStringLiteral("never"));
+        }
+
+        infra::config::SettingsService service(pathResolver);
+        EXPECT_FALSE(service.value(QString::fromLatin1(kAppUpdateAutoCheck)).toBool());
+        EXPECT_EQ(service.value(QString::fromLatin1(kAppUpdateChannel)).toString(),
+                  QStringLiteral("stable"));
+        EXPECT_FALSE(service.contains(QString::fromLatin1(legacy::kAppUpdateCheckFrequency)));
+
+        QSettings reader(guard.path(), QSettings::IniFormat);
+        EXPECT_TRUE(reader.contains(QString::fromLatin1(kAppUpdateAutoCheck)));
+        EXPECT_FALSE(reader.value(QString::fromLatin1(kAppUpdateAutoCheck)).toBool());
+        EXPECT_FALSE(reader.contains(QString::fromLatin1(legacy::kAppUpdateCheckFrequency)));
+    }
+
+    // 2. "weekly" -> autoCheckUpdate=true and removes legacy key from config.ini.
+    {
+        QTemporaryDir sandbox;
+        ASSERT_TRUE(sandbox.isValid());
+        infra::platform::PathResolver pathResolver = makeIsolatedResolver(sandbox.path());
+        ConfigFileGuard guard(pathResolver.resolveConfigDir());
+        {
+            QSettings writer(guard.path(), QSettings::IniFormat);
+            writer.setValue(QString::fromLatin1(legacy::kAppUpdateCheckFrequency), QStringLiteral("weekly"));
+        }
+
+        infra::config::SettingsService service(pathResolver);
+        EXPECT_TRUE(service.value(QString::fromLatin1(kAppUpdateAutoCheck)).toBool());
+        EXPECT_FALSE(service.contains(QString::fromLatin1(legacy::kAppUpdateCheckFrequency)));
+
+        QSettings reader(guard.path(), QSettings::IniFormat);
+        EXPECT_TRUE(reader.value(QString::fromLatin1(kAppUpdateAutoCheck)).toBool());
+        EXPECT_FALSE(reader.contains(QString::fromLatin1(legacy::kAppUpdateCheckFrequency)));
+    }
+}

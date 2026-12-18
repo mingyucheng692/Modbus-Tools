@@ -147,6 +147,39 @@ TEST(SettingsPageTest, DiagnosticsAndAboutCardsHandleLogLevelFallbackAndActions)
     EXPECT_TRUE(aboutHtml.contains(QStringLiteral("issues")));
 }
 
+TEST(SettingsPageTest, UpdatesCardControlsAutoCheckAndChannelWithSignalIsolation) {
+    SettingsPage page;
+    auto* autoCheck = page.findChild<QCheckBox*>(QStringLiteral("settingsAutoCheckUpdateCheck"));
+    auto* channelCombo = page.findChild<QComboBox*>(QStringLiteral("settingsUpdateChannelCombo"));
+    ASSERT_NE(autoCheck, nullptr);
+    ASSERT_NE(channelCombo, nullptr);
+
+    QSignalSpy autoSpy(&page, &SettingsPage::autoCheckUpdateChanged);
+    QSignalSpy channelSpy(&page, &SettingsPage::updateChannelChanged);
+
+    page.setAutoCheckUpdate(false);
+    page.setUpdateChannel(core::update::UpdateChannel::Prerelease);
+    EXPECT_EQ(autoSpy.count(), 0);
+    EXPECT_EQ(channelSpy.count(), 0);
+    EXPECT_FALSE(autoCheck->isChecked());
+    EXPECT_EQ(channelCombo->currentData().toInt(), static_cast<int>(core::update::UpdateChannel::Prerelease));
+
+    autoCheck->setChecked(true);
+    ASSERT_EQ(autoSpy.count(), 1);
+    EXPECT_TRUE(autoSpy.takeFirst().at(0).toBool());
+
+    const int stableIdx = channelCombo->findData(static_cast<int>(core::update::UpdateChannel::Stable));
+    ASSERT_GE(stableIdx, 0);
+    channelCombo->setCurrentIndex(stableIdx);
+    ASSERT_EQ(channelSpy.count(), 1);
+    EXPECT_EQ(channelSpy.takeFirst().at(0).value<core::update::UpdateChannel>(),
+              core::update::UpdateChannel::Stable);
+
+    page.retranslateUi();
+    EXPECT_EQ(channelCombo->currentData().toInt(), static_cast<int>(core::update::UpdateChannel::Stable));
+    EXPECT_EQ(channelSpy.count(), 0);
+}
+
 TEST(SettingsPageTest, UpdatesCardRendersAllPlatformInlinePhasesWithoutClipboardAccess) {
     SettingsPage page;
     auto* checkBtn = page.findChild<QPushButton*>(QStringLiteral("settingsCheckUpdatesBtn"));
@@ -195,13 +228,16 @@ TEST(SettingsPageTest, UpdatesCardRendersAllPlatformInlinePhasesWithoutClipboard
     updateNowBtn->click();
     EXPECT_EQ(startSpy.count(), 1);
 
-    // Downloading -> disables Check Now, shows progress + cancel.
+    // Downloading -> disables Check Now and Channel combo, shows progress + cancel.
     UpdateInlineState dl = winAvail;
     dl.phase = UpdateInlinePhase::Downloading;
     dl.progressPercent = 42;
     dl.canCheckNow = false;
     page.setUpdateState(dl);
+    auto* channelCombo = page.findChild<QComboBox*>(QStringLiteral("settingsUpdateChannelCombo"));
+    ASSERT_NE(channelCombo, nullptr);
     EXPECT_FALSE(checkBtn->isEnabled());
+    EXPECT_FALSE(channelCombo->isEnabled());
     EXPECT_FALSE(progressBar->isHidden());
     EXPECT_EQ(progressBar->value(), 42);
     EXPECT_FALSE(cancelBtn->isHidden());

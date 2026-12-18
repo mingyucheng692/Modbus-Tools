@@ -255,14 +255,18 @@ void SettingsPage::setupUpdatesCard(QVBoxLayout* parentLayout) {
     form->setContentsMargins(0, 0, 0, 0);
     form->setSpacing(8);
 
-    updateFreqLabel_ = new QLabel(cards_[2]);
-    updateFreqCombo_ = new QComboBox(cards_[2]);
-    updateFreqCombo_->setObjectName(QStringLiteral("settingsUpdateFreqCombo"));
-    updateFreqCombo_->addItem(QString(), QString::fromLatin1(config::App::kUpdateCheckStartup));
-    updateFreqCombo_->addItem(QString(), QString::fromLatin1(config::App::kUpdateCheckWeekly));
-    updateFreqCombo_->addItem(QString(), QString::fromLatin1(config::App::kUpdateCheckMonthly));
-    updateFreqCombo_->addItem(QString(), QString::fromLatin1(config::App::kUpdateCheckNever));
-    form->addRow(updateFreqLabel_, updateFreqCombo_);
+    autoCheckUpdateLabel_ = new QLabel(cards_[2]);
+    autoCheckUpdateCheck_ = new QCheckBox(cards_[2]);
+    autoCheckUpdateCheck_->setObjectName(QStringLiteral("settingsAutoCheckUpdateCheck"));
+    autoCheckUpdateCheck_->setChecked(true);
+    form->addRow(autoCheckUpdateLabel_, autoCheckUpdateCheck_);
+
+    updateChannelLabel_ = new QLabel(cards_[2]);
+    updateChannelCombo_ = new QComboBox(cards_[2]);
+    updateChannelCombo_->setObjectName(QStringLiteral("settingsUpdateChannelCombo"));
+    updateChannelCombo_->addItem(QString(), static_cast<int>(core::update::UpdateChannel::Stable));
+    updateChannelCombo_->addItem(QString(), static_cast<int>(core::update::UpdateChannel::Prerelease));
+    form->addRow(updateChannelLabel_, updateChannelCombo_);
     body->addLayout(form);
 
     auto* checkRow = new QHBoxLayout();
@@ -278,9 +282,11 @@ void SettingsPage::setupUpdatesCard(QVBoxLayout* parentLayout) {
     setupUpdateInlineArea(body);
     parentLayout->addWidget(cards_[2]);
 
-    connect(updateFreqCombo_, &QComboBox::currentIndexChanged, this, [this](int index) {
+    connect(autoCheckUpdateCheck_, &QCheckBox::toggled, this, &SettingsPage::autoCheckUpdateChanged);
+    connect(updateChannelCombo_, &QComboBox::currentIndexChanged, this, [this](int index) {
         if (index >= 0) {
-            emit updateCheckFrequencyChanged(updateFreqCombo_->itemData(index).toString());
+            emit updateChannelChanged(static_cast<core::update::UpdateChannel>(
+                updateChannelCombo_->itemData(index).toInt()));
         }
     });
     connect(checkUpdatesBtn_, &QPushButton::clicked, this, &SettingsPage::checkForUpdatesRequested);
@@ -476,13 +482,21 @@ void SettingsPage::setAddressBase(::modbus::address::AddressBase base) {
     }
 }
 
-void SettingsPage::setUpdateCheckFrequency(const QString& frequency) {
-    if (!updateFreqCombo_) {
+void SettingsPage::setAutoCheckUpdate(bool enabled) {
+    if (!autoCheckUpdateCheck_) {
         return;
     }
-    const QSignalBlocker blocker(updateFreqCombo_);
-    const int idx = updateFreqCombo_->findData(frequency);
-    updateFreqCombo_->setCurrentIndex(idx >= 0 ? idx : 0);
+    const QSignalBlocker blocker(autoCheckUpdateCheck_);
+    autoCheckUpdateCheck_->setChecked(enabled);
+}
+
+void SettingsPage::setUpdateChannel(core::update::UpdateChannel channel) {
+    if (!updateChannelCombo_) {
+        return;
+    }
+    const QSignalBlocker blocker(updateChannelCombo_);
+    const int idx = updateChannelCombo_->findData(static_cast<int>(channel));
+    updateChannelCombo_->setCurrentIndex(idx >= 0 ? idx : 0);
 }
 
 void SettingsPage::setUpdateState(const application::UpdateInlineState& state) {
@@ -529,6 +543,9 @@ void SettingsPage::renderUpdateState() {
 
     if (checkUpdatesBtn_) {
         checkUpdatesBtn_->setEnabled(updateState_.canCheckNow);
+    }
+    if (updateChannelCombo_) {
+        updateChannelCombo_->setEnabled(updateState_.canCheckNow);
     }
     if (lastCheckLabel_) {
         lastCheckLabel_->setText(tr("Last checked: %1").arg(
@@ -659,13 +676,12 @@ void SettingsPage::retranslateGeneralAndModbus() {
 
 void SettingsPage::retranslateUpdatesAndDiagnostics() {
     updatesTitleLabel_->setText(tr("Updates"));
-    updateFreqLabel_->setText(tr("Check Frequency:"));
+    autoCheckUpdateLabel_->setText(tr("Auto-Check on Startup:"));
+    updateChannelLabel_->setText(tr("Update Channel:"));
     {
-        const QSignalBlocker blocker(updateFreqCombo_);
-        updateFreqCombo_->setItemText(0, tr("Every Startup"));
-        updateFreqCombo_->setItemText(1, tr("Weekly"));
-        updateFreqCombo_->setItemText(2, tr("Monthly"));
-        updateFreqCombo_->setItemText(3, tr("Disable Update Check"));
+        const QSignalBlocker blocker(updateChannelCombo_);
+        updateChannelCombo_->setItemText(0, tr("Stable"));
+        updateChannelCombo_->setItemText(1, tr("Pre-release"));
     }
     checkUpdatesBtn_->setText(tr("Check for Updates"));
     updateNowBtn_->setText(tr("Update Main Program"));

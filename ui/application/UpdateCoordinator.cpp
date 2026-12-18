@@ -99,6 +99,23 @@ void UpdateCoordinator::refreshIndicators() {
     view_->setUpdateState(currentState_);
 }
 
+void UpdateCoordinator::onUpdateChannelChanged() {
+    if (isBusyPhase()) {
+        return;
+    }
+    updateAvailable_ = false;
+    pendingUpdateInfo_ = {};
+    pendingTaskFile_.clear();
+    checkingUpdateManually_ = false;
+
+    UpdateInlineState idle;
+    idle.phase = UpdateInlinePhase::Idle;
+    idle.lastCheckUtc = settingsController_->lastUpdateCheckUtc();
+    idle.canCheckNow = true;
+    currentState_ = std::move(idle);
+    refreshIndicators();
+}
+
 void UpdateCoordinator::startSilentUpdate() {
     if (!updateAvailable_ || pendingUpdateInfo_.updateOnlyUrl.isEmpty() || !updateManager_ ||
         updateManager_->installMode() != core::update::UpdateInstallMode::AutomaticInstaller ||
@@ -231,32 +248,16 @@ void UpdateCoordinator::performUpdateCheck(bool manual) {
     const QString nowUtc = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
     settingsController_->setLastUpdateCheckUtc(nowUtc);
     currentState_.lastCheckUtc = nowUtc;
+    updateChecker_->setChannel(settingsController_->updateChannel());
     updateChecker_->checkForUpdates();
 }
 
 bool UpdateCoordinator::shouldAutoCheckUpdates() const {
-    const QString freq = settingsController_->updateCheckFrequency();
-    if (freq == config::App::kUpdateCheckNever) {
-        SPDLOG_INFO("UpdateCoordinator: Auto update check skipped because frequency is set to 'never'.");
-        return false;
+    const bool enabled = settingsController_->autoCheckUpdate();
+    if (!enabled) {
+        SPDLOG_INFO("UpdateCoordinator: Auto update check skipped because autoCheckUpdate is disabled.");
     }
-    if (freq == config::App::kUpdateCheckStartup) {
-        return true;
-    }
-
-    const QDateTime lastCheck = QDateTime::fromString(settingsController_->lastUpdateCheckUtc(), Qt::ISODate);
-    if (!lastCheck.isValid()) {
-        return true;
-    }
-
-    const qint64 days = lastCheck.daysTo(QDateTime::currentDateTimeUtc());
-    if (freq == config::App::kUpdateCheckWeekly) {
-        return days >= 7;
-    }
-    if (freq == config::App::kUpdateCheckMonthly) {
-        return days >= 30;
-    }
-    return true;
+    return enabled;
 }
 
 void UpdateCoordinator::handleUpdateAvailable(const core::update::UpdateInfo& info) {

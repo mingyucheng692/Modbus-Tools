@@ -48,6 +48,55 @@ TEST(UpdateCheckerPrereleaseGate, RestoresEnvironmentAfterTests)
     SUCCEED();
 }
 
+TEST(UpdateCheckerPrereleaseGate, ChannelSettingControlsPrereleaseWhenEnvUnsetAndEnvOverrides)
+{
+    using core::update::UpdateChannel;
+    using core::update::UpdateChecker;
+
+    qunsetenv("MODBUS_TOOLS_PRERELEASE");
+    EXPECT_FALSE(UpdateChecker::resolveIncludePrerelease(UpdateChannel::Stable));
+    EXPECT_TRUE(UpdateChecker::resolveIncludePrerelease(UpdateChannel::Prerelease));
+    EXPECT_EQ(core::update::updateChannelFromKey(QStringLiteral("prerelease")), UpdateChannel::Prerelease);
+    EXPECT_EQ(core::update::updateChannelFromKey(QStringLiteral("unknown")), UpdateChannel::Stable);
+
+    qputenv("MODBUS_TOOLS_PRERELEASE", "0");
+    EXPECT_FALSE(UpdateChecker::resolveIncludePrerelease(UpdateChannel::Prerelease));
+
+    qputenv("MODBUS_TOOLS_PRERELEASE", "1");
+    EXPECT_TRUE(UpdateChecker::resolveIncludePrerelease(UpdateChannel::Stable));
+    qunsetenv("MODBUS_TOOLS_PRERELEASE");
+}
+
+TEST(UpdateCheckerPayloadHandling, SetChannelSelectsOrSkipsPrereleasesDynamically)
+{
+    qunsetenv("MODBUS_TOOLS_PRERELEASE");
+    const QByteArray payload = QByteArrayLiteral(R"([
+        {
+            "tag_name": "v99.0.0-rc1",
+            "html_url": "https://example.invalid/releases/v99.0.0-rc1",
+            "draft": false,
+            "prerelease": true,
+            "assets": []
+        }
+    ])");
+
+    core::update::UpdateChecker checker;
+    QSignalSpy availableSpy(&checker, &core::update::UpdateChecker::updateAvailable);
+    QSignalSpy noUpdateSpy(&checker, &core::update::UpdateChecker::noUpdateAvailable);
+
+    checker.setChannel(core::update::UpdateChannel::Stable);
+    checker.handleReleasesPayload(payload);
+    EXPECT_EQ(availableSpy.count(), 0);
+    EXPECT_EQ(noUpdateSpy.count(), 1);
+
+    availableSpy.clear();
+    noUpdateSpy.clear();
+    checker.setChannel(core::update::UpdateChannel::Prerelease);
+    checker.handleReleasesPayload(payload);
+    EXPECT_EQ(availableSpy.count(), 1);
+    EXPECT_EQ(noUpdateSpy.count(), 0);
+}
+
 TEST(UpdateCheckerAssetSelection, WindowsLayoutKeepsDedicatedUpdateOnlyAndSetupContracts)
 {
     const auto layout = core::update::release_asset::layoutForPackage(

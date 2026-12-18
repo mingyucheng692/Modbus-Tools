@@ -264,11 +264,10 @@ if(WIN32 AND CMAKE_BUILD_TYPE STREQUAL "Release" AND MODBUS_TOOLS_UPDATER_SHA256
         "-DMODBUS_TOOLS_UPDATER_SHA256=<hash> (two-stage release build).")
 endif()
 
-# Update checks always query the full releases list; the prerelease filter is
-# applied at runtime via the MODBUS_TOOLS_PRERELEASE environment variable (see
-# core::update::UpdateChecker::includePrereleaseOptIn()), replacing the retired
-# MODBUS_TOOLS_INCLUDE_PRERELEASE compile-time option so that the channel
-# choice is no longer permanently burned into the binary.
+# Update checks query GitHub releases; the prerelease filter combines the
+# persisted app/updateChannel setting with MODBUS_TOOLS_PRERELEASE env override
+# (see core::update::UpdateChecker::resolveIncludePrerelease()), replacing the
+# retired MODBUS_TOOLS_INCLUDE_PRERELEASE compile-time option.
 set(MODBUS_TOOLS_RELEASES_API_URL "https://api.github.com/repos/mingyucheng692/Modbus-Tools/releases")
 set(MODBUS_TOOLS_RELEASES_PAGE_URL "https://github.com/mingyucheng692/Modbus-Tools/releases")
 

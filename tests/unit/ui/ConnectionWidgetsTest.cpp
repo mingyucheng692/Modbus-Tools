@@ -518,7 +518,7 @@ TEST(ConnectionWidgets, MainWindow_AllFivePages_ZeroOverlapAtMinimumDimensions) 
     infra::platform::PathResolver resolver(sandbox.path());
     tests::mocks::FakeSettingsService settings;
     settings.setValue(QStringLiteral("app/disclaimerAccepted"), true);
-    settings.setValue(QStringLiteral("app/updateCheckFrequency"), QStringLiteral("never"));
+    settings.setValue(QStringLiteral("app/autoCheckUpdate"), false);
     settings.setValue(QStringLiteral("app/language"), QStringLiteral("en_US"));
     ui::common::ThemeController theme(settings);
     ui::MainWindow window(&settings, &theme, resolver);

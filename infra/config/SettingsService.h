@@ -33,6 +33,7 @@ public:
 private:
     void initializeDefaults();
     void load();
+    void migrateLegacyKeys();
     void scheduleSync();
 
     QHash<QString, QVariant> defaults_;

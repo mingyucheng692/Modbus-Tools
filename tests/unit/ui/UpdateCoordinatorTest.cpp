@@ -4,6 +4,7 @@
 
 #include "../../../core/Config.h"
 #include "../../../core/common/SettingsController.h"
+#include "../../../core/common/SettingsKeys.h"
 #include "../../../ui/application/UpdateCoordinator.h"
 #include "../../mocks/UiTestDoubles.h"
 
@@ -45,13 +46,26 @@ TEST_F(UpdateCoordinatorTest, ManualCheckTransitionsToCheckingAndBlocksReentry) 
     EXPECT_EQ(updateChecker_.checkForUpdatesCallCount, 1);
 }
 
-TEST_F(UpdateCoordinatorTest, AutoCheckSkipsWhenFrequencyIsNever) {
-    settingsController_->setUpdateCheckFrequency(config::App::kUpdateCheckNever);
+TEST_F(UpdateCoordinatorTest, AutoCheckSkipsWhenDisabledAndLegacyReadsFallback) {
+    settingsController_->setAutoCheckUpdate(false);
 
     coordinator_->triggerAutoCheckIfNeeded();
 
     EXPECT_EQ(updateChecker_.checkForUpdatesCallCount, 0);
     EXPECT_TRUE(settingsController_->lastUpdateCheckUtc().isEmpty());
+
+    // Read-only legacy fallback when FakeSettingsService only holds old key.
+    tests::mocks::FakeSettingsService legacyNeverSettings;
+    legacyNeverSettings.setValue(QString::fromLatin1(core::common::settings_keys::legacy::kAppUpdateCheckFrequency),
+                                 QStringLiteral("never"));
+    const core::common::SettingsController legacyNeverCtrl(&legacyNeverSettings);
+    EXPECT_FALSE(legacyNeverCtrl.autoCheckUpdate());
+
+    tests::mocks::FakeSettingsService legacyWeeklySettings;
+    legacyWeeklySettings.setValue(QString::fromLatin1(core::common::settings_keys::legacy::kAppUpdateCheckFrequency),
+                                  QStringLiteral("weekly"));
+    const core::common::SettingsController legacyWeeklyCtrl(&legacyWeeklySettings);
+    EXPECT_TRUE(legacyWeeklyCtrl.autoCheckUpdate());
 }
 
 TEST_F(UpdateCoordinatorTest, WindowsAutoInstallLifecycleWaitsForUserInstallClickBeforeQuit) {
@@ -103,8 +117,10 @@ TEST_F(UpdateCoordinatorTest, WindowsAutoInstallLifecycleWaitsForUserInstallClic
 }
 
 TEST_F(UpdateCoordinatorTest, ManualRecheckAfterAvailableQueriesFreshAndClearsIndicatorWhenUpToDate) {
-    settingsController_->setUpdateCheckFrequency(config::App::kUpdateCheckStartup);
+    settingsController_->setAutoCheckUpdate(true);
+    settingsController_->setUpdateChannel(core::update::UpdateChannel::Prerelease);
     coordinator_->triggerAutoCheckIfNeeded();
+    EXPECT_EQ(updateChecker_.channel(), core::update::UpdateChannel::Prerelease);
     updateChecker_.emitUpdateAvailable(QStringLiteral("1.0.0"),
                                        QStringLiteral("1.1.0"),
                                        QStringLiteral("https://example.com/update-only.exe"),
@@ -252,6 +268,44 @@ TEST_F(UpdateCoordinatorTest, DownloadAndLaunchFailuresSurfaceInlineError) {
     EXPECT_EQ(requestQuitCallCount, 0);
     EXPECT_EQ(view_.lastUpdateState.phase, UpdateInlinePhase::Error);
     EXPECT_EQ(view_.lastUpdateState.statusMessage, QStringLiteral("Elevation denied"));
+}
+
+TEST_F(UpdateCoordinatorTest, ChannelChangeResetsStaleAvailableStateAndIgnoresBusyPhase) {
+    coordinator_->checkForUpdates();
+    updateChecker_.emitUpdateAvailable(QStringLiteral("1.0.0"),
+                                       QStringLiteral("1.1.0"),
+                                       QStringLiteral("https://example.com/update-only.exe"),
+                                       QStringLiteral("sha256"),
+                                       QStringLiteral("https://example.com/checksums.txt"),
+                                       QStringLiteral("https://example.com/setup.exe"),
+                                       QStringLiteral("https://example.com/releases"),
+                                       core::update::UpdateGuidance::AutomaticInstaller);
+    ASSERT_TRUE(coordinator_->updateAvailable());
+    ASSERT_TRUE(view_.updateIndicatorVisible);
+    ASSERT_EQ(view_.lastUpdateState.phase, UpdateInlinePhase::Available);
+
+    // Switching channels clears stale availability & badge from previous channel.
+    coordinator_->onUpdateChannelChanged();
+    EXPECT_FALSE(coordinator_->updateAvailable());
+    EXPECT_FALSE(view_.updateIndicatorVisible);
+    EXPECT_EQ(view_.lastUpdateState.phase, UpdateInlinePhase::Idle);
+    EXPECT_TRUE(view_.lastUpdateState.canCheckNow);
+
+    // Switching channels while Downloading does not clobber active transfer.
+    coordinator_->checkForUpdates();
+    updateChecker_.emitUpdateAvailable(QStringLiteral("1.0.0"),
+                                       QStringLiteral("1.1.0"),
+                                       QStringLiteral("https://example.com/update-only.exe"),
+                                       QStringLiteral("sha256"),
+                                       QStringLiteral("https://example.com/checksums.txt"),
+                                       QStringLiteral("https://example.com/setup.exe"),
+                                       QStringLiteral("https://example.com/releases"),
+                                       core::update::UpdateGuidance::AutomaticInstaller);
+    coordinator_->startSilentUpdate();
+    ASSERT_EQ(view_.lastUpdateState.phase, UpdateInlinePhase::Downloading);
+    coordinator_->onUpdateChannelChanged();
+    EXPECT_EQ(view_.lastUpdateState.phase, UpdateInlinePhase::Downloading);
+    EXPECT_FALSE(view_.lastUpdateState.canCheckNow);
 }
 
 } // namespace

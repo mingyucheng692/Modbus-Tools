@@ -11,10 +11,8 @@ struct App {
     static constexpr char kLocaleEn[] = "en_US";
     static constexpr char kLocaleZhCn[] = "zh_CN";
     static constexpr char kLocaleZhTw[] = "zh_TW";
-    static constexpr char kUpdateCheckStartup[] = "startup";
-    static constexpr char kUpdateCheckWeekly[] = "weekly";
-    static constexpr char kUpdateCheckMonthly[] = "monthly";
-    static constexpr char kUpdateCheckNever[] = "never";
+    static constexpr char kUpdateChannelStable[] = "stable";
+    static constexpr char kUpdateChannelPrerelease[] = "prerelease";
 };
 
 struct Settings {

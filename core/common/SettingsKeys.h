@@ -66,10 +66,16 @@ inline constexpr char kLegacyShowSys[]       = "showSys";
     return QStringLiteral("%1/%2").arg(group, suffix);
 }
 
+namespace legacy {
+// Read-only legacy migration only; never write these keys.
+inline constexpr char kAppUpdateCheckFrequency[] = "app/updateCheckFrequency";
+} // namespace legacy
+
 inline constexpr char kAppLanguage[] = "app/language";
 inline constexpr char kAppThemeMode[] = "app/themeMode";
 inline constexpr char kAppNavigationCollapsed[] = "app/navigationCollapsed";
-inline constexpr char kAppUpdateCheckFrequency[] = "app/updateCheckFrequency";
+inline constexpr char kAppUpdateAutoCheck[] = "app/autoCheckUpdate";
+inline constexpr char kAppUpdateChannel[] = "app/updateChannel";
 inline constexpr char kAppUpdateLastCheckUtc[] = "app/updateLastCheckUtc";
 inline constexpr char kAppDisclaimerAccepted[] = "app/disclaimerAccepted";
 inline constexpr char kAppMainWindowGeometry[] = "app/mainWindowGeometry";

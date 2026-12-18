@@ -41,6 +41,24 @@ namespace {
 
 namespace core::update {
 
+QString updateChannelToKey(UpdateChannel channel) noexcept {
+    switch (channel) {
+    case UpdateChannel::Prerelease:
+        return QString::fromLatin1(config::App::kUpdateChannelPrerelease);
+    case UpdateChannel::Stable:
+    default:
+        return QString::fromLatin1(config::App::kUpdateChannelStable);
+    }
+}
+
+UpdateChannel updateChannelFromKey(const QString& key) noexcept {
+    const QString normalized = key.trimmed();
+    if (normalized.compare(QLatin1StringView(config::App::kUpdateChannelPrerelease), Qt::CaseInsensitive) == 0) {
+        return UpdateChannel::Prerelease;
+    }
+    return UpdateChannel::Stable;
+}
+
 UpdateChecker::UpdateChecker(QObject* parent)
     : QObject(parent),
       networkManager_(new QNetworkAccessManager(this)) {
@@ -52,7 +70,12 @@ void UpdateChecker::checkForUpdates() {
         return;
     }
 
-    SPDLOG_INFO("UpdateChecker: Checking for updates at {}", MODBUS_TOOLS_RELEASES_API_URL);
+    const UpdateChannel requestChannel = channel_;
+    const bool includePrerelease = resolveIncludePrerelease(requestChannel);
+    SPDLOG_INFO("UpdateChecker: Checking for updates at {} (channel={}, includePrerelease={})",
+                MODBUS_TOOLS_RELEASES_API_URL,
+                updateChannelToKey(requestChannel).toStdString(),
+                includePrerelease);
     QNetworkRequest request(QUrl(QStringLiteral(MODBUS_TOOLS_RELEASES_API_URL)));
     request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Modbus-Tools/%1").arg(currentVersion()));
     request.setRawHeader("Accept", "application/vnd.github+json");
@@ -60,7 +83,7 @@ void UpdateChecker::checkForUpdates() {
 
     QNetworkReply* reply = networkManager_->get(request);
     activeReply_ = reply;
-    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, requestChannel]() {
         if (activeReply_ == reply) {
             activeReply_.clear();
         }
@@ -71,11 +94,15 @@ void UpdateChecker::checkForUpdates() {
             emit checkFailed(error);
             return;
         }
-        handleReleasesPayload(reply->readAll());
+        handleReleasesPayloadForChannel(reply->readAll(), requestChannel);
     });
 }
 
 void UpdateChecker::handleReleasesPayload(const QByteArray& rawData) {
+    handleReleasesPayloadForChannel(rawData, channel_);
+}
+
+void UpdateChecker::handleReleasesPayloadForChannel(const QByteArray& rawData, UpdateChannel requestChannel) {
     QJsonParseError parseError;
     const QJsonDocument doc = QJsonDocument::fromJson(rawData, &parseError);
     if (parseError.error != QJsonParseError::NoError || !doc.isArray()) {
@@ -88,8 +115,12 @@ void UpdateChecker::handleReleasesPayload(const QByteArray& rawData) {
     }
 
     const std::string jsonStr(rawData.constData(), rawData.size());
-    const auto releases = release_parser::parseReleases(jsonStr, includePrereleaseOptIn());
+    const bool includePrerelease = resolveIncludePrerelease(requestChannel);
+    const std::string channelName = updateChannelToKey(requestChannel).toStdString();
+    const auto releases = release_parser::parseReleases(jsonStr, includePrerelease);
     if (releases.empty()) {
+        SPDLOG_INFO("UpdateChecker: No matching releases found (Current: v{}, channel={}, includePrerelease={})",
+                    currentVersion().toStdString(), channelName, includePrerelease);
         emit noUpdateAvailable(currentVersion());
         return;
     }
@@ -110,14 +141,15 @@ void UpdateChecker::handleReleasesPayload(const QByteArray& rawData) {
     const QString curVer = currentVersion();
     const int cmp = release_parser::compareVersions(latestRelease->tagName, curVer.toStdString());
     if (cmp > 0) {
-        SPDLOG_INFO("UpdateChecker: New version available: v{} (Current: v{})",
-                    latestVersion.toStdString(), curVer.toStdString());
+        SPDLOG_INFO("UpdateChecker: New version available: v{} (Current: v{}, channel={})",
+                    latestVersion.toStdString(), curVer.toStdString(), channelName);
         emit updateAvailable(buildUpdateInfo(
             *latestRelease, curVer, latestVersion, packagePlatform(), releasePageUrl()));
         return;
     }
 
-    SPDLOG_INFO("UpdateChecker: No new version available (Current: v{})", curVer.toStdString());
+    SPDLOG_INFO("UpdateChecker: No new version available (Current: v{}, Latest matched: v{}, channel={})",
+                curVer.toStdString(), latestVersion.toStdString(), channelName);
     emit noUpdateAvailable(curVer);
 }
 
@@ -144,6 +176,13 @@ bool UpdateChecker::includePrereleaseOptIn() {
     const QString value = qEnvironmentVariable("MODBUS_TOOLS_PRERELEASE").trimmed();
     return value.compare(QLatin1String("1"), Qt::CaseInsensitive) == 0 ||
            value.compare(QLatin1String("true"), Qt::CaseInsensitive) == 0;
+}
+
+bool UpdateChecker::resolveIncludePrerelease(UpdateChannel channel) {
+    if (qEnvironmentVariableIsSet("MODBUS_TOOLS_PRERELEASE")) {
+        return includePrereleaseOptIn();
+    }
+    return includesPrerelease(channel);
 }
 
 } // namespace core::update

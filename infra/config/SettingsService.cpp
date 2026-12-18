@@ -87,7 +87,8 @@ void SettingsService::initializeDefaults() {
     defaults_.insert(kAppLanguage, QString::fromLatin1(::config::App::kLocaleSystem));
     defaults_.insert(kAppThemeMode, QStringLiteral("auto"));
     defaults_.insert(kAppNavigationCollapsed, false);
-    defaults_.insert(kAppUpdateCheckFrequency, QStringLiteral("startup"));
+    defaults_.insert(kAppUpdateAutoCheck, true);
+    defaults_.insert(kAppUpdateChannel, QString::fromLatin1(::config::App::kUpdateChannelStable));
     defaults_.insert(kAppUpdateLastCheckUtc, QString());
     defaults_.insert(kAppDisclaimerAccepted, false);
     defaults_.insert(kAppMainWindowGeometry, QByteArray());
@@ -182,6 +183,28 @@ void SettingsService::load() {
     for (const QString& key : allKeys) {
         values_.insert(key, settings_->value(key));
     }
+    migrateLegacyKeys();
+}
+
+void SettingsService::migrateLegacyKeys() {
+    using namespace core::common::settings_keys;
+    const QString legacyFreqKey = QString::fromLatin1(legacy::kAppUpdateCheckFrequency);
+    const QString autoCheckKey = QString::fromLatin1(kAppUpdateAutoCheck);
+
+    if (!values_.contains(legacyFreqKey)) {
+        return;
+    }
+
+    if (!values_.contains(autoCheckKey)) {
+        const QString freq = values_.value(legacyFreqKey).toString().trimmed().toLower();
+        const bool enabled = (freq != QLatin1String("never") && freq != QLatin1String("off"));
+        values_.insert(autoCheckKey, enabled);
+        settings_->setValue(autoCheckKey, enabled);
+    }
+
+    values_.remove(legacyFreqKey);
+    settings_->remove(legacyFreqKey);
+    settings_->sync();
 }
 
 void SettingsService::scheduleSync() {

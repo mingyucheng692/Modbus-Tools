@@ -45,23 +45,30 @@ void SettingsController::setAddressBase(modbus::address::AddressBase base) {
     settingsService_->setValue(kModbusAddressBase, static_cast<int>(base));
 }
 
-QString SettingsController::updateCheckFrequency() const {
-    QString freq = settingsService_->value(kAppUpdateCheckFrequency).toString();
-    if (freq.isEmpty()) {
-        return QLatin1String(config::App::kUpdateCheckStartup);
+bool SettingsController::autoCheckUpdate() const {
+    if (settingsService_->contains(kAppUpdateAutoCheck)) {
+        return settingsService_->value(kAppUpdateAutoCheck).toBool();
     }
-    if (freq == QLatin1String("off")) {
-        return QLatin1String(config::App::kUpdateCheckNever);
+    if (settingsService_->contains(legacy::kAppUpdateCheckFrequency)) {
+        const QString freq = settingsService_->value(legacy::kAppUpdateCheckFrequency).toString().trimmed().toLower();
+        return freq != QLatin1String("never") && freq != QLatin1String("off");
     }
-    return freq;
+    return true;
 }
 
-void SettingsController::setUpdateCheckFrequency(const QString& frequency) {
-    const QString normalizedFrequency =
-        (frequency == QLatin1String("off"))
-            ? QLatin1String(config::App::kUpdateCheckNever)
-            : frequency;
-    settingsService_->setValue(kAppUpdateCheckFrequency, normalizedFrequency);
+void SettingsController::setAutoCheckUpdate(bool enabled) {
+    settingsService_->setValue(kAppUpdateAutoCheck, enabled);
+}
+
+update::UpdateChannel SettingsController::updateChannel() const {
+    if (!settingsService_->contains(kAppUpdateChannel)) {
+        return update::UpdateChannel::Stable;
+    }
+    return update::updateChannelFromKey(settingsService_->value(kAppUpdateChannel).toString());
+}
+
+void SettingsController::setUpdateChannel(update::UpdateChannel channel) {
+    settingsService_->setValue(kAppUpdateChannel, update::updateChannelToKey(channel));
 }
 
 QString SettingsController::lastUpdateCheckUtc() const {

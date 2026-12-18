@@ -92,7 +92,7 @@ TEST(NavigationControllerTest, UtilitiesInspectChangesMainWindowPageAndParsesFra
     infra::platform::PathResolver resolver(sandbox.path());
     tests::mocks::FakeSettingsService settings;
     settings.setValue(QStringLiteral("app/disclaimerAccepted"), true);
-    settings.setValue(QStringLiteral("app/updateCheckFrequency"), QStringLiteral("never"));
+    settings.setValue(QStringLiteral("app/autoCheckUpdate"), false);
     settings.setValue(QStringLiteral("app/language"), QStringLiteral("en_US"));
     ui::common::ThemeController theme(settings);
     ui::MainWindow window(&settings, &theme, resolver);
@@ -147,7 +147,7 @@ TEST(NavigationControllerTest, MainWindow_ManualNavigationPreservedAcrossWindowR
     infra::platform::PathResolver resolver(sandbox.path());
     tests::mocks::FakeSettingsService settings;
     settings.setValue(QStringLiteral("app/disclaimerAccepted"), true);
-    settings.setValue(QStringLiteral("app/updateCheckFrequency"), QStringLiteral("never"));
+    settings.setValue(QStringLiteral("app/autoCheckUpdate"), false);
     settings.setValue(QStringLiteral("app/language"), QStringLiteral("en_US"));
     settings.setValue(QStringLiteral("app/navigationCollapsed"), false);
     ui::common::ThemeController theme(settings);
@@ -225,7 +225,7 @@ TEST(NavigationControllerTest, MainWindow_ShortAnalyzerSidebarAndAddressBaseSync
     infra::platform::PathResolver resolver(sandbox.path());
     tests::mocks::FakeSettingsService settings;
     settings.setValue(QStringLiteral("app/disclaimerAccepted"), true);
-    settings.setValue(QStringLiteral("app/updateCheckFrequency"), QStringLiteral("never"));
+    settings.setValue(QStringLiteral("app/autoCheckUpdate"), false);
     settings.setValue(QStringLiteral("app/language"), QStringLiteral("en_US"));
     ui::common::ThemeController theme(settings);
     ui::MainWindow window(&settings, &theme, resolver);
@@ -265,7 +265,7 @@ TEST(NavigationControllerTest, MainWindow_Narrow720x480_NoScrollWrapperZeroClipA
     infra::platform::PathResolver resolver(sandbox.path());
     tests::mocks::FakeSettingsService settings;
     settings.setValue(QStringLiteral("app/disclaimerAccepted"), true);
-    settings.setValue(QStringLiteral("app/updateCheckFrequency"), QStringLiteral("never"));
+    settings.setValue(QStringLiteral("app/autoCheckUpdate"), false);
     settings.setValue(QStringLiteral("app/language"), QStringLiteral("en_US"));
     ui::common::ThemeController theme(settings);
     ui::MainWindow window(&settings, &theme, resolver);
@@ -334,7 +334,7 @@ TEST(NavigationControllerTest, MainWindow_Utilities720x480And1440x900_ZeroClipOv
     infra::platform::PathResolver resolver(sandbox.path());
     tests::mocks::FakeSettingsService settings;
     settings.setValue(QStringLiteral("app/disclaimerAccepted"), true);
-    settings.setValue(QStringLiteral("app/updateCheckFrequency"), QStringLiteral("never"));
+    settings.setValue(QStringLiteral("app/autoCheckUpdate"), false);
     settings.setValue(QStringLiteral("app/language"), QStringLiteral("en_US"));
     settings.setValue(QStringLiteral("app/navigationCollapsed"), false);
     ui::common::ThemeController theme(settings);
@@ -412,7 +412,7 @@ TEST(NavigationControllerTest, MainWindow_SidebarBottomAnchorsSettingsMutexTheme
     infra::platform::PathResolver resolver(sandbox.path());
     tests::mocks::FakeSettingsService settings;
     settings.setValue(QStringLiteral("app/disclaimerAccepted"), true);
-    settings.setValue(QStringLiteral("app/updateCheckFrequency"), QStringLiteral("never"));
+    settings.setValue(QStringLiteral("app/autoCheckUpdate"), false);
     settings.setValue(QStringLiteral("app/language"), QStringLiteral("en_US"));
     ui::common::ThemeController theme(settings);
     ui::MainWindow window(&settings, &theme, resolver);
@@ -482,7 +482,7 @@ TEST(NavigationControllerTest, MainWindow_AllSixPagesAlignLeftEdgeAtUnifiedOuter
     infra::platform::PathResolver resolver(sandbox.path());
     tests::mocks::FakeSettingsService settings;
     settings.setValue(QStringLiteral("app/disclaimerAccepted"), true);
-    settings.setValue(QStringLiteral("app/updateCheckFrequency"), QStringLiteral("never"));
+    settings.setValue(QStringLiteral("app/autoCheckUpdate"), false);
     settings.setValue(QStringLiteral("app/language"), QStringLiteral("en_US"));
     ui::common::ThemeController theme(settings);
     ui::MainWindow window(&settings, &theme, resolver);

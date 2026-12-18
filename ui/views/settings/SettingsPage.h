@@ -6,6 +6,7 @@
 #include "application/UpdateCoordinator.h"
 #include "common/Theme.h"
 #include "modbus/base/ModbusAddressMapping.h"
+#include "update/UpdateChecker.h"
 
 #include <QWidget>
 #include <array>
@@ -46,7 +47,8 @@ public:
     void setThemeMode(common::Theme::Mode mode);
     void setModbusSettings(const ModbusSettingsSnapshot& settings);
     void setAddressBase(::modbus::address::AddressBase base);
-    void setUpdateCheckFrequency(const QString& frequency);
+    void setAutoCheckUpdate(bool enabled);
+    void setUpdateChannel(core::update::UpdateChannel channel);
     void setUpdateState(const application::UpdateInlineState& state);
     void setLogLevel(int spdlogLevel);
     void setAppVersion(const QString& version);
@@ -58,7 +60,8 @@ signals:
     void themeModeChanged(ui::common::Theme::Mode mode);
     void modbusSettingsChanged(int timeoutMs, int retryCount, int retryIntervalMs, bool retryEnabled);
     void addressBaseChanged(::modbus::address::AddressBase base);
-    void updateCheckFrequencyChanged(const QString& frequency);
+    void autoCheckUpdateChanged(bool enabled);
+    void updateChannelChanged(core::update::UpdateChannel channel);
     void checkForUpdatesRequested();
     void startSilentUpdateRequested();
     void cancelUpdateRequested();
@@ -123,8 +126,10 @@ private:
 
     // Updates card
     QLabel* updatesTitleLabel_ = nullptr;
-    QLabel* updateFreqLabel_ = nullptr;
-    QComboBox* updateFreqCombo_ = nullptr;
+    QLabel* autoCheckUpdateLabel_ = nullptr;
+    QCheckBox* autoCheckUpdateCheck_ = nullptr;
+    QLabel* updateChannelLabel_ = nullptr;
+    QComboBox* updateChannelCombo_ = nullptr;
     QLabel* lastCheckLabel_ = nullptr;
     QPushButton* checkUpdatesBtn_ = nullptr;
     QWidget* updateInlineArea_ = nullptr;

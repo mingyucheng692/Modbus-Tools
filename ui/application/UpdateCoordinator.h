@@ -78,6 +78,7 @@ public:
     virtual void checkForUpdates();
     virtual void triggerAutoCheckIfNeeded();
     virtual void refreshIndicators();
+    virtual void onUpdateChannelChanged();
 
     void startSilentUpdate();
     void cancelUpdate();
