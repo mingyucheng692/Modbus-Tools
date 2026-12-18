@@ -519,5 +519,46 @@ TEST(I18nWidgets, ModbusPagePresenter_ExceptionCodeTranslatesUnderClassContext)
               QStringLiteral("Modbus 异常：非法数据地址 (0x02)"));
 }
 
+TEST(I18nWidgets, SettingsPageAndAboutUpdateView_RetranslateAcrossZhCnAndZhTw)
+{
+    auto verifyLocale = [](const QString& qmFile,
+                           const QString& expectedSettingsTitle,
+                           const QString& expectedLangTitle,
+                           const QString& expectedCheckBtn,
+                           const QString& expectedReleaseNotesHeader) {
+        ScopedTranslator translator(qmFile);
+        ASSERT_TRUE(translator.isLoaded());
+
+        ui::views::settings::SettingsPage page;
+        page.retranslateUi();
+
+        auto* pageTitle = page.findChild<QLabel*>(QStringLiteral("settingsPageTitleLabel"));
+        auto* langRow = page.findChild<ui::views::settings::SettingsItemRow*>(QStringLiteral("settingsLanguageRow"));
+        auto* langTitle = langRow ? langRow->findChild<QLabel*>(QStringLiteral("settingsRowTitleLabel")) : nullptr;
+        auto* checkBtn = page.findChild<QPushButton*>(QStringLiteral("aboutCheckUpdatesBtn"));
+        auto* notesHeader = page.findChild<QLabel*>(QStringLiteral("aboutReleaseNotesHeaderLabel"));
+        ASSERT_NE(pageTitle, nullptr);
+        ASSERT_NE(langTitle, nullptr);
+        ASSERT_NE(checkBtn, nullptr);
+        ASSERT_NE(notesHeader, nullptr);
+
+        EXPECT_EQ(pageTitle->text(), expectedSettingsTitle);
+        EXPECT_EQ(langTitle->text(), expectedLangTitle);
+        EXPECT_EQ(checkBtn->text(), expectedCheckBtn);
+        EXPECT_EQ(notesHeader->text(), expectedReleaseNotesHeader);
+    };
+
+    verifyLocale(QStringLiteral("Modbus-Tools_zh_CN.qm"),
+                 QStringLiteral("设置"),
+                 QStringLiteral("语言"),
+                 QStringLiteral("检查更新"),
+                 QStringLiteral("更新日志："));
+    verifyLocale(QStringLiteral("Modbus-Tools_zh_TW.qm"),
+                 QStringLiteral("設定"),
+                 QStringLiteral("語言"),
+                 QStringLiteral("檢查更新"),
+                 QStringLiteral("更新日誌："));
+}
+
 
 

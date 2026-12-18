@@ -4003,11 +4003,6 @@ You are solely responsible for all operations.</source>
             <source>Exit</source>
             <translation>退出</translation>
         </message>
-        <message>
-            <location filename="../widgets/DisclaimerDialog.cpp" line="40" />
-            <source>Close</source>
-            <translation>关闭</translation>
-        </message>
     </context>
     <context>
         <name>ui::widgets::FrameDecodedTableView</name>
@@ -5407,293 +5402,321 @@ You are solely responsible for all operations.</source>
         </message>
     </context>
     <context>
-        <name>ui::views::settings::SettingsPage</name>
+        <name>ui::views::settings::AboutUpdateView</name>
         <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="366" />
-            <location filename="../views/settings/SettingsPage.cpp" line="673" />
+            <location filename="../views/settings/AboutUpdateView.cpp" line="326" />
+            <location filename="../views/settings/AboutUpdateView.cpp" line="541" />
             <source>Copied</source>
             <translation>已复制</translation>
         </message>
         <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="370" />
-            <location filename="../views/settings/SettingsPage.cpp" line="673" />
+            <location filename="../views/settings/AboutUpdateView.cpp" line="330" />
+            <location filename="../views/settings/AboutUpdateView.cpp" line="541" />
             <source>Copy Commands</source>
             <translation>复制命令</translation>
         </message>
         <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="532" />
-            <source>Last checked: %1</source>
-            <translation>上次检查：%1</translation>
-        </message>
-        <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="533" />
+            <location filename="../views/settings/AboutUpdateView.cpp" line="408" />
             <source>Never</source>
             <translation>从未</translation>
         </message>
         <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="548" />
+            <location filename="../views/settings/AboutUpdateView.cpp" line="424" />
             <source>Checking for updates...</source>
             <translation>正在检查更新...</translation>
         </message>
         <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="553" />
+            <location filename="../views/settings/AboutUpdateView.cpp" line="429" />
             <source>You are using the latest version: v%1</source>
             <translation>您正在使用最新版本：v%1</translation>
         </message>
         <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="558" />
+            <location filename="../views/settings/AboutUpdateView.cpp" line="434" />
             <source>Update available: v%1 -&gt; v%2</source>
             <translation>发现新版本：v%1 -&gt; v%2</translation>
         </message>
         <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="562" />
+            <location filename="../views/settings/AboutUpdateView.cpp" line="438" />
             <source>Downloading update v%1...</source>
             <translation>正在下载更新 v%1...</translation>
         </message>
         <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="566" />
+            <location filename="../views/settings/AboutUpdateView.cpp" line="442" />
             <source>Verifying downloaded package...</source>
             <translation>正在校验下载的安装包...</translation>
         </message>
         <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="570" />
+            <location filename="../views/settings/AboutUpdateView.cpp" line="446" />
             <source>Update v%1 verified and ready to install.</source>
             <translation>更新 v%1 已校验完成，可以安装。</translation>
         </message>
         <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="574" />
+            <location filename="../views/settings/AboutUpdateView.cpp" line="450" />
             <source>Update failed.</source>
             <translation>更新失败。</translation>
         </message>
         <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="610" />
+            <location filename="../views/settings/AboutUpdateView.cpp" line="511" />
             <source>Download Full Package</source>
             <translation>下载完整安装包</translation>
         </message>
         <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="610" />
+            <location filename="../views/settings/AboutUpdateView.cpp" line="511" />
             <source>Open Download Page</source>
             <translation>打开下载页</translation>
         </message>
         <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="616" />
+            <location filename="../views/settings/AboutUpdateView.cpp" line="517" />
             <source>SHA-256: unavailable for this release</source>
             <translation>SHA-256：此版本未提供校验值</translation>
         </message>
         <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="617" />
+            <location filename="../views/settings/AboutUpdateView.cpp" line="518" />
             <source>SHA-256: %1</source>
             <translation>SHA-256：%1</translation>
         </message>
         <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="624" />
-            <source>About</source>
-            <translation>关于</translation>
-        </message>
-        <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="625" />
-            <source>Review Disclaimer</source>
-            <translation>查看免责声明</translation>
-        </message>
-        <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="631" />
-            <source>General</source>
-            <translation>常规</translation>
-        </message>
-        <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="632" />
-            <source>Language:</source>
-            <translation>语言：</translation>
-        </message>
-        <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="637" />
-            <source>Follow System</source>
-            <translation>跟随系统</translation>
-        </message>
-        <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="640" />
-            <source>Theme:</source>
-            <translation>主题：</translation>
-        </message>
-        <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="641" />
-            <source>Auto</source>
-            <translation>自动</translation>
-        </message>
-        <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="642" />
-            <source>Light</source>
-            <translation>浅色</translation>
-        </message>
-        <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="643" />
-            <source>Dark</source>
-            <translation>深色</translation>
-        </message>
-        <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="645" />
-            <source>Modbus</source>
-            <translation>Modbus</translation>
-        </message>
-        <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="646" />
-            <source>Request Timeout (ms):</source>
-            <translation>请求超时(ms)：</translation>
-        </message>
-        <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="647" />
-            <source>Enable Retry:</source>
-            <translation>启用重试：</translation>
-        </message>
-        <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="648" />
-            <source>Retry Count:</source>
-            <translation>重试次数：</translation>
-        </message>
-        <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="649" />
-            <source>Retry Interval (ms):</source>
-            <translation>重试间隔(ms)：</translation>
-        </message>
-        <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="650" />
-            <source>Address Mode:</source>
-            <translation>地址模式：</translation>
-        </message>
-        <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="653" />
-            <source>Offset (0-based)</source>
-            <translation>偏移量 (从 0 开始)</translation>
-        </message>
-        <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="654" />
-            <source>PLC Address (1-based)</source>
-            <translation>PLC 地址 (从 1 开始)</translation>
-        </message>
-        <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="659" />
-            <source>Updates</source>
-            <translation>更新</translation>
-        </message>
-        <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="660" />
-            <source>Check Frequency:</source>
-            <translation>检查频率：</translation>
-        </message>
-        <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="663" />
-            <source>Every Startup</source>
-            <translation>每次启动</translation>
-        </message>
-        <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="664" />
-            <source>Weekly</source>
-            <translation>每周</translation>
-        </message>
-        <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="665" />
-            <source>Monthly</source>
-            <translation>每月</translation>
-        </message>
-        <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="666" />
-            <source>Disable Update Check</source>
-            <translation>关闭更新检测</translation>
-        </message>
-        <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="668" />
-            <source>Check for Updates</source>
-            <translation>检查更新</translation>
-        </message>
-        <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="669" />
-            <source>Update Main Program</source>
-            <translation>更新主程序</translation>
-        </message>
-        <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="670" />
-            <source>Install &amp; Restart Now</source>
-            <translation>立即安装并重启</translation>
-        </message>
-        <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="671" />
-            <source>Cancel</source>
-            <translation>取消</translation>
-        </message>
-        <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="672" />
-            <source>Quit Modbus-Tools before running step 3. Paste each block into a terminal, in order.</source>
-            <translation>执行第 3 步前请先退出 Modbus-Tools。请按顺序将各段命令粘贴到终端执行。</translation>
-        </message>
-        <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="675" />
-            <source>Diagnostics</source>
-            <translation>诊断</translation>
-        </message>
-        <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="676" />
-            <source>Log Level:</source>
-            <translation>日志级别：</translation>
-        </message>
-        <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="679" />
-            <source>Debug</source>
-            <translation>调试</translation>
-        </message>
-        <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="680" />
-            <source>Info</source>
-            <translation>信息</translation>
-        </message>
-        <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="681" />
-            <source>Warning</source>
-            <translation>警告</translation>
-        </message>
-        <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="682" />
-            <source>Error</source>
-            <translation>错误</translation>
-        </message>
-        <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="684" />
-            <source>Open Log Folder</source>
-            <translation>打开日志文件夹</translation>
-        </message>
-        <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="700" />
+            <location filename="../views/settings/AboutUpdateView.cpp" line="523" />
             <source>An open-source Modbus communication debugging assistant.</source>
             <translation>一款开源的 Modbus 通信调试助手。</translation>
         </message>
         <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="701" />
-            <source>Developer: mingyucheng692</source>
-            <translation>开发者：mingyucheng692</translation>
+            <location filename="../views/settings/AboutUpdateView.cpp" line="524" />
+            <source>Check for Updates</source>
+            <translation>检查更新</translation>
         </message>
         <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="702" />
-            <source>License: MIT License</source>
-            <translation>开源协议：MIT License</translation>
+            <location filename="../views/settings/AboutUpdateView.cpp" line="526" />
+            <source>Updates</source>
+            <translation>更新</translation>
         </message>
         <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="703" />
-            <source>Icons by Lucide (ISC License)</source>
-            <translation>图标库：Lucide (ISC License)</translation>
+            <location filename="../views/settings/AboutUpdateView.cpp" line="527" />
+            <source>Auto-Check on Startup</source>
+            <translation>启动时自动检查更新</translation>
         </message>
         <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="704" />
-            <source>GitHub Repository</source>
-            <translation>GitHub 仓库</translation>
+            <location filename="../views/settings/AboutUpdateView.cpp" line="528" />
+            <source>Update Channel</source>
+            <translation>更新通道</translation>
         </message>
         <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="705" />
+            <location filename="../views/settings/AboutUpdateView.cpp" line="531" />
+            <source>Stable</source>
+            <translation>正式版</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/AboutUpdateView.cpp" line="532" />
+            <source>Pre-release</source>
+            <translation>预览版</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/AboutUpdateView.cpp" line="534" />
+            <source>Last Checked</source>
+            <translation>上次检查</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/AboutUpdateView.cpp" line="536" />
+            <source>Release Notes:</source>
+            <translation>更新日志：</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/AboutUpdateView.cpp" line="537" />
+            <source>Update Main Program</source>
+            <translation>更新主程序</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/AboutUpdateView.cpp" line="538" />
+            <source>Install &amp; Restart Now</source>
+            <translation>立即安装并重启</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/AboutUpdateView.cpp" line="539" />
+            <source>Cancel</source>
+            <translation>取消</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/AboutUpdateView.cpp" line="540" />
+            <source>Quit Modbus-Tools before running step 3. Paste each block into a terminal, in order.</source>
+            <translation>执行第 3 步前请先退出 Modbus-Tools。请按顺序将各段命令粘贴到终端执行。</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/AboutUpdateView.cpp" line="543" />
+            <source>More</source>
+            <translation>更多</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/AboutUpdateView.cpp" line="544" />
+            <source>Project Homepage</source>
+            <translation>项目主页</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/AboutUpdateView.cpp" line="546" />
             <source>Issue Tracker</source>
             <translation>问题反馈</translation>
         </message>
         <message>
-            <location filename="../views/settings/SettingsPage.cpp" line="706" />
-            <source>This software is provided "as is" without warranty of any kind.</source>
-            <translation>本软件按“原样”提供，不附带任何形式的担保。</translation>
+            <location filename="../views/settings/AboutUpdateView.cpp" line="548" />
+            <source>Qt Framework</source>
+            <translation>Qt 框架</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/AboutUpdateView.cpp" line="552" />
+            <source>MIT License · https://github.com/gabime/spdlog</source>
+            <translation>MIT 协议 · https://github.com/gabime/spdlog</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/AboutUpdateView.cpp" line="554" />
+            <source>ISC License · https://lucide.dev/</source>
+            <translation>ISC 协议 · https://lucide.dev/</translation>
+        </message>
+    </context>
+    <context>
+        <name>ui::views::settings::SettingsPage</name>
+        <message>
+            <location filename="../views/settings/SettingsPage.cpp" line="467" />
+            <source>Settings</source>
+            <translation>设置</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/SettingsPage.cpp" line="470" />
+            <location filename="../views/settings/SettingsPage.cpp" line="617" />
+            <source>Language</source>
+            <translation>语言</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/SettingsPage.cpp" line="473" />
+            <location filename="../views/settings/SettingsPage.cpp" line="618" />
+            <source>Theme</source>
+            <translation>主题</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/SettingsPage.cpp" line="476" />
+            <location filename="../views/settings/SettingsPage.cpp" line="619" />
+            <source>Modbus Defaults</source>
+            <translation>Modbus 默认参数</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/SettingsPage.cpp" line="479" />
+            <location filename="../views/settings/SettingsPage.cpp" line="620" />
+            <source>Diagnostics &amp; Logs</source>
+            <translation>诊断与日志</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/SettingsPage.cpp" line="485" />
+            <location filename="../views/settings/SettingsPage.cpp" line="622" />
+            <source>About &amp; Updates</source>
+            <translation>关于与更新</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/SettingsPage.cpp" line="593" />
+            <source>Retry %1</source>
+            <translation>重试 %1 次</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/SettingsPage.cpp" line="594" />
+            <source>Retry Off</source>
+            <translation>重试关闭</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/SettingsPage.cpp" line="596" />
+            <source>%1 ms · %2 · %3</source>
+            <translation>%1 ms · %2 · %3</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/SettingsPage.cpp" line="614" />
+            <source>General &amp; Connection</source>
+            <translation>常规与连接</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/SettingsPage.cpp" line="615" />
+            <source>Other</source>
+            <translation>其他</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/SettingsPage.cpp" line="624" />
+            <source>Request Timeout (ms)</source>
+            <translation>请求超时 (ms)</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/SettingsPage.cpp" line="625" />
+            <source>Enable Retry</source>
+            <translation>启用重试</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/SettingsPage.cpp" line="626" />
+            <source>Retry Count</source>
+            <translation>重试次数</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/SettingsPage.cpp" line="627" />
+            <source>Retry Interval (ms)</source>
+            <translation>重试间隔 (ms)</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/SettingsPage.cpp" line="628" />
+            <source>Address Mode</source>
+            <translation>地址模式</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/SettingsPage.cpp" line="631" />
+            <source>Offset (0-based)</source>
+            <translation>偏移量 (从 0 开始)</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/SettingsPage.cpp" line="632" />
+            <source>PLC Address (1-based)</source>
+            <translation>PLC 地址 (从 1 开始)</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/SettingsPage.cpp" line="635" />
+            <source>Log Level</source>
+            <translation>日志级别</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/SettingsPage.cpp" line="636" />
+            <source>Open Log Folder</source>
+            <translation>打开日志文件夹</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/SettingsPage.cpp" line="643" />
+            <source>Follow System</source>
+            <translation>跟随系统</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/SettingsPage.cpp" line="649" />
+            <source>Auto</source>
+            <translation>自动</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/SettingsPage.cpp" line="649" />
+            <source>Light</source>
+            <translation>浅色</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/SettingsPage.cpp" line="649" />
+            <source>Dark</source>
+            <translation>深色</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/SettingsPage.cpp" line="655" />
+            <source>Debug</source>
+            <translation>调试</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/SettingsPage.cpp" line="655" />
+            <source>Info</source>
+            <translation>信息</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/SettingsPage.cpp" line="655" />
+            <source>Warning</source>
+            <translation>警告</translation>
+        </message>
+        <message>
+            <location filename="../views/settings/SettingsPage.cpp" line="655" />
+            <source>Error</source>
+            <translation>错误</translation>
         </message>
     </context>
     <context>
