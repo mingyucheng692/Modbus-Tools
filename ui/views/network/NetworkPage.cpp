@@ -82,8 +82,11 @@ widgets::BaseConnectionWidget* NetworkPage::activeConnectionWidget() const noexc
 
 void NetworkPage::setupUi() {
     auto* mainLayout = new QVBoxLayout(this);
-    mainLayout->setContentsMargins(4, 4, 4, 4);
-    mainLayout->setSpacing(4);
+    mainLayout->setContentsMargins(config::Ui::kPageOuterMarginPx,
+                                   config::Ui::kPageOuterMarginPx,
+                                   config::Ui::kPageOuterMarginPx,
+                                   config::Ui::kPageOuterMarginPx);
+    mainLayout->setSpacing(6);
 
     // 1. Protocol section & Connection widgets (Top Bar)
     auto* connRow = new QWidget(this);

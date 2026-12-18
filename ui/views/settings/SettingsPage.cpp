@@ -31,7 +31,7 @@ namespace ui::views::settings {
 
 namespace {
 
-constexpr int kSettingsMaxContentWidth = 640;
+constexpr int kSettingsMaxContentWidth = 760;
 constexpr int kLinuxCommandHeight = 96;
 
 int normalizeLogLevel(int spdlogLevel) noexcept {
@@ -80,7 +80,10 @@ void SettingsPage::setupUi() {
 
     auto* scrollHost = new QWidget(scrollArea_);
     auto* centerLayout = new QHBoxLayout(scrollHost);
-    centerLayout->setContentsMargins(12, 12, 12, 12);
+    centerLayout->setContentsMargins(config::Ui::kPageOuterMarginPx,
+                                     config::Ui::kPageOuterMarginPx,
+                                     config::Ui::kPageOuterMarginPx,
+                                     config::Ui::kPageOuterMarginPx);
     centerLayout->setSpacing(0);
 
     cardsContainer_ = new QWidget(scrollHost);
@@ -99,9 +102,8 @@ void SettingsPage::setupUi() {
     setupAboutCard(cardsLayout);
     cardsLayout->addStretch(1);
 
-    centerLayout->addStretch(1);
-    centerLayout->addWidget(cardsContainer_, 10);
-    centerLayout->addStretch(1);
+    centerLayout->addWidget(cardsContainer_, 1);
+    centerLayout->addStretch(0);
     scrollArea_->setWidget(scrollHost);
 }
 

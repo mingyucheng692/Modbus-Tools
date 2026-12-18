@@ -476,4 +476,54 @@ TEST(NavigationControllerTest, MainWindow_SidebarBottomAnchorsSettingsMutexTheme
     EXPECT_EQ(settingsBtn->toolButtonStyle(), Qt::ToolButtonTextBesideIcon);
 }
 
+TEST(NavigationControllerTest, MainWindow_AllSixPagesAlignLeftEdgeAtUnifiedOuterMargin) {
+    QTemporaryDir sandbox;
+    ASSERT_TRUE(sandbox.isValid());
+    infra::platform::PathResolver resolver(sandbox.path());
+    tests::mocks::FakeSettingsService settings;
+    settings.setValue(QStringLiteral("app/disclaimerAccepted"), true);
+    settings.setValue(QStringLiteral("app/updateCheckFrequency"), QStringLiteral("never"));
+    settings.setValue(QStringLiteral("app/language"), QStringLiteral("en_US"));
+    ui::common::ThemeController theme(settings);
+    ui::MainWindow window(&settings, &theme, resolver);
+    window.resize(1280, 800);
+    window.show();
+    QCoreApplication::processEvents();
+
+    QStackedWidget* stack = nullptr;
+    for (auto* candidate : window.findChildren<QStackedWidget*>()) {
+        if (candidate->count() == 6) {
+            stack = candidate;
+            break;
+        }
+    }
+    ASSERT_NE(stack, nullptr);
+
+    // Every top-level page (0..4) uses uniform kPageOuterMarginPx left margin.
+    for (int i = 0; i < 5; ++i) {
+        stack->setCurrentIndex(i);
+        QCoreApplication::processEvents();
+        QWidget* page = stack->widget(i);
+        ASSERT_NE(page, nullptr);
+        ASSERT_NE(page->layout(), nullptr);
+        int left = 0, top = 0, right = 0, bottom = 0;
+        page->layout()->getContentsMargins(&left, &top, &right, &bottom);
+        EXPECT_EQ(left, config::Ui::kPageOuterMarginPx) << "page index=" << i;
+        EXPECT_EQ(top, config::Ui::kPageOuterMarginPx) << "page index=" << i;
+    }
+
+    // SettingsPage aligns its cards container on the same left axis (no left stretch void).
+    auto* settingsBtn = window.findChild<QToolButton*>(QStringLiteral("sidebarSettingsButton"));
+    ASSERT_NE(settingsBtn, nullptr);
+    settingsBtn->click();
+    QCoreApplication::processEvents();
+
+    auto* settingsContainer = window.findChild<QWidget*>(QStringLiteral("settingsCardsContainer"));
+    ASSERT_NE(settingsContainer, nullptr);
+    const int settingsLeftInStack = settingsContainer->mapTo(stack, QPoint(0, 0)).x();
+    EXPECT_EQ(settingsLeftInStack, config::Ui::kPageOuterMarginPx);
+
+    window.close();
+}
+
 } // namespace

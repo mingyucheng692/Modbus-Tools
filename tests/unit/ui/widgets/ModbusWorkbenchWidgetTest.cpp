@@ -131,10 +131,11 @@ TEST_F(ModbusWorkbenchWidgetTest, AddressBaseAdaptation) {
     ASSERT_NE(rootLayout, nullptr);
     int left = 0, top = 0, right = 0, bottom = 0;
     rootLayout->getContentsMargins(&left, &top, &right, &bottom);
-    EXPECT_EQ(top, 4);
-    EXPECT_EQ(left, 4);
-    EXPECT_EQ(right, 4);
-    EXPECT_EQ(bottom, 4);
+    // Zero outer margin on workbench prevents double indentation inside ModbusPage.
+    EXPECT_EQ(top, 0);
+    EXPECT_EQ(left, 0);
+    EXPECT_EQ(right, 0);
+    EXPECT_EQ(bottom, 0);
     EXPECT_EQ(rootLayout->spacing(), 6);
 }
 

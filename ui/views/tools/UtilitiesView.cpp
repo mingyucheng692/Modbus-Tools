@@ -1,6 +1,7 @@
 // Copyright (c) 2025 - present mingyucheng692. Licensed under the MIT License.
 
 #include "UtilitiesView.h"
+#include "Config.h"
 #include "views/converter/Ieee754ConverterWidget.h"
 #include "views/converter/ModbusFrameBuilderWidget.h"
 
@@ -36,7 +37,10 @@ UtilitiesView::UtilitiesView(infra::config::ISettingsService* settingsService, Q
 
 void UtilitiesView::setupUi() {
     auto* layout = new QVBoxLayout(this);
-    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setContentsMargins(config::Ui::kPageOuterMarginPx,
+                               config::Ui::kPageOuterMarginPx,
+                               config::Ui::kPageOuterMarginPx,
+                               config::Ui::kPageOuterMarginPx);
     layout->setSpacing(0);
 
     tabWidget_ = new QTabWidget(this);

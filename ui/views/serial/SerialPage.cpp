@@ -1,6 +1,7 @@
 // Copyright (c) 2025 - present mingyucheng692. Licensed under the MIT License.
 
 #include "SerialPage.h"
+#include "Config.h"
 #include "core/common/SettingsKeys.h"
 #include "infra/config/ISettingsService.h"
 #include "../../widgets/SerialConnectionWidget.h"
@@ -57,8 +58,11 @@ bool SerialPage::isConnected() const noexcept {
 
 void SerialPage::setupUi() {
     auto* mainLayout = new QVBoxLayout(this);
-    mainLayout->setContentsMargins(4, 4, 4, 4);
-    mainLayout->setSpacing(4);
+    mainLayout->setContentsMargins(config::Ui::kPageOuterMarginPx,
+                                   config::Ui::kPageOuterMarginPx,
+                                   config::Ui::kPageOuterMarginPx,
+                                   config::Ui::kPageOuterMarginPx);
+    mainLayout->setSpacing(6);
 
     // 1. Top Bar: Connection Settings with Compact DTR/RTS Embedded in Section Header
     connectionWidget_ = new widgets::SerialConnectionWidget(settingsService_, this);

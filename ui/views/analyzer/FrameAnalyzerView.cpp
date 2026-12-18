@@ -112,7 +112,10 @@ FrameAnalyzerView::~FrameAnalyzerView()
 void FrameAnalyzerView::setupUi()
 {
     auto* mainLayout = new QVBoxLayout(this);
-    mainLayout->setContentsMargins(8, 8, 8, 8);
+    mainLayout->setContentsMargins(config::Ui::kPageOuterMarginPx,
+                                   config::Ui::kPageOuterMarginPx,
+                                   config::Ui::kPageOuterMarginPx,
+                                   config::Ui::kPageOuterMarginPx);
     mainLayout->setSpacing(6);
 
     topModeStack_ = new QStackedWidget(this);

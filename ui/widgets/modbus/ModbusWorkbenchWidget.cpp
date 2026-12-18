@@ -278,7 +278,7 @@ void ModbusWorkbenchWidget::setupModeToggle(QWidget* container, QVBoxLayout* roo
 void ModbusWorkbenchWidget::setupUi() {
     outerLayout_ = new QVBoxLayout(this);
     outerLayout_->setObjectName(QStringLiteral("workbenchRootLayout"));
-    outerLayout_->setContentsMargins(4, 4, 4, 4);
+    outerLayout_->setContentsMargins(0, 0, 0, 0);
     outerLayout_->setSpacing(6);
     setupModeToggle(this, outerLayout_);
 

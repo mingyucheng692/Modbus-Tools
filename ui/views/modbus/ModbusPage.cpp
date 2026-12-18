@@ -89,8 +89,11 @@ void ModbusPage::bindPresenter(ui::application::modbus::ModbusPagePresenter* pre
 
 void ModbusPage::setupUi() {
     auto* mainLayout = new QVBoxLayout(this);
-    mainLayout->setContentsMargins(4, 4, 4, 4);
-    mainLayout->setSpacing(4);
+    mainLayout->setContentsMargins(config::Ui::kPageOuterMarginPx,
+                                   config::Ui::kPageOuterMarginPx,
+                                   config::Ui::kPageOuterMarginPx,
+                                   config::Ui::kPageOuterMarginPx);
+    mainLayout->setSpacing(6);
 
     setupConnectionBar();
     setupStatusBanner(mainLayout);
@@ -104,7 +107,7 @@ void ModbusPage::setupUi() {
 void ModbusPage::setupConnectionBar() {
     auto* connRow = new QWidget(this);
     auto* connLayout = new QHBoxLayout(connRow);
-    connLayout->setContentsMargins(0, 0, 0, 2);
+    connLayout->setContentsMargins(0, 0, 0, 0);
     connLayout->setSpacing(4);
     connLayout->setAlignment(Qt::AlignTop);
 

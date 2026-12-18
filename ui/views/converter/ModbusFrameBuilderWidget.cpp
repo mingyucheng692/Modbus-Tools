@@ -109,7 +109,7 @@ ModbusFrameBuilderWidget::ModbusFrameBuilderWidget(infra::config::ISettingsServi
 
 void ModbusFrameBuilderWidget::setupUi() {
     auto* mainLayout = new QVBoxLayout(this);
-    mainLayout->setContentsMargins(12, 10, 12, 12);
+    mainLayout->setContentsMargins(0, 8, 0, 4);
     mainLayout->setSpacing(10);
 
     setupParameterSection(mainLayout);
