@@ -467,7 +467,8 @@ TEST(ConnectionWidgets, ModbusPage_GeometryInvariants_AcrossMatrix) {
                 if (linkageBtn && linkageBtn->isVisible()) EXPECT_GE(linkageBtn->width(), linkageBtn->minimumSizeHint().width());
                 if (pollFramesBtn && pollFramesBtn->isVisible()) EXPECT_GE(pollFramesBtn->width(), pollFramesBtn->minimumSizeHint().width());
 
-                // 5. Workbench scroll area zero horizontal scrollbar & vertical scrollbar for heights >= 639 in Standard mode
+                // 5. Workbench scroll area: no horizontal scrollbar, and no
+                //    vertical scrollbar for heights >= 639 in Standard mode.
                 auto* scrollArea = workbench->findChild<QScrollArea*>(QStringLiteral("workbenchScrollArea"));
                 if (scrollArea && scrollArea->horizontalScrollBar()) {
                     EXPECT_FALSE(scrollArea->horizontalScrollBar()->isVisible());

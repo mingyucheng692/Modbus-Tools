@@ -85,11 +85,10 @@ ModbusClient::ModbusClient(std::shared_ptr<io::IChannel> channel,
         requestExecutor_.onWriteDrained();
     });
     // Passive channel-loss detection: Closed/Error observed while the FSM
-    // reports Connected is the authoritative signal that the session died
-    // (peer RST, cable pull, driver error). Without this the FSM stays
-    // Connected forever and every UI derivation keeps reporting a live
-    // session. tryTransition() is an atomic CAS, so this is safe even though
-    // the handler runs on the channel's owner thread.
+    // reports Connected indicates the session ended (peer RST, cable pull,
+    // or driver error). Without this edge, the FSM remains Connected and UI
+    // derivations continue reporting an active session. tryTransition() uses
+    // an atomic CAS, so calling it from the channel owner thread is safe.
     stateHandlerId_ = channel_->addStateHandler([this](io::ChannelState channelState) {
         if (channelState != io::ChannelState::Closed
             && channelState != io::ChannelState::Error) {
@@ -156,9 +155,8 @@ void ModbusClient::disconnect() {
     // session has a visible start AND end in the log file.
     SPDLOG_INFO("ModbusClient: disconnect requested, reason=user-request");
     aborted_ = true;
-    // Every state has a legal edge into Disconnecting, so this cannot fail
-    // against a quiescent machine; a failure would mean a concurrent
-    // transition (checked below before the terminal edge).
+    // Every state has a legal edge into Disconnecting when the state machine
+    // is quiescent; a failure indicates a concurrent transition (checked below).
     if (!connectionStateMachine_.tryTransition(ConnectionState::Disconnecting, "disconnect")) {
         SPDLOG_ERROR("ModbusClient::disconnect: transition to Disconnecting rejected, current={}",
                      ConnectionStateMachine::toString(connectionStateMachine_.currentState()));

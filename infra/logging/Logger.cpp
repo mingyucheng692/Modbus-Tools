@@ -190,14 +190,10 @@ bool Init(const QString& logDir, QString* errorMessage) noexcept
             config::Logging::kAsyncWorkerThreads);
     }
 
-    // Overflow policy = overrun_oldest: when the queue is full, drop the
-    // oldest message instead of blocking the caller. The Modbus worker
-    // thread logs on every request; with block policy a stalled file sink
-    // (antivirus scan, cloud-sync contention) would stall the worker and
-    // corrupt the very RTT measurements this tool exists to take. An
-    // observability system must never interfere with the observed link —
-    // losing the oldest log line is always preferable to blocking the
-    // measured path.
+    // Overflow policy = overrun_oldest: drop the oldest queued message when
+    // full rather than blocking the caller. With a blocking policy, a stalled
+    // file sink (for example antivirus scanning or cloud-sync contention)
+    // would delay the Modbus worker thread and skew RTT measurements.
     auto logger = std::make_shared<spdlog::async_logger>(
         "default",
         sinks.begin(),

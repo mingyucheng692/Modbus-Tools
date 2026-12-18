@@ -358,8 +358,8 @@ TEST_F(TcpChannelTest, Close_StuckFlush_ForcedClosedAfterLinger) {
     relay.detach();
 }
 
-// T2-02: Closing during ConnectingState/HostLookupState must abort synchronously
-// and reach Closed immediately without entering a stranded Closing state or
+// Closing during ConnectingState/HostLookupState aborts synchronously and
+// reaches Closed immediately without entering a stranded Closing state or
 // firing a late queued ClosingState transition after Closed.
 TEST_F(TcpChannelTest, Open_CloseDuringConnecting_AbortsSynchronouslyAndCloses) {
     const quint16 unusedPort = reserveClosedLoopbackPort();
@@ -393,8 +393,8 @@ TEST_F(TcpChannelTest, Open_CloseDuringConnecting_AbortsSynchronouslyAndCloses) 
     EXPECT_TRUE(seenClosed);
 }
 
-// T2-02: close() followed immediately by open() in the same turn must not let
-// the stale queued UnconnectedState from close() abort the new connect attempt.
+// close() followed immediately by open() in the same turn does not let the
+// stale queued UnconnectedState from close() abort the new connect attempt.
 TEST_F(TcpChannelTest, CloseThenImmediateOpen_OldQueuedUnconnectedDoesNotAbortNewConnect) {
     QTcpServer server1;
     QTcpServer server2;
@@ -421,8 +421,8 @@ TEST_F(TcpChannelTest, CloseThenImmediateOpen_OldQueuedUnconnectedDoesNotAbortNe
         << "stale queued UnconnectedState aborted or closed the fresh connection";
 }
 
-// T2-02: Destroying a TcpChannel while Connecting or Connected (even without
-// prior close() completion) must abort safely without hanging or crashing.
+// Destroying a TcpChannel while Connecting or Connected (without prior close()
+// completion) aborts without hanging or crashing.
 TEST_F(TcpChannelTest, Destruct_WhileConnectingOrConnected_NoCrash) {
     const quint16 unusedPort = reserveClosedLoopbackPort();
     ASSERT_NE(unusedPort, 0);
@@ -451,8 +451,8 @@ TEST_F(TcpChannelTest, Destruct_WhileConnectingOrConnected_NoCrash) {
     SUCCEED();
 }
 
-// T2-01: Cross-thread close() and setEndpoint() on a channel moved to an IO QThread
-// must execute cleanly without data race or cross-thread QAbstractSocket access.
+// Cross-thread close() and setEndpoint() on a channel moved to an IO QThread
+// execute without data races or cross-thread QAbstractSocket access.
 TEST_F(TcpChannelTest, CrossThread_CloseAndSetEndpoint_ReachesClosedAndReconnects) {
     QTcpServer server1;
     QTcpServer server2;
@@ -508,8 +508,8 @@ TEST_F(TcpChannelTest, CrossThread_CloseAndSetEndpoint_ReachesClosedAndReconnect
     relay.detach();
 }
 
-// T2-09: Peer disconnect/reset maps to ChannelErrorCode::ConnectionReset rather
-// than generic ConnectionFailed.
+// Peer disconnect/reset maps to ChannelErrorCode::ConnectionReset rather than
+// generic ConnectionFailed.
 TEST_F(TcpChannelTest, SocketError_PeerClose_MapsToConnectionReset) {
     QTcpServer server;
     ASSERT_TRUE(server.listen(QHostAddress::LocalHost, 0));
@@ -538,8 +538,8 @@ TEST_F(TcpChannelTest, SocketError_PeerClose_MapsToConnectionReset) {
     EXPECT_EQ(channel_->state(), ChannelState::Error);
 }
 
-// T2-09: adoptSocket() configures LowDelayOption/KeepAliveOption and triggers
-// reading of bytes already buffered before adoption.
+// adoptSocket() configures LowDelayOption/KeepAliveOption and triggers reading
+// of bytes already buffered before adoption.
 TEST_F(TcpChannelTest, AdoptSocket_SetsOptionsAndReadsPrebufferedData) {
     QTcpServer server;
     ASSERT_TRUE(server.listen(QHostAddress::LocalHost, 0));
@@ -600,8 +600,8 @@ TEST_F(TcpChannelTest, AdoptSocket_SetsOptionsAndReadsPrebufferedData) {
     EXPECT_EQ(channel_->stats().bytesTx, static_cast<quint64>(reply.size()));
 }
 
-// T2-04: Entering ChannelState::Error via write timeout aborts the underlying
-// socket, rejects subsequent writes, and recovers cleanly via a new open().
+// Entering ChannelState::Error via write timeout aborts the underlying socket,
+// rejects subsequent writes, and recovers on a new open().
 TEST_F(TcpChannelTest, WriteTimeout_AbortsSocketEntersErrorAndOpenRecovers) {
     QTcpServer server;
     ASSERT_TRUE(server.listen(QHostAddress::LocalHost, 0));

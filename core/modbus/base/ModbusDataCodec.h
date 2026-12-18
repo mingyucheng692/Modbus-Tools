@@ -9,7 +9,7 @@
 
 // Comparison of the three hex parsers in the codebase (contracts and boundaries):
 //   1. data_codec::parseHex (lenient, this header): strips all non-hex characters, prepends '0'
-//      if total digit count is odd, never fails (empty/non-hex input yields empty QByteArray).
+//      if total digit count is odd, and does not fail (empty/non-hex input yields empty QByteArray).
 //      Used for raw/lenient frame inputs.
 //   2. frame_builder::parseBuilderHex (medium, FrameBuilderModel.cpp): splits on whitespace/comma/
 //      semicolon, accepts optional "0x" prefix per token, rejects tokens with non-hex characters,

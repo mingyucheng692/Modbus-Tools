@@ -68,10 +68,9 @@ void ServerChannelWorker::closeClient(int clientId)
 {
     auto* channel = serverHandle_->clientChannel(clientId);
     if (channel) {
-        // Closing the channel fires its Closed state; TcpServerHandle's
-        // passive-loss subscription then removes the client and emits
-        // clientDisconnected exactly once. Do NOT emit here as well —
-        // that would double-report the disconnect.
+        // Closing the channel emits Closed; TcpServerHandle's passive-loss
+        // subscription removes the client and emits clientDisconnected once.
+        // Emitting here would duplicate the disconnect notification.
         channel->close();
     }
 }

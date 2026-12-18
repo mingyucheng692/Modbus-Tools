@@ -8,8 +8,6 @@
 
 namespace ui::common {
 
-// --- Constructor & state management (formerly ThemeController.cpp + QtThemeRuntime.cpp) ---
-
 ThemeController::ThemeController(infra::config::ISettingsService& settingsService, QObject* parent)
     : QObject(parent),
       settingsService_(settingsService),

@@ -219,8 +219,6 @@ TEST_F(ModbusStateTest, AbortUnblocksConnectWaitWithoutProcessEvents) {
     EXPECT_EQ(client_->connectionState(), ModbusClient::ConnectionState::Failed);
 }
 
-// --- Passive channel-loss wiring ------------------------------------------
-
 // A passive channel loss (peer RST / cable pull / driver error) observed as
 // Closed while the FSM reports Connected must drive Connected -> Failed.
 // The state handler ensures the FSM transitions to Failed rather than staying
@@ -280,8 +278,6 @@ TEST_F(ModbusStateTest, ChannelErrorDuringDisconnect_DoesNotBlockDisconnected) {
     client_->disconnect();
     EXPECT_EQ(client_->connectionState(), ModbusClient::ConnectionState::Disconnected);
 }
-
-// --- Retry-after-failure normalization ------------------------------------
 
 // Reconnecting from Failed must start legally (Failed -> Connecting edge)
 // and land Connected. A second connect() must transition legally from Failed

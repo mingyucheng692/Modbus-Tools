@@ -128,9 +128,8 @@ ResolvedFullPackage resolveFullPackageUrl(const QJsonArray& assets,
         }
     }
 
-    // No package asset matched — fall back to the release page. The empty
-    // sha256 is surfaced downstream as an explicit checksum-unavailable
-    // warning, never as a silently skipped verification.
+    // No package asset matched; fall back to the release page. An empty
+    // sha256 is surfaced downstream as an explicit checksum-unavailable warning.
     return ResolvedFullPackage{releaseUrl, QString()};
 }
 

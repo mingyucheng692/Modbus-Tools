@@ -33,9 +33,10 @@ class ISettingsService;
 
 namespace ui::widgets::modbus {
 
-/// Role: Interactive workbench view for configuring Modbus function operations, register parameters, and raw frame dispatch.
-/// Thread-safety: Thread-affine (must be invoked on GUI main thread).
-/// Ownership: Owned by views::modbus::ModbusPage via QObject parent-child hierarchy.
+// Role: Interactive workbench view for configuring Modbus function operations,
+//   register parameters, and raw frame dispatch.
+// Thread-safety: Thread-affine (GUI main thread only).
+// Ownership: Owned by views::modbus::ModbusPage via QObject parent-child hierarchy.
 class ModbusWorkbenchWidget : public QWidget {
     Q_OBJECT
 

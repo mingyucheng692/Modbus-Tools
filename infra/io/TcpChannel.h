@@ -53,15 +53,14 @@ private:
     /// Called from the constructor and after adoptSocket() swaps the object.
     void wireSocketSignals();
 
-    /// Owned raw pointer (deleted in ~TcpChannel), deliberately NOT a QObject
-    /// child: the channel manages its affinity manually via moveToThread(),
-    /// matching the historic value-member semantics. For server-accepted
-    /// connections the object is adopted externally via adoptSocket().
+    /// Owned raw pointer (deleted in ~TcpChannel), not a QObject child: the
+    /// channel manages thread affinity explicitly via moveToThread(). For
+    /// server-accepted connections the socket is adopted via adoptSocket().
     QTcpSocket* socket_;
     QTimer connectTimer_;
     /// Close fallback: force-aborts the socket if disconnectFromHost() cannot
     /// complete within closeLingerMs_ (stale kernel buffers, unresponsive peer)
-    /// so the channel can never be stranded in Closing forever.
+    /// so the channel does not remain in Closing indefinitely.
     QTimer lingerTimer_;
     int closeLingerMs_ = kDefaultCloseLingerMs;
     QString ip_;

@@ -68,8 +68,7 @@ QString formatHexValue(const QByteArray& rawBytes, const QString& fallbackHex);
 QString formatBinaryValue(const QByteArray& rawBytes, const QString& fallbackBinary);
 
 // Formats decoded register value multiplied by scale.
-// Guarantees that if decoded.isNanOrInf is true, multiplication is bypassed
-// to avoid NaN pollution.
+// Skips multiplication when decoded.isNanOrInf is true to avoid NaN propagation.
 [[nodiscard]] QString formatEngineeringValue(
     const modbus::codec::DecodedRegisterValue& decoded,
     double scale,

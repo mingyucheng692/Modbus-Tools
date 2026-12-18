@@ -144,8 +144,6 @@ void UdpConnectionWidget::applyLayoutMode(bool twoRow) {
     gridLayout_->setColumnStretch(10, 1);
 }
 
-// ---- Protocol-specific UI ----
-
 void UdpConnectionWidget::setupProtocolUi() {
     hostLabel_->setText(tr("Local:"));
     connectBtn_->setText(tr("Bind"));
@@ -209,8 +207,6 @@ void UdpConnectionWidget::applyInputWidgetsState(bool enabled) {
     }
 }
 
-// ---- Display State Data ----
-
 StateDisplayInfo UdpConnectionWidget::getStateDisplayInfo(DisplayState state) const {
     const QString style = statusStyleForState(state);
     switch (state) {
@@ -257,8 +253,6 @@ void UdpConnectionWidget::retranslateUi() {
     if (remoteIpLabel_) remoteIpLabel_->setText(tr("Remote:"));
     if (remotePortLabel_) remotePortLabel_->setText(tr("Remote Port:"));
 }
-
-// ---- Settings (UDP-specific remote fields) ----
 
 void UdpConnectionWidget::loadSettings() {
     NetworkConnectionWidget::loadSettings();

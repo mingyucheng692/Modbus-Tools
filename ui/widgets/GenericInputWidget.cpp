@@ -433,7 +433,7 @@ void GenericInputWidget::loadSettings() {
         } else {
             hexBtn_->setChecked(true);
         }
-        // Poka-Yoke: auto-send is never auto-enabled on load for safety
+        // Auto-send stays disabled on startup load to avoid unintended transmissions.
         autoSendBtn_->setChecked(false);
         autoSendRunning_ = false;
         intervalSpin_->setValue(intervalMs);

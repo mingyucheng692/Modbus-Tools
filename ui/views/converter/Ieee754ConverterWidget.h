@@ -95,7 +95,6 @@ private:
     void setFieldValidationError(QLineEdit* edit, const QString& reason);
     void copyToClipboard(const QString& text, const QString& successMsg);
 
-    // --- State ---
     Precision precision_ = Precision::Float32;
     uint64_t rawData_ = 0x42F6E979ULL;
     bool isSyncing_ = false;
@@ -106,10 +105,8 @@ private:
     QString currentCLiteral_;
     ::modbus::analyzer::ieee754::ValueClass currentValueClass_ = ::modbus::analyzer::ieee754::ValueClass::Normal;
 
-    // --- Cards ---
     QList<QFrame*> sectionCards_;
 
-    // --- Precision & Presets ---
     QLabel* precisionTitleLabel_ = nullptr;
     QButtonGroup* precisionBtnGroup_ = nullptr;
     QRadioButton* radioFloat32_ = nullptr;
@@ -121,7 +118,6 @@ private:
     QPushButton* infBtn_ = nullptr;
     QPushButton* nanBtn_ = nullptr;
 
-    // --- Reactive Input Area ---
     QLabel* inputTitleLabel_ = nullptr;
     QGridLayout* inputGridLayout_ = nullptr;
     QLabel* floatLabel_ = nullptr;
@@ -134,7 +130,6 @@ private:
     QLineEdit* unsignedEdit_ = nullptr;
     QLabel* inputHintLabel_ = nullptr;
 
-    // --- Endian Matrix & Narrow Cards ---
     QLabel* matrixTitleLabel_ = nullptr;
     QPushButton* showIntColsBtn_ = nullptr;
     widgets::CompactStackedWidget* matrixViewStack_ = nullptr;
@@ -144,7 +139,6 @@ private:
     std::array<QPushButton*, 4> matrixCopyWordsBtns_{};
     std::array<EndianCardWidgets, 4> matrixCards_{};
 
-    // --- Bitfield Breakdown & Interactive Bit Strip ---
     QLabel* bitfieldTitleLabel_ = nullptr;
     QLabel* classBadgeLabel_ = nullptr;
     QPushButton* copyLiteralBtn_ = nullptr;

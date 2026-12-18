@@ -37,7 +37,6 @@ public:
 
     void switchMode(::modbus::base::ModbusMode newMode);
 
-    // --- Backend connection & session API ---
     void requestConnect(const ModbusConnectionSpec& spec);
     void requestTcpConnect(const QString& ip, int port, uint8_t slaveId);
     void requestSerialConnect(const io::SerialConfig& config, uint8_t slaveId);

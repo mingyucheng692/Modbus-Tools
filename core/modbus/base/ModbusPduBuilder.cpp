@@ -65,8 +65,7 @@ std::optional<Pdu> pdu_builder::buildWriteRequest(FunctionCode fc, int startAddr
 
     if (fcValue == 0x05) {
         if (rawData.isEmpty()) {
-            // An empty payload used to silently write coil OFF; reject it so
-            // a malformed request never reaches the wire as a real write.
+            // Reject empty payload instead of defaulting coil value to OFF.
             if (errorOut) {
                 *errorOut = QCoreApplication::translate("ModbusPduBuilder", "Missing coil value for 0x05");
             }
@@ -75,7 +74,6 @@ std::optional<Pdu> pdu_builder::buildWriteRequest(FunctionCode fc, int startAddr
         // value: 0xFF00 = ON, 0x0000 = OFF
         bool value = false;
         if (rawData.size() >= 2) {
-            // Triage #3 (Appendix A, case 1: rawData.size() >= 2 guarded above)
             uint16_t raw = 0;
             if (!readBigEndian(rawData, 0, raw)) {
                 return std::nullopt;
@@ -92,7 +90,6 @@ std::optional<Pdu> pdu_builder::buildWriteRequest(FunctionCode fc, int startAddr
         if (rawData.size() == 1) {
             val = static_cast<uint8_t>(rawData[0]);
         } else if (rawData.size() >= 2) {
-            // Triage #4 (Appendix A, case 1: rawData.size() >= 2 guarded above)
             if (!readBigEndian(rawData, 0, val)) {
                 return std::nullopt;
             }
@@ -180,8 +177,6 @@ std::optional<Pdu> pdu_builder::buildWriteMultipleCoils(int startAddress, int qu
 
     // Byte Count (1 byte)
     data.append(static_cast<char>(expectedBytes));
-
-    // Data
     data.append(packedData);
 
     return Pdu(FunctionCode::WriteMultipleCoils, data);
@@ -221,8 +216,6 @@ std::optional<Pdu> pdu_builder::buildWriteMultipleRegisters(int startAddress, in
 
     // Byte Count (1 byte)
     data.append(static_cast<char>(quantity * 2));
-
-    // Data
     data.append(packedData);
 
     return Pdu(FunctionCode::WriteMultipleRegisters, data);

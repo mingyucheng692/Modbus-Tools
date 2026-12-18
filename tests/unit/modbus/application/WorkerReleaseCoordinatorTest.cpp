@@ -527,16 +527,16 @@ TEST_F(WorkerReleaseCoordinatorTest, ChannelNotClosedAtFinalize_LeakedSafelyWith
     handle.thread = ioThread;
 
     // Fast timeout (50ms): the channel is still Closing when the budget
-    // expires, so the force-finalize backstop (kChannelShutdownForceMs) is
-    // what finalizes the release — the never-Closed channel must be leaked
-    // safely without asserting.
+    // expires, so the force-finalize backstop (kChannelShutdownForceMs)
+    // finalizes the release and leaves the never-Closed channel leaked
+    // without asserting.
     coordinator_->requestRelease(std::move(handle), QStringLiteral("fast_timeout"), /*timeoutMs=*/50);
     EXPECT_TRUE(coordinator_->hasPending());
 
     waitForSignals(*completedSpy_, 1, 1500);
     EXPECT_EQ(completedSpy_->count(), 1);
     EXPECT_EQ(timedOutSpy_->count(), 1);
-    // Crucial invariant: hasPending() MUST be false after timeout finalize!
+    // Invariant: hasPending() is false after timeout finalize.
     EXPECT_FALSE(coordinator_->hasPending());
 
     if (ioThread->isRunning()) {

@@ -36,11 +36,9 @@ QByteArray buildTcpAdu(uint8_t unitId, const Pdu& pdu, uint16_t transactionId) {
     const auto length = static_cast<uint16_t>(1 + pduBytes.size());
     QByteArray adu;
     adu.reserve(7 + pduBytes.size());
-    // Triage #1 (Appendix A, case 3: write-side local value)
     appendBigEndian(adu, transactionId);
     adu.append('\0');
     adu.append('\0');
-    // Triage #2 (Appendix A, case 3: write-side local value)
     appendBigEndian(adu, length);
     adu.append(static_cast<char>(unitId));
     adu.append(pduBytes);

@@ -78,7 +78,8 @@ inline constexpr std::array<Transition, 14> kValidTransitions = {{
     {io::ChannelState::Closing, io::ChannelState::Error}
 }};
 
-// Role: Authoritative edge-driven session finite state machine managing channel workers and declaratively computing SessionUiSnapshot.
+// Role: Authoritative edge-driven session state machine managing channel
+//   workers and computing SessionUiSnapshot declaratively.
 // Thread-safety: Thread-compatible (bound to GUI/main thread; delegates to workers via Qt::QueuedConnection).
 // Ownership: Owned by views or parent components via QObject tree; lazily manages worker threads.
 class ChannelSessionController : public QObject {

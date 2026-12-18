@@ -17,13 +17,12 @@ namespace core::update {
 ///   2) verify checksum (echo "<sha>  <asset>" | sha256sum -c)
 ///   3) replace (cd <installDir> + cp backup + tar --strip-components=1)
 ///
-/// Pure function over its inputs; the asset name is derived from the URL via
-/// QUrl::fileName() and must therefore point at a file asset (GitHub
-/// browser_download_url always does).
+/// Pure function over its inputs; the asset name is derived via
+/// QUrl::fileName(), so `downloadUrl` expects a file asset path (matching
+/// GitHub `browser_download_url`).
 ///
-/// |expectedSha256| empty means the release published no digest: the checksum
-/// segment degrades to an explicit WARNING comment line — verification is
-/// never silently skipped and there is never a "| sh" style shell pipe.
+/// An empty `expectedSha256` emits an explicit warning comment line rather
+/// than omitting verification, and output avoids shell pipes (e.g. `| sh`).
 ///
 /// Paths match the packaged layout produced by
 /// scripts/packaging/deploy-linux.sh: the binary sits at the package root

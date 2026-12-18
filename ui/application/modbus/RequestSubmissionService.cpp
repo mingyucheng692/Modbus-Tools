@@ -70,9 +70,9 @@ TraceId RequestSubmissionService::nextTraceId() {
     return traceIdCounter_.fetch_add(1, std::memory_order_relaxed);
 }
 
-// Layered slave-id policy: application layer enforces kMaxSlaveId (247) unconditionally across
-// all transports as a product-level safety cap. Core request_validator::validate() enforces the
-// IEC 61158 protocol floor (rejecting > 247 only in RTU; TCP allows 0..255). Do not merge.
+// Layered slave-id policy: the application layer caps all transports at
+// kMaxSlaveId (247) as a product policy. Core request_validator::validate()
+// enforces the IEC 61158 floor (rejecting > 247 only in RTU; TCP allows 0..255).
 RequestSubmissionService::ValidationResult RequestSubmissionService::validateBroadcastGate(
     const ModbusExecuteSpec& spec) const {
     if (spec.slaveId > config::Modbus::kMaxSlaveId) {
@@ -128,7 +128,6 @@ RequestSubmissionService::ValidationResult RequestSubmissionService::validateWir
             return {false, QCoreApplication::translate("RequestSubmissionService",
                 "FC 05 write data payload must be exactly 2 bytes")};
         }
-        // Triage #19 (Appendix A, case 1: spec.writeData.size() == 2 guarded above)
         uint16_t coilVal = 0;
         if (!readBigEndian(spec.writeData, 0, coilVal)) {
             return {false, QCoreApplication::translate("RequestSubmissionService",

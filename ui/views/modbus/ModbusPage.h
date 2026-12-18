@@ -59,7 +59,6 @@ public:
     void bindPresenter(ui::application::modbus::ModbusPagePresenter* presenter);
     void setSettingsController(core::common::SettingsController* controller) noexcept { settingsController_ = controller; }
 
-    // --- IModbusPageView Contract Implementation ---
     void renderConnectionState(ui::application::modbus::SessionConnectionState state) override;
     void updateAddressBase(::modbus::address::AddressBase base) override;
     void setProtocolType(::modbus::parser::ProtocolType protocol) override;
@@ -69,7 +68,6 @@ public:
     void setLinkageState(bool active) override;
     void showStatusMessage(const QString& message, bool isError) override;
 
-    // --- External APIs for MainWindow & AnalyzerLinkCoordinator ---
     void updateModbusSettings(int timeoutMs, int retries, int retryIntervalMs);
     void updateModbusAdvancedSettings(int unresponsiveThreshold, int pollFrameSampleRate);
     void setLinked(bool linked);

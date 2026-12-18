@@ -174,7 +174,7 @@ TEST(FrameExtractorTest, FrameDuration_ScalesWithBaudAndFrameLength) {
     // 7 bytes * 10 bits / 9600 = 7291.67us -> ceil 7292us
     EXPECT_EQ(FrameExtractor::calculateFrameDuration(cfg, 7).count(), 7292);
 
-    // 21 bytes * 10 bits / 300 = 700000us exactly (T07 slow-wire scenario).
+    // 21 bytes * 10 bits / 300 = 700000us (slow-wire scenario).
     cfg.baudRate = 300;
     EXPECT_EQ(FrameExtractor::calculateFrameDuration(cfg, 21).count(), 700000);
 

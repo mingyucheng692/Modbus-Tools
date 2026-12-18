@@ -128,7 +128,7 @@ void SettingsService::initializeDefaults() {
     defaults_.insert(kModbusAsciiPortName, QString());
     defaults_.insert(kModbusAsciiConnectionCollapsed, false);
 
-    // Network Page defaults (Scheme A)
+    // Network Page defaults.
     defaults_.insert(kNetworkProtocol, 0);
     defaults_.insert(kNetworkClientIp, QString::fromLatin1(::config::Network::kDefaultDeviceAddress));
     defaults_.insert(kNetworkClientPort, ::config::Network::kDefaultNetworkPort);
@@ -142,7 +142,7 @@ void SettingsService::initializeDefaults() {
     defaults_.insert(makeKey(QLatin1StringView(groups::kNetworkServerTraffic), QLatin1StringView(suffixes::kAutoScroll)), true);
     defaults_.insert(makeKey(QLatin1StringView(groups::kNetworkUdpTraffic), QLatin1StringView(suffixes::kAutoScroll)), true);
 
-    // Serial Page defaults (Scheme A)
+    // Serial Page defaults.
     defaults_.insert(kSerialBaudRate, QString::fromLatin1(::config::Serial::kDefaultBaudRateText));
     defaults_.insert(kSerialDataBits, QString::fromLatin1(::config::Serial::kDefaultDataBitsText));
     defaults_.insert(kSerialParity, QString::fromLatin1(::config::Serial::kDefaultParityText));

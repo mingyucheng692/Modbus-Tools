@@ -10,14 +10,11 @@ namespace io {
 
 TcpServerHandle::TcpServerHandle(QObject* parent)
     : QObject(parent)
-    // server_ MUST be a child of this handle: moveToThread() only relocates
-    // an object together with its children. As a parentless value member it
-    // stayed on the constructing (GUI) thread while ServerChannelWorker —
-    // and this handle — moved to the server IO thread, so listen() and every
-    // nextPendingConnection() ran cross-thread ("Cannot create children for
-    // a parent that is in a different thread") and the spawned client
-    // sockets were stranded on the wrong thread, killing their read
-    // notifications (run6: NetworkDebuggerLoopback.TcpServer_SendReceiveAndStop).
+    // server_ is parented to this handle because moveToThread() only relocates
+    // an object together with its children. A parentless member remains on the
+    // constructing thread when ServerChannelWorker moves to the IO thread,
+    // causing listen() and nextPendingConnection() to run cross-thread and
+    // leaving accepted sockets on the wrong thread.
     , server_(this)
 {
     QObject::connect(&server_, &QTcpServer::newConnection, this, &TcpServerHandle::onNewConnection);
@@ -90,16 +87,11 @@ int TcpServerHandle::clientCount() const
 void TcpServerHandle::onNewConnection()
 {
     // Ownership hand-off: each socket spawned by nextPendingConnection() is
-    // handed to its own TcpChannel via adoptSocket(). The channel takes the
-    // OBJECT (detaching it from the QTcpServer) and with it the sole
-    // ownership of the native descriptor — exactly one socket engine per fd.
-    // Duplicating the descriptor instead is not an option: dup() is
-    // POSIX-only (MSVC has no unistd.h), and keeping two QAbstractSockets on
-    // one descriptor is UB in Qt — both engines register read notifications,
-    // so peer data may be consumed by the wrong one (run6:
-    // NetworkDebuggerLoopback.TcpServer_SendReceiveAndStop never received
-    // "DE AD BE EF" on Linux; a raw two-socket repro even segfaults in the
-    // notification dispatch).
+    // transferred to its own TcpChannel via adoptSocket(), detaching it from
+    // QTcpServer so a single socket engine owns the native descriptor.
+    // Duplicating the fd is non-portable (dup() is POSIX-only), and attaching
+    // two QAbstractSockets to one descriptor is undefined behavior in Qt
+    // because both engines register read notifications on the same fd.
     while (server_.hasPendingConnections()) {
         QTcpSocket* socket = server_.nextPendingConnection();
         if (!socket) continue;
@@ -140,14 +132,10 @@ void TcpServerHandle::onNewConnection()
         // check inside the handler distinguishes user-initiated closes
         // from passive losses and cannot re-enter.
         //
-        // The removal itself MUST be deferred: this handler runs inside
-        // the channel socket's own error/state notification dispatch, and
-        // removeClient() destroys the TcpChannel (with its member
-        // QTcpSocket) at scope exit — tearing the socket down in the
-        // middle of its own signal dispatch wedges the Windows event
-        // dispatcher (processEvents never returns). Queuing to the next
-        // event-loop turn lets the current socket dispatch complete
-        // first.
+        // Defer removal to the next event-loop turn: this handler executes
+        // inside the socket's own state/error notification dispatch, and
+        // destroying TcpChannel (and its member QTcpSocket) inline can wedge
+        // the Windows event dispatcher.
         entry.stateHandlerId = channel->addStateHandler(
             [this, clientId](ChannelState state) {
                 if (state != ChannelState::Closed

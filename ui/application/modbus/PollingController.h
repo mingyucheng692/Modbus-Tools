@@ -87,10 +87,9 @@ signals:
     void trafficEvent(const ui::common::TrafficEvent& event);
     void summaryReady(const PollSummary& summary);
     void stopRequested();
-    /// Fatal downgrade: the self-healing window for a transient disconnect
-    /// has expired while polling stayed Escalated. The owner should downgrade
-    /// to a full disconnect instead of zombie-polling a dead link forever.
-    /// Emitted at most once per connection-fault window; re-armed on recovery.
+    /// Emitted at most once per connection-fault window when the self-healing
+    /// timeout expires while polling remains Escalated, allowing the owner to
+    /// transition to Disconnected. Re-armed on recovery.
     void pollingFatalDisconnect(const QString& reason);
 
 public slots:

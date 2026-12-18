@@ -29,8 +29,8 @@ struct WorkbenchSettingsSnapshot {
     QString rawText;
 };
 
-/// Loads workbench settings with startup Poka-Yoke safety: persisted write function codes
-/// are never restored on startup and fall back to 0x03 (Read Holding Registers).
+/// Loads workbench settings. Persisted write function codes are not restored
+/// on startup and fall back to 0x03 (Read Holding Registers).
 [[nodiscard]] WorkbenchSettingsSnapshot loadWorkbenchSettings(
     const infra::config::ISettingsService* settings);
 

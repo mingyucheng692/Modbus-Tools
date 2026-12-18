@@ -125,8 +125,6 @@ void NetworkConnectionWidget::retranslateUi() {
     }
 }
 
-// ---- Template Methods ----
-
 void NetworkConnectionWidget::setupNetworkUi() {
     setupCommonUi();
     setupProtocolUi();

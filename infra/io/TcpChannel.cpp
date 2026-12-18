@@ -162,9 +162,8 @@ void TcpChannel::moveToThread(QThread* thread) {
     connectTimer_.moveToThread(thread);
     lingerTimer_.moveToThread(thread);
     moveWriteInfrastructureToThread(thread);
-    // Invariant: socket_ and writeTimeoutTimer_ now both live on @p thread.
-    // moveWriteInfrastructureToThread moves the timer to the same target, so
-    // the invariant is guaranteed by construction.
+    // Invariant: socket_ and writeTimeoutTimer_ both live on `thread` because
+    // moveWriteInfrastructureToThread moves the timer to the same thread.
 }
 
 void TcpChannel::close() {
@@ -210,11 +209,9 @@ void TcpChannel::close() {
         transitionTo(ChannelState::Closed);
         return;
     }
-    // disconnectFromHost() could not complete synchronously (typically the
-    // kernel send buffer still holds unflushed data). Arm the linger
-    // fallback: if the graceful close does not land in Closed within
-    // closeLingerMs_, onLingerTimeout() force-aborts so the channel can
-    // never be stranded in Closing forever.
+    // Arm linger fallback when disconnectFromHost() does not complete
+    // synchronously; onLingerTimeout() force-aborts so the channel does not
+    // remain in Closing indefinitely.
     if (!lingerTimer_.isActive()) {
         lingerTimer_.start(closeLingerMs_);
     }
@@ -247,8 +244,7 @@ void TcpChannel::setEndpoint(const QString& ip, int port) {
         return;
     }
 
-    // Defensive: if the socket is in an active state, tear down the old
-    // connection before changing the endpoint to prevent stale connections.
+    // Close an active connection before changing the endpoint.
     if (socket_->state() != QAbstractSocket::UnconnectedState ||
         state() == ChannelState::Open ||
         state() == ChannelState::Opening) {
@@ -302,7 +298,7 @@ void TcpChannel::onSocketError(QAbstractSocket::SocketError error) {
                  errorText.toStdString());
     // Stale socket errors (e.g. the abort() issued by the close-linger
     // fallback, or a duplicate notification after the connect-timeout path
-    // already landed the FSM in Error) must not repaint a terminal state.
+    // already landed the FSM in Error) do not overwrite a terminal state.
     // Only an in-flight or established session can transition to Error —
     // with one exception: Linux delivers stateChanged(Unconnected) BEFORE
     // errorOccurred, so a refused connect or a peer reset can land the FSM
@@ -342,8 +338,8 @@ void TcpChannel::onStateChanged(QAbstractSocket::SocketState socketState) {
     }
     // Error is sticky: once the channel-layer FSM is in Error (peer reset,
     // connect timeout, socket failure) subsequent QAbstractSocket state
-    // notifications (e.g. UnconnectedState after abort()) must not silently
-    // repaint the failure into a healthy Closed/Open. Error is left only
+    // notifications (e.g. UnconnectedState after abort()) do not overwrite
+    // the failure with Closed/Open. Error is left only
     // through open() (new attempt) or close() (user-initiated teardown).
     if (state() == ChannelState::Error) {
         return;

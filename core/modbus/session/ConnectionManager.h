@@ -51,13 +51,13 @@ private:
     /// detection). Worker-thread-only state — see onRequestTimeout().
     int consecutiveTimeoutCount_ = 0;
 
-    // Checked transition wrapper: logs when a transition is rejected so edges are never silently swallowed.
+    // Checked transition wrapper that logs rejected edges.
     bool transitionChecked(ConnectionStateMachine::State to, const char* reason);
     bool transitionCheckedFrom(ConnectionStateMachine::State from,
                                ConnectionStateMachine::State to,
                                const char* reason);
 
-    // Asserts clean entry state before connect; logs error and performs defensive recovery on stale states.
+    // Normalizes stale entry states before a connect attempt and logs an error.
     void assertCleanEntryState();
 
     /// Failure latch: silences repetitive connection failure warnings under

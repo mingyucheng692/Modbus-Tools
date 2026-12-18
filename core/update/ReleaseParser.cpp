@@ -58,10 +58,8 @@ VersionParts parseVersionParts(const std::string& normalized) {
         const auto* begin = token.data();
         const auto* end = begin + token.size();
         const auto result = std::from_chars(begin, end, value);
-        // '-' was already split off above, so suffix tokens like "8-rc1" can
-        // no longer swallow the numeric prefix ("8" used to be dropped and
-        // pushed as 0, silently regressing the whole segment). Keep the
-        // tolerance for malformed numeric tokens ("1.0.x" → 0).
+        // '-' was already split off above, so suffix tokens like "8-rc1" keep
+        // their numeric prefix. Malformed numeric tokens (e.g. "1.0.x") fall back to 0.
         parts.segments.push_back(result.ec == std::errc() && result.ptr == end ? value : 0);
     }
     return parts;
@@ -169,12 +167,11 @@ int release_parser::compareVersions(const std::string& a, const std::string& b) 
         }
     }
 
-    // Semantic decision (2026-09-13, R1): numeric segments decide first; for
-    // equal segments a prerelease ranks below the plain release
-    // ("1.0.8-rc1" < "1.0.8"), so prerelease channels stop reporting phantom
-    // updates once the matching release lands, and rc iterations stay
-    // distinguishable ("1.0.7-rc1" < "1.0.7-rc2"). Prerelease identifier
-    // precedence follows SemVer 2.0.0 §11.4.
+    // Numeric segments decide first; for equal segments a prerelease ranks
+    // below the plain release ("1.0.8-rc1" < "1.0.8") so prerelease channels
+    // stop reporting updates once the matching release lands, while rc
+    // iterations stay ordered ("1.0.7-rc1" < "1.0.7-rc2"). Prerelease
+    // identifier precedence follows SemVer 2.0.0 §11.4.
     if (lhs.prerelease == rhs.prerelease) {
         return 0;
     }

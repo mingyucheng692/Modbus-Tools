@@ -14,13 +14,12 @@ static_assert(noexcept(applyRegisterOrder(std::declval<ParseResult&>(), Register
 
 class FrameParserTest : public ::testing::Test {
 protected:
-    void SetUp() override {
-        // Preparation if needed
-    }
+    void SetUp() override {}
 };
 
 TEST_F(FrameParserTest, ParseRtuResponseSuccess) {
-    // Slave 1, FC 3, ByteCount 4, Val1=0x007B (123), Val2=0x01C8 (456), Correct CRC for 010304007B01C8 is 0x2C8A -> 8A 2C
+    // Slave 1, FC 3, ByteCount 4, Val1=0x007B (123), Val2=0x01C8 (456).
+    // CRC for 010304007B01C8 is 0x2C8A -> 8A 2C.
     QByteArray frame = QByteArray::fromHex("010304007B01C88A2C");
     
     ParseResult result = parse(frame, ProtocolType::Rtu, 40001, 2);

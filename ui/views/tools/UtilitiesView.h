@@ -18,7 +18,7 @@ class ModbusFrameBuilderWidget;
 
 namespace ui::views::tools {
 
-// Role: Shell-level container page for offline tools and converters (Side Navigation item 5).
+// Role: Shell-level container page for offline tools and converters.
 // Thread-safety: Single-threaded (bound to GUI thread).
 // Ownership: Owned by QObject parent tree (MainWindow); owns tab widgets.
 class UtilitiesView : public QWidget {

@@ -124,10 +124,10 @@ TEST(ChannelSessionControllerTest, StaleGenerationDiscardsWorkerSignals) {
 
     // Worker late callback from gen 1 or gen 2
     controller.onWorkerStateChanged(ChannelState::Open, 1);
-    EXPECT_EQ(controller.state(), ChannelState::Opening); // Must NOT transition to Open!
+    EXPECT_EQ(controller.state(), ChannelState::Opening);  // Stale gen 1 ignored.
 
     controller.onWorkerStateChanged(ChannelState::Open, 2);
-    EXPECT_EQ(controller.state(), ChannelState::Opening); // Must NOT transition to Open!
+    EXPECT_EQ(controller.state(), ChannelState::Opening);  // Stale gen 2 ignored.
 
     // Callback matching current generation 3
     controller.onWorkerStateChanged(ChannelState::Open, 3);

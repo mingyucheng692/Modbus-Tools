@@ -13,8 +13,8 @@
 #include <QSignalSpy>
 #include <QtGlobal>
 
-// Prerelease channel runtime gate (R1): MODBUS_TOOLS_PRERELEASE env var,
-// replacing the retired MODBUS_TOOLS_INCLUDE_PRERELEASE compile-time option.
+// Prerelease channel runtime gate via MODBUS_TOOLS_PRERELEASE env var
+// (replaces the retired MODBUS_TOOLS_INCLUDE_PRERELEASE compile-time option).
 TEST(UpdateCheckerPrereleaseGate, UnsetVariableDefaultsToStableChannel)
 {
     qunsetenv("MODBUS_TOOLS_PRERELEASE");

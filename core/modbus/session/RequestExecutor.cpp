@@ -117,19 +117,15 @@ RequestExecutor::~RequestExecutor() {
     }
 }
 
-// --- Public API ---
-
 bool RequestExecutor::tryAcquireRequestLock() {
     if (requestLocked_) return false;
     requestLocked_ = true;
     return true;
 }
 
-// Synchronous execution seam. Production drives executeAsync() from the
-// worker thread (ModbusWorker); execute() exists for synchronous consumers —
-// in practice the unit tests — and blocks the calling thread in a nested
-// event loop until the transaction completes. Never call it from the worker
-// thread: the nested loop would re-enter queued worker events mid-request.
+// Synchronous execution seam for unit tests. Production calls executeAsync()
+// from ModbusWorker. This method runs a nested event loop until completion;
+// calling it from the worker thread re-enters queued worker events mid-request.
 ModbusResponse RequestExecutor::execute(const base::Pdu& request, int slaveId) {
     ModbusResponse finalResponse = ModbusResponse::Error(base::ModbusError::Unknown);
     bool finished = false;
@@ -410,8 +406,6 @@ void RequestExecutor::abort() {
         }
     }
 }
-
-// --- Callbacks ---
 
 void RequestExecutor::onDataReceived(QByteArrayView data) {
     const trace::Scope traceScope(activeTraceId_);

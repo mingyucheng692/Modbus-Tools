@@ -124,8 +124,7 @@ void ConnectionManager::assertCleanEntryState() {
         // Clean attempt-loop entry states: zero correction needed.
         return;
     case CS::Connecting:
-        // A previous attempt was abandoned mid-flight without proper abort cleanup.
-        // In normal execution, abort() guarantees terminal Failed state.
+        // Previous attempt left Connecting without abort cleanup.
         SPDLOG_ERROR("ConnectionManager::assertCleanEntryState: unexpected in-flight state {}, forcing self-heal to Failed",
                      ConnectionStateMachine::toString(current));
         transitionChecked(CS::Failed, "assert-clean-heal-abandoned");
@@ -194,7 +193,6 @@ bool ConnectionManager::ensureConnected() {
         return true;
     }
 
-    // Defensive check of entry state (assert clean state or self-heal).
     assertCleanEntryState();
 
     clearError();
@@ -242,7 +240,7 @@ bool ConnectionManager::ensureConnected() {
 
     // Preserve the most specific error already captured by waitForChannelState()
     // (e.g. "Aborted", channel error). Only synthesize a generic timeout message
-    // when no specific reason was recorded, and never overwrite an existing error.
+    // when no specific reason was recorded, without overwriting an existing error.
     if (lastChannelError_.isEmpty()) {
         lastChannelError_ = connectError.isEmpty()
             ? QCoreApplication::translate("modbus::session::ConnectionManager", "Connect timeout")
@@ -288,12 +286,10 @@ bool ConnectionManager::waitForChannelState(io::ChannelState expectedState,
         return false;
     }
 
-    // For async channels (TCP/UDP) the socket lives on THIS thread: its
-    // connected()/errorOccurred() notifications need this thread's event
-    // loop, which a sleep-spin would block — the TCP first connect would
-    // idle until the deadline and always fail. Run a nested loop instead
-    // and re-check the same predicates on a 5 ms tick. Sync channels (serial)
-    // never get here because open() completed inline above.
+    // For async channels (TCP/UDP) the socket lives on this thread: its
+    // connected()/errorOccurred() notifications require this thread's event
+    // loop, which a sleep-spin would block. Run a nested loop and re-check
+    // predicates on a 5 ms tick. Sync channels (serial) complete inline above.
     const long long remainingMs = std::chrono::duration_cast<std::chrono::milliseconds>(
         deadline - std::chrono::steady_clock::now()).count();
 

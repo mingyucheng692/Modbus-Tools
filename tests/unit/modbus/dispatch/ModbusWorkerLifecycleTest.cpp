@@ -14,9 +14,8 @@
 #include "modbus/session/ModbusClient.h"
 #include "helpers/ModbusTestHelpers.h"
 
-// T03/T04 acceptance: lifecycle entry points must never drive ModbusClient
-// from a thread other than the worker thread, and a stop→start cycle must
-// leave the request pipeline fully functional.
+// Lifecycle entry points do not drive ModbusClient from outside the worker
+// thread, and a stop->start cycle leaves the request pipeline functional.
 
 using modbus::base::ModbusConfig;
 using modbus::base::ModbusMode;
@@ -88,8 +87,8 @@ protected:
     std::unique_ptr<ModbusWorker> worker_;
 };
 
-// T03: with a never-started worker thread, updateConfig/stop
-// must complete without driving the channel from the calling thread.
+// With a never-started worker thread, updateConfig/stop complete without
+// driving the channel from the calling thread.
 TEST_F(ModbusWorkerLifecycleTest, EntriesBeforeThreadStart_DoNotTouchChannel) {
     EXPECT_CALL(*mockChannel_, open()).Times(0);
     EXPECT_CALL(*mockChannel_, close()).Times(0);
@@ -108,8 +107,8 @@ TEST_F(ModbusWorkerLifecycleTest, EntriesBeforeThreadStart_DoNotTouchChannel) {
     testing::Mock::VerifyAndClearExpectations(mockChannel_.get());
 }
 
-// T03: config applied before start() is cached and reaches the client on the
-// worker thread instead of being driven cross-thread or dropped.
+// Config applied before start() is cached and reaches the client on the worker
+// thread rather than being driven cross-thread or dropped.
 TEST_F(ModbusWorkerLifecycleTest, UpdateConfigBeforeStart_IsAppliedOnWorkerThread) {
     const ModbusConfig cfg = fastConfig();
     worker_->updateConfig(cfg); // thread not running -> cached

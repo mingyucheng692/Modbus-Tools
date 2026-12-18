@@ -129,9 +129,8 @@ void WorkerReleaseCoordinator::requestRelease(StackHandle handle,
         pending->channel != nullptr,
         pending->thread && pending->thread->isRunning());
 
-    // Empty handle: nothing to wait for. Emit completion via a queued
-    // invocation so callers that chain on releaseCompleted() always observe a
-    // consistent signal ordering (never a reentrant callback).
+    // Empty handle: emit completion via a queued invocation so callers observe
+    // consistent signal ordering without a reentrant callback.
     if (pending->workerStopped && pending->threadFinished
         && !pending->channel && !pending->client && !pending->worker) {
         SPDLOG_DEBUG("WorkerReleaseCoordinator: release completed immediately (empty handle)");
@@ -181,8 +180,7 @@ void WorkerReleaseCoordinator::shutdownAll(const QString& timeoutMessage) {
         return;
     }
     // Stamp the timeout message on every still-pending release and let their
-    // bounded timers finalize them. We do not force-finalize here because the
-    // bounded path already guarantees progress.
+    // bounded timers finalize them without force-finalizing here.
     for (auto& pending : pending_) {
         if (pending) {
             pending->timeoutMessage = timeoutMessage;
@@ -303,10 +301,8 @@ void WorkerReleaseCoordinator::onTimeout(
         return;
     }
     // The timeout is a notification, not a finalizer: emit releaseTimedOut
-    // but keep waiting for the graceful path (Closed observed -> thread
-    // quit -> Finalized). armForceFinalize() guarantees bounded progress
-    // even when nothing else can advance the release (wedged thread, no
-    // channel to observe).
+    // and continue waiting for the graceful path (Closed observed -> thread
+    // quit -> Finalized), bounded by armForceFinalize().
     advanceStage(pending, ReleaseStage::TimedOut);
     armForceFinalize(pending);
 }
@@ -316,9 +312,9 @@ void WorkerReleaseCoordinator::armForceFinalize(
     if (!pending || pending->channelForceTimer) {
         return;
     }
-    // Backstop: if the release does not wind down on its own (channel never
-    // reaches Closed, or the thread's event loop is wedged), quit the thread
-    // anyway and force finalize so pending_ cannot stall forever.
+    // Backstop: if release does not complete before the timer fires (channel
+    // stays open or the IO event loop stalls), quit the thread and finalize
+    // so pending_ does not stall indefinitely.
     pending->channelForceTimer = new QTimer(this);
     pending->channelForceTimer->setSingleShot(true);
     QObject::connect(pending->channelForceTimer, &QTimer::timeout, this,
@@ -402,10 +398,9 @@ void WorkerReleaseCoordinator::beginChannelShutdown(
                 self->tryComplete(activePending);
             }, Qt::QueuedConnection);
         });
-    // close() is invoked from the GUI thread; TcpChannel queues the real
-    // work onto the (still running) IO thread. Its linger fallback
-    // (kDefaultCloseLingerMs = 2s) guarantees Closed even for an
-    // unresponsive peer that never ACKs the FIN.
+    // close() is invoked from the GUI thread; TcpChannel queues the close
+    // onto the (still running) IO thread, where its linger fallback
+    // (kDefaultCloseLingerMs = 2s) forces Closed for an unresponsive peer.
     pending->channel->close();
 
     armForceFinalize(pending);
@@ -457,9 +452,10 @@ void WorkerReleaseCoordinator::finalize(
     // thread is safe — ChannelBase's destruction guard accepts a stopped
     // owner thread.
     //
-    // A channel still holding a LIVE socket (stranded Open/Closing/Error
-    // after a wedged shutdown) must NOT be destroyed from this thread.
-    // Deliberately leak instead: the OS reclaims the descriptor at process exit.
+    // A channel still holding a live socket (stranded Open/Closing/Error after
+    // a wedged shutdown) cannot be destroyed safely from the GUI thread.
+    // Leaving it leaked avoids cross-thread destruction UB; the OS reclaims
+    // the descriptor on process exit.
     if (pending->channel) {
         if (pending->channel->state() == io::ChannelState::Closed) {
             pending->channel.reset();

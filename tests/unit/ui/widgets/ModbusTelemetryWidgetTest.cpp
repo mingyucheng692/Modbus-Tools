@@ -103,7 +103,7 @@ TEST_F(ModbusTelemetryWidgetTest, MetricsUpdate) {
     EXPECT_EQ(widget_->errStatsLabel()->text(), QStringLiteral("ERR: 5"));
     EXPECT_EQ(widget_->rttStatsLabel()->text(), QStringLiteral("RTT: 12 ms"));
 
-    // Legacy metricsLabel_ is completely removed
+    // Legacy metricsLabel_ was removed.
     EXPECT_EQ(widget_->findChild<QLabel*>(QStringLiteral("telemetryMetricsLabel")), nullptr);
 
     widget_->updateMetrics(0, 0, 0, 0);

@@ -26,7 +26,7 @@ struct ModbusStack {
 
 // Assembles a complete Modbus protocol stack based on provided configuration.
 // Returns std::nullopt when the channel or transport cannot be created;
-// callers never receive a half-initialised stack.
+// callers do not receive a partially initialized stack.
 std::optional<ModbusStack> createStack(const base::ModbusConfig& config);
 
 } // namespace modbus::factory

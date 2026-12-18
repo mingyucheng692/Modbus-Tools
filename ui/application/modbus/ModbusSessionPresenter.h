@@ -28,7 +28,7 @@ namespace modbus::session { class ModbusClient; }
 namespace ui::application::modbus {
 
 // Role: Bridges UI presentation layer and Modbus worker thread via queued signal/slot connections.
-// Thread-safety: Single-threaded (bound to GUI thread); cross-thread communication strictly queued.
+// Thread-safety: Single-threaded (bound to GUI thread); cross-thread communication uses queued connections.
 // Ownership: Owned by QObject parent hierarchy; manages worker thread lifecycle via WorkerReleaseCoordinator.
 class ModbusSessionPresenter : public QObject {
     Q_OBJECT

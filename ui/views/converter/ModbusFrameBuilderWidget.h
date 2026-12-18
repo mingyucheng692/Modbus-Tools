@@ -80,13 +80,11 @@ private:
 
     application::tools::FrameBuilderPresenter* presenter_ = nullptr;
 
-    // --- State ---
     bool isSyncing_ = false;
     bool twoColParamGrid_ = false;
     bool compactActionsBar_ = false;
     ::modbus::address::AddressBase currentAddressBase_ = ::modbus::address::AddressBase::Offset0Based;
 
-    // --- UI Controls ---
     QLabel* paramTitleLabel_ = nullptr;
     QGridLayout* paramGridLayout_ = nullptr;
     QLabel* protocolLabel_ = nullptr;

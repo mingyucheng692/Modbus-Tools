@@ -33,8 +33,8 @@ inline QString registerDataTypeToString(RegisterDataType type)
         case RegisterDataType::UInt32: return QStringLiteral("UInt32");
         case RegisterDataType::Float64: return QStringLiteral("Float64");
     }
-    // Defensive path for out-of-range casts (e.g. restored settings): render
-    // empty instead of silently mislabeling the value as UInt16.
+    // Fallback for out-of-range casts (e.g. restored settings): return empty
+    // rather than mislabeling the value as UInt16.
     return QString();
 }
 

@@ -89,27 +89,23 @@ std::optional<ModbusStack> createStack(const base::ModbusConfig& config) {
     stack.thread = makeManagedThread();
     QThread* threadRaw = stack.thread.get();
 
-    // 1. Create IO channel
     auto channel = createChannel(config, threadRaw);
     if (!channel) {
         SPDLOG_ERROR("ModbusFactory: failed to create channel for mode={}",
                       static_cast<int>(config.mode));
         return std::nullopt;
     }
-    // The channel's shared_ptr deliberately captures the IO thread's
-    // shared_ptr: ModbusClient keeps a channel reference and the async-
-    // deleted worker keeps the client, so the channel regularly OUTLIVES
-    // this stack's thread member. The capture keeps the QThread object
-    // alive until after channel deletion (no dangling owner-thread pointer
-    // in ChannelBase's guard) and ThreadGuard::releaseChannel performs the
-    // thread-affine teardown.
+    // The channel deleter captures the IO thread's shared_ptr by value:
+    // ModbusClient holds a channel reference and the async-deleted worker
+    // holds the client, so the channel can outlive ModbusStack::thread.
+    // Capturing the thread keeps the QThread alive until channel deletion
+    // finishes on its owning thread via ThreadGuard::releaseChannel.
     stack.channel = std::shared_ptr<io::IChannel>(
         channel.release(),
         [thread = stack.thread](io::IChannel* ch) {
             core::common::ThreadGuard::releaseChannel(ch, thread);
         });
 
-    // 2. Create transport framing strategy
     auto transport = createTransport(config);
     if (!transport) {
         SPDLOG_ERROR("ModbusFactory: failed to create transport for mode={}",
@@ -117,11 +113,9 @@ std::optional<ModbusStack> createStack(const base::ModbusConfig& config) {
         return std::nullopt;
     }
 
-    // 3. Create client session
     stack.client = std::make_shared<session::ModbusClient>(stack.channel, transport);
     stack.client->setConfig(config);
 
-    // 4. Create worker dispatcher
     stack.worker = makeManagedWorker(stack.client, stack.thread.get());
     SPDLOG_INFO("ModbusFactory: stack created mode={}", static_cast<int>(config.mode));
     return std::move(stack);

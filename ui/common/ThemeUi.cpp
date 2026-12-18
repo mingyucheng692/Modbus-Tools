@@ -7,8 +7,6 @@
 #include <QToolButton>
 #include <QWidget>
 
-// --- Static UI helpers (formerly ThemeUiHelpers.cpp + ThemeVisuals.cpp) ---
-
 bool ui::common::theme_ui::isDarkPalette(const QPalette& palette) noexcept {
     const QColor window = palette.color(QPalette::Window);
     if (window.alpha() == 0) {

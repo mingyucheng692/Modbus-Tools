@@ -126,18 +126,14 @@ private:
     void onTimeout(const std::shared_ptr<PendingReleaseContext>& pending);
     void finalize(const std::shared_ptr<PendingReleaseContext>& pending);
 
-    /// Drives the channel's graceful shutdown and only then quits the
-    ///        IO thread.
+    /// Drives graceful channel shutdown before quitting the IO thread.
     ///
-    /// The channel thread MUST stay alive until the channel actually reached
-    /// Closed: TcpChannel::close() (and its linger fallback) are event-loop
-    /// driven, so quitting the IO thread first strands the socket in
-    /// ConnectedState forever. A channel destroyed in that state from the
-    /// GUI thread trips QCoreApplication's cross-thread sendEvent assert
-    /// while the socket engine's notifier children are torn down (observed
-    /// crash with an unresponsive Modbus TCP peer). The sequence is:
-    /// close() (queued to the IO thread) -> Closed observed -> quit().
-    /// A bounded force timer aborts the wait so finalize() can still run.
+    /// Keeping the IO thread alive until Closed is observed lets
+    /// TcpChannel::close() and its linger fallback complete on their event
+    /// loop. Quitting first can leave the socket in ConnectedState, where
+    /// destroying the channel from the GUI thread triggers Qt's cross-thread
+    /// sendEvent assertion during notifier teardown. Sequence: queued close()
+    /// -> Closed observed -> quit(), bounded by a force-finalize timer.
     void beginChannelShutdown(const std::shared_ptr<PendingReleaseContext>& pending);
 
     /// Arms the force-finalize backstop for pending (no-op when already

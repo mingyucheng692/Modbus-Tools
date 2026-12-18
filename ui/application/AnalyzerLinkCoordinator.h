@@ -38,7 +38,6 @@ public:
     void pauseLiveLink();
 
 private:
-    // --- Signal handlers (wired in bind()) ---
     void handleLinkageToggled(bool active);
     void handleLinkageStopRequested();
     void handleLinkagePauseToggled(bool paused);
@@ -47,7 +46,6 @@ private:
                            uint16_t addr);
     void handleSourceDisconnected();
 
-    // --- State machine core ---
     void requestLinkToggle(bool active);
     void requestStop();
     void requestPause(bool paused);

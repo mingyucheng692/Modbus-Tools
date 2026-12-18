@@ -11,7 +11,7 @@ class QIODevice;
 namespace io {
 
 // Role: Common write-queue and write-timeout machinery for asynchronous channels.
-// Thread-safety: Thread-compatible; write() safely marshals cross-thread calls via QueuedConnection.
+// Thread-safety: Thread-compatible; write() marshals cross-thread calls via QueuedConnection.
 // Ownership: Abstract base class; owned via IChannel interface.
 class BufferedWritingChannel : public ChannelBase {
 public:
@@ -21,16 +21,16 @@ public:
     /// When called from the device's owner thread, data is written immediately
     /// (subject to internal buffering) and the return value reflects the real
     /// write outcome. When called from any other thread, the write is marshalled
-    /// onto the owner thread via Qt::QueuedConnection and the method always
-    /// returns true — the caller must not rely on the return value to confirm
-    /// delivery in the cross-thread case.
+    /// onto the owner thread via Qt::QueuedConnection and the method returns
+    /// true; callers cannot rely on the return value to confirm delivery in
+    /// the cross-thread case.
     bool write(QByteArrayView data) override;
 
 protected:
     BufferedWritingChannel();
 
-    // --- Subclass hooks ---
-    /// Returns the underlying device (serial port / socket). Must not be null.
+    // Subclass hooks.
+    /// Returns the underlying device (serial port / socket); non-null.
     virtual QIODevice* device() = 0;
     /// True when the device can accept writes right now (e.g. open/connected).
     virtual bool isWritable() const = 0;
@@ -42,7 +42,7 @@ protected:
     /// or write timeouts so subclasses can close/abort the underlying handle.
     virtual void onChannelError() {}
 
-    // --- Common write-queue machinery (callable by subclasses) ---
+    // Shared write-queue helpers for subclasses.
     bool flushPendingWrites();
     void onBytesWritten(qint64 bytes);
     void onWriteTimeout();
@@ -55,7 +55,7 @@ protected:
     // Subclasses must call this from their moveToThread() after moving the device.
     void moveWriteInfrastructureToThread(QThread* thread);
 
-    // --- State accessors for subclasses ---
+    // State accessors for subclasses.
     bool isClosing() const { return state() == ChannelState::Closing; }
     bool& openThreadLoggedFlag() { return openThreadLogged_; }
     bool& ioThreadLoggedFlag() { return ioThreadLogged_; }

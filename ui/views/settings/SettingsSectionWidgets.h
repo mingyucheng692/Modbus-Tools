@@ -43,7 +43,8 @@ protected:
     void changeEvent(QEvent* event) override;
 };
 
-// Role: Interactive or control-hosting row inside a SettingsGroupCard (leading icon, title/subtitle, summary/badge, control, trailing icon).
+// Role: Interactive or control-hosting row inside a SettingsGroupCard
+//   (leading icon, title/subtitle, summary/badge, control, trailing icon).
 // Thread-safety: Single-threaded; bound to the GUI thread.
 // Ownership: Standard QWidget parent-child ownership; reparents widget passed to setRightWidget().
 class SettingsItemRow final : public QFrame {

@@ -73,9 +73,7 @@ quint16 reserveFreeUdpPort() {
     return port;
 }
 
-// ---------------------------------------------------------------------------
 // Unit Tests (Headless / Fast / In-Memory)
-// ---------------------------------------------------------------------------
 
 TEST(NetworkPageTest, Layout_720x480_NoOuterScrollAreaAndSectionsSync) {
     tests::mocks::FakeSettingsService settings;
@@ -338,9 +336,7 @@ TEST(NetworkPageTest, HexValidation_OddLengthAndInvalidCharsBlockSend) {
     EXPECT_EQ(sendSpy.at(0).at(0).toByteArray(), QByteArray::fromHex("1234"));
 }
 
-// ---------------------------------------------------------------------------
 // Loopback Integration Tests (Requires Loopback Sockets)
-// ---------------------------------------------------------------------------
 
 TEST(NetworkDebuggerLoopback, TcpClient_SendReceiveAndDisconnect) {
     QTcpServer server;

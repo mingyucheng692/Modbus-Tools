@@ -25,9 +25,11 @@ class SettingsGroupCard;
 class SettingsItemRow;
 class SettingsSwitch;
 
-// Role: Passive View for About & Updates secondary settings page (Hero, channel toggles, inline update flow + release notes, and open-source links).
+// Role: Passive View for About & Updates secondary settings page (Hero,
+//   channel toggles, inline update flow, release notes, and open-source links).
 // Thread-safety: Single-threaded; bound to the GUI thread.
-// Ownership: Standard QWidget parent-child ownership; emits signals for all external actions (no direct browser or OS calls).
+// Ownership: Standard QWidget parent-child ownership; emits signals for all
+//   external actions (no direct browser or OS calls).
 class AboutUpdateView final : public QWidget {
     Q_OBJECT
 

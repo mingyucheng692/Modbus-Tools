@@ -7,11 +7,9 @@
 
 namespace ui::widgets {
 
-/**
- * Role: Pure display tree widget rendering protocol frame dissection nodes.
- * Thread-safety: Single-threaded (GUI thread only).
- * Ownership: Owned by QObject parent hierarchy.
- */
+// Role: Pure display tree widget rendering protocol frame dissection nodes.
+// Thread-safety: Single-threaded (GUI thread only).
+// Ownership: Owned by QObject parent hierarchy.
 class FrameStructureTreeWidget : public QTreeWidget {
     Q_OBJECT
 

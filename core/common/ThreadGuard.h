@@ -67,22 +67,19 @@ public:
         releaseWorkerImpl(worker, std::move(stopInThread));
     }
 
-    // releaseChannel() contract
-    ///      Teardown for a thread-affine channel (IChannel is NOT a QObject,
-    ///      so it cannot serve as an invokeMethod context itself) that was
-    ///      moved onto a dedicated IO thread. Because the channel shared_ptr
-    ///      typically outlives its ModbusStack (ModbusClient keeps a channel
-    ///      reference and the async-deleted worker keeps the client), the
-    ///      deleter MUST capture the thread's shared_ptr — that capture is
-    ///      what keeps the QThread object alive until after channel deletion,
-    ///      so the channel's recorded owner-thread pointer never dangles.
-    ///      - owner thread running: quit() + bounded wait (1 s), then delete
-    ///        on the calling thread (quit/wait establishes happens-before and
-    ///        the stopped owner satisfies ChannelBase's destruction guard).
-    ///      - wait timeout: delayed delete once QThread::finished is
-    ///        delivered (never an immediate cross-running-thread delete).
-    ///      - already stopped / never started / already on the owner thread:
-    ///        immediate delete.
+    /// Teardown for a thread-affine channel (IChannel is not a QObject, so it
+    /// cannot serve as an invokeMethod context) moved onto a dedicated IO
+    /// thread. Because the channel shared_ptr typically outlives its
+    /// ModbusStack (ModbusClient holds a channel reference and the async-deleted
+    /// worker holds the client), capturing the thread's shared_ptr in the
+    /// deleter keeps the QThread object alive until after channel deletion,
+    /// avoiding a dangling owner-thread pointer.
+    /// - owner thread running: quit() + bounded wait (1 s), then delete on the
+    ///   calling thread (quit/wait establishes happens-before and satisfies
+    ///   ChannelBase's destruction guard).
+    /// - wait timeout: defer deletion until QThread::finished is delivered,
+    ///   avoiding an immediate delete across a running thread.
+    /// - already stopped / not started / on the owner thread: delete immediately.
     template <typename Channel>
     static void releaseChannel(Channel* channel, const std::shared_ptr<QThread>& ioThread)
     {

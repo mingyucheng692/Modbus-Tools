@@ -28,9 +28,9 @@ QString formatFrameHex(QByteArrayView frame)
 }
 
 // Display-layer i18n exception descriptions via QCoreApplication::translate().
-// Intentionally separate from modbus::base::function_traits::exceptionCodeName (raw
-// logic-layer literals) and FrameBuilderModel::formatFunctionCodeName (localized
-// function-code labels) — different contracts; do not merge.
+// Separate from modbus::base::function_traits::exceptionCodeName (raw
+// logic-layer literals) and FrameBuilderModel::formatFunctionCodeName
+// (localized function-code labels) due to distinct localization contracts.
 QString getExceptionString(modbus::base::ExceptionCode code)
 {
     using namespace modbus::base;
@@ -759,7 +759,7 @@ void applyRegisterOrder(ParseResult& result, modbus::base::RegisterOrder order) 
     }
 
     auto swapRegisterBytes = [](DataItem& item) {
-        if (item.value.typeId() == QMetaType::Char) return; // Should not happen for registers
+        if (item.value.typeId() == QMetaType::Char) return;  // Single-bit values do not byte-swap.
         const uint16_t val = item.value.toUInt();
         const uint16_t swapped = qbswap(val);
         item.value = swapped;

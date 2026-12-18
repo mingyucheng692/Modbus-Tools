@@ -174,7 +174,7 @@ void appendBinaryPduRows(QVector<FrameFieldRow>& rows, const PduRowContext& ctx,
     if (ctx.fc == base::FunctionCode::WriteSingleRegister) {
         rows.append({trBld("Register Address"), ::core::common::hex::hexSpaced(adu.mid(p, 2)),
                      trBld("Address %1 (0x%2)").arg(ctx.startPduAddr).arg(::core::common::hex::hexPadded(ctx.startPduAddr, 4))});
-        // Local ADU slice pre-built to fixed layout; read big-endian register value safely.
+        // Local ADU slice with fixed layout; read big-endian register value.
         uint16_t regVal = 0;
         if (!::modbus::base::readBigEndian(adu, p + 2, regVal)) {
             regVal = 0;
@@ -294,9 +294,9 @@ FunctionFormRules evaluateFormRules(base::FunctionCode fc) noexcept {
 }
 
 // Display-layer i18n function code name with " (0xXX)" suffix via trBld().
-// Intentionally separate from modbus::base::function_traits::functionCodeName (raw
-// logic-layer literals) and ModbusFrameParser.cpp getExceptionString (localized
-// exception text) — different contracts; do not merge.
+// Separate from modbus::base::function_traits::functionCodeName (raw
+// logic-layer literals) and ModbusFrameParser.cpp getExceptionString
+// (localized exception text) due to distinct localization contracts.
 QString formatFunctionCodeName(base::FunctionCode fc) {
     switch (fc) {
     case base::FunctionCode::ReadCoils: return trBld("Read Coils (0x01)");
@@ -346,7 +346,7 @@ FrameBuildOutput buildFrame(const FrameBuildRequest& request) {
                                 request.functionCode == base::FunctionCode::WriteSingleRegister);
     const int effectiveQty = isSingleWrite ? 1 : request.quantity;
     // buildReadRequest / buildWriteRequest above already enforce effectiveQty >= 1
-    // (for single writes effectiveQty is 1); guard <= 0 defensively before narrowing.
+    // (for single writes effectiveQty is 1); re-check <= 0 before narrowing.
     if (effectiveQty <= 0 || effectiveQty > config::Modbus::kMaxAddress ||
         !base::address_range::isAddressRangeValid(addrResult.pduAddress, static_cast<uint16_t>(effectiveQty))) {
         return {false, trBld("Address range exceeds 65535."), {}, {}, {}};

@@ -81,7 +81,6 @@ protected:
 
     void changeEvent(QEvent* event) override;
 
-    // ---- Display-state template method ----
     // Skeleton: queries subclass for state-specific data, applies common
     // widgets, delegates input-widget enabling and protocol refresh.
     void applyDisplayState();

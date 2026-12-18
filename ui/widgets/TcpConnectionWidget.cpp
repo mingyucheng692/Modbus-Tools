@@ -18,8 +18,6 @@ TcpConnectionWidget::TcpConnectionWidget(TcpRole role, infra::config::ISettingsS
 
 TcpConnectionWidget::~TcpConnectionWidget() = default;
 
-// ---- Protocol-specific UI ----
-
 void TcpConnectionWidget::setupProtocolUi() {
     if (role_ == TcpRole::Client) {
         hostLabel_->setText(tr("Host:"));
@@ -48,8 +46,6 @@ void TcpConnectionWidget::setupButtonConnection() {
         }
     });
 }
-
-// ---- Display State Data ----
 
 StateDisplayInfo TcpConnectionWidget::getStateDisplayInfo(DisplayState state) const {
     const QString style = statusStyleForState(state);

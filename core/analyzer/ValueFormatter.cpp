@@ -49,8 +49,8 @@ QString value_formatter::formatScaledValue(const QVariant& value, const DataMeta
     const double raw = numericValueForDisplay(value, mode, &ok);
     if (!ok) return QStringLiteral("-");
     // QVariant doubles can carry NaN/±Inf (e.g. IEEE-754 payload decoded as
-    // float); intercept before the scale multiply so the output never
-    // renders as "nan"/"inf" — matching the rawBytes path's decoding guard.
+    // float); intercept before scaling to avoid rendering "nan"/"inf",
+    // matching the rawBytes decoding path.
     if (std::isnan(raw) || std::isinf(raw)) return QStringLiteral("-");
     return QString::number(raw * meta.scale, 'g', 12);
 }
@@ -399,7 +399,7 @@ QString value_formatter::formatEngineeringValue(
     RegisterDataType type
 ) {
     if (!decoded.isValid) {
-        // Short-circuit: if NaN or Inf, do NOT multiply by scale, preserve clean displayText
+        // Skip scale multiplication for NaN/Inf to preserve the sentinel displayText.
         return decoded.displayText;
     }
 

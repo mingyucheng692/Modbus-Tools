@@ -19,7 +19,7 @@ enum class UpdatePlatformFamily {
 /// How the client guides the user through applying a full-package update.
 /// Part of the layout table (single source of truth for platform deltas):
 /// adding a distribution format that can self-update means adding a table
-/// entry, never a UI-level OS branch.
+/// entry rather than a UI-level OS branch.
 enum class UpdateGuidance {
     /// Full-package installer runs itself (Windows Setup.exe / UpdateOnly).
     AutomaticInstaller,
@@ -49,8 +49,8 @@ namespace release_asset {
 /// Full-package resolution result: the download URL (falling back to the
 /// release page when no package asset matched) plus the asset's published
 /// SHA256 digest. An empty |sha256| is a deliberate "checksum unavailable"
-/// signal — the command layer must surface it explicitly (never silently
-/// skip verification).
+/// signal that the command layer surfaces explicitly instead of skipping
+/// verification.
 struct ResolvedFullPackage {
     QString url;
     QString sha256;

@@ -89,8 +89,7 @@ private:
 
     [[nodiscard]] int determineMaxRetries(base::FunctionCode fc) const;
 
-    // --- Non-owning references to ModbusClient-owned resources ---
-    // 1. Protocol stack
+    // Non-owning references to ModbusClient-owned resources.
     io::IChannel* channel_;
     transport::ITransport* transport_;
     FrameExtractor* frameExtractor_;
@@ -98,33 +97,29 @@ private:
     RequestStateMachine* reqStateMachine_;
     ConnectionManager* connectionManager_;
     const base::ModbusConfig* config_;
-    // 2. Synchronization primitives
     std::atomic<bool>& aborted_;
 
-    // --- Inlined Flow Control (replaces FlowController) ---
+    // Flow control state.
     bool writeDrained_{true};
     std::chrono::steady_clock::time_point lastWriteDrainedAt_{};
     std::chrono::steady_clock::time_point rtuSendWindowOpensAt_{};
 
-    // --- Active transaction state ---
+    // Active transaction state.
     base::Pdu activeRequest_;
     int activeSlaveId_ = 0;
     quint64 activeTraceId_ = 0;
     std::chrono::steady_clock::time_point transactionStartTime_{};
     std::unique_ptr<QTimer> transactionTimer_;
     std::unique_ptr<QTimer> rtuSilenceTimer_;
-    // Cancellable replacements for the former context-less
-    // QTimer::singleShot calls (retry backoff, RTU send-window deferral).
-    // abort()/resetState() stop them so a stale fire can neither resurrect a
-    // completed transaction nor put bytes on the wire for a dead one.
+    // Cancellable timers for retry backoff and RTU send-window deferral.
+    // Stopped by abort()/resetState() so stale timeouts do not fire after teardown.
     std::unique_ptr<QTimer> retryTimer_;
     std::unique_ptr<QTimer> sendWindowTimer_;
     QByteArray pendingSendAdu_;
     AsyncResponseCallback activeCallback_;
 
-    // --- Owned members ---
     bool requestLocked_{false};
-    // Deduplication keys are integer tuples: (slave, fc, errorKind)
+    // Deduplication key tuple: (slave, fc, errorKind).
     using DedupeKey = std::tuple<uint8_t, uint8_t, uint8_t>;
     common::LogDedupe<DedupeKey> exceptionDedupe_;
     common::LogDedupe<DedupeKey> failureDedupe_;

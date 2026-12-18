@@ -52,7 +52,7 @@ inline constexpr char kFlowControl[]         = "flowControl";
 inline constexpr char kConnectionCollapsed[] = "ui/connectionSettingsCollapsed";
 inline constexpr char kInputCollapsed[]      = "ui/inputCollapsed";
 
-// Read-only legacy migration only; never write these keys.
+// Read-only legacy migration keys; not written by current code.
 inline constexpr char kLegacyShowTx[]        = "showTx";
 inline constexpr char kLegacyShowRx[]        = "showRx";
 inline constexpr char kLegacyShowSys[]       = "showSys";
@@ -67,7 +67,7 @@ inline constexpr char kLegacyShowSys[]       = "showSys";
 }
 
 namespace legacy {
-// Read-only legacy migration only; never write these keys.
+// Read-only legacy migration keys; not written by current code.
 inline constexpr char kAppUpdateCheckFrequency[] = "app/updateCheckFrequency";
 } // namespace legacy
 
@@ -91,7 +91,7 @@ inline constexpr char kModbusUnresponsiveThreshold[] = "modbus/unresponsiveThres
 inline constexpr char kModbusPollFrameSampleRate[] = "modbus/pollFrameSampleRate";
 
 inline constexpr char kFrameAnalyzerStartAddr[] = "frame_analyzer/startAddr";
-// Key string "decodeMode" is preserved for historical config.ini compatibility; do not rename.
+// Key string "decodeMode" is preserved for config.ini compatibility.
 inline constexpr char kFrameAnalyzerDecodeType[] = "frame_analyzer/decodeMode";
 inline constexpr char kFrameAnalyzerRegisterOrder[] = "frame_analyzer/registerOrder";
 inline constexpr char kFrameAnalyzerHistoryCollapsed[] = "frame_analyzer/historyCollapsed";
@@ -107,7 +107,7 @@ inline constexpr char kModbusRtuStopBits[] = "modbus/rtu/serial/stopBits";
 inline constexpr char kModbusRtuPortName[] = "modbus/rtu/serial/portName";
 inline constexpr char kModbusRtuConnectionCollapsed[] = "modbus/rtu/serial/ui/connectionSettingsCollapsed";
 
-// Network Page — canonical keys (Scheme A).
+// Network Page canonical keys.
 inline constexpr char kNetworkProtocol[] = "network/protocol";
 inline constexpr char kNetworkClientIp[] = "network/client/ip";
 inline constexpr char kNetworkClientPort[] = "network/client/port";
@@ -119,7 +119,7 @@ inline constexpr char kNetworkClientInputCollapsed[] = "network/client/ui/inputC
 inline constexpr char kNetworkUdpRemoteIp[] = "network/udp/remoteIp";
 inline constexpr char kNetworkUdpRemotePort[] = "network/udp/remotePort";
 
-// Serial Page — canonical keys (Scheme A).
+// Serial Page canonical keys.
 inline constexpr char kSerialBaudRate[] = "serial/baudRate";
 inline constexpr char kSerialDataBits[] = "serial/dataBits";
 inline constexpr char kSerialParity[] = "serial/parity";

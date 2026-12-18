@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <optional>
 
-// Cross-reference (N16):
+// Cross-reference:
 //   - modbus::address (this header): translates user address notation (0-based/1-based/Modicon)
 //     to 0-based PDU offsets (depends on Qt string parsing).
 //   - modbus::base::address_range (ModbusAddressRange.h): notation-independent 16-bit PDU address

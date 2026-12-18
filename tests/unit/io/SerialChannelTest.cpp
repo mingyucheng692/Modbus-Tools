@@ -41,7 +41,6 @@ TEST_F(SerialChannelTest, Construct_DefaultNotOpen) {
     EXPECT_FALSE(channel_->isOpen());
 }
 
-// Configuration
 TEST_F(SerialChannelTest, SetConfig_ValidConfig_NoCrash) {
     SerialConfig cfg;
     cfg.portName = QStringLiteral("COM1");

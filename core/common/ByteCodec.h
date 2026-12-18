@@ -2,7 +2,8 @@
 
 #pragma once
 
-// Basic hex stringification (`hexSpaced`, `hexCompact`, `hexPadded`) lives in `common/HexFormat.h` (`core::common::hex`).
+// Basic hex stringification (`hexSpaced`, `hexCompact`, `hexPadded`) lives in
+// `common/HexFormat.h` (`core::common::hex`).
 
 #include <QByteArray>
 #include <QByteArrayView>
@@ -14,7 +15,8 @@
 namespace core::common::byte_codec {
 
 /// Character encoding options for generic serial/network text payload codecs.
-/// Numeric values are persisted in config.ini and sendHistoryV2; never renumber.
+/// Numeric values are persisted in config.ini and sendHistoryV2 and stay fixed
+/// for backward compatibility.
 enum class TextEncoding {
     Utf8 = 0,
     Latin1 = 1,

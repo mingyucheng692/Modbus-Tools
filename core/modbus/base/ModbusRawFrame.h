@@ -24,7 +24,7 @@ enum class Framing {
 [[nodiscard]] QByteArray parsePayload(QStringView text, Framing framing);
 
 /// Encodes binary payload bytes to wire representation:
-/// - Empty binary -> always returns empty QByteArray (never produces ":\r\n").
+/// - Empty binary input returns an empty QByteArray (does not emit ":\r\n").
 /// - Ascii -> ':' + core::common::hex::hexCompact(binary) + "\r\n".
 /// - Binary -> returns binary unchanged.
 [[nodiscard]] QByteArray toWirePayload(const QByteArray& binary, Framing framing);

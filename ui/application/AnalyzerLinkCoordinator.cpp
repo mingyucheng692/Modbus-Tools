@@ -60,8 +60,6 @@ void AnalyzerLinkCoordinator::pauseLiveLink() {
     }
 }
 
-// --- Signal handlers ---
-
 void AnalyzerLinkCoordinator::handleLinkageToggled(bool active) {
     requestLinkToggle(active);
 }
@@ -86,8 +84,6 @@ void AnalyzerLinkCoordinator::handleSourceDisconnected() {
     }
     stopInternal();
 }
-
-// --- State machine core ---
 
 void AnalyzerLinkCoordinator::requestLinkToggle(bool active) {
     if (!active) {

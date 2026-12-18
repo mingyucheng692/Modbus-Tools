@@ -27,8 +27,8 @@ QString buildLinuxUpdateCommand(const QUrl& downloadUrl, const QString& expected
     const QString assetName = assetNameFromUrl(downloadUrl);
     const QString trimmedSha = expectedSha256.trimmed();
 
-    // Segment 2: verification. An absent checksum degrades to an explicit
-    // WARNING comment line — deliberately visible, never silently skipped.
+    // Segment 2: verification. An absent checksum emits an explicit warning
+    // comment line rather than omitting the verification step silently.
     const QString checksumSegment = trimmedSha.isEmpty()
         ? QCoreApplication::translate("core::update::UpdateCommandTemplate",
               "# WARNING: no checksum was published for this release; "

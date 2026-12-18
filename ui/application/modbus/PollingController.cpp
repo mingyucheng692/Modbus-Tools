@@ -245,14 +245,12 @@ void PollingController::handlePollCompletion(bool success, int rttMs, int retryC
         // Architecture Contract: Dual-Track Self-Healing
         // - Core layer (onRequestTimeout / ensureConnected): Responsible for physical
         //   eviction and half-open socket detection on each individual request.
-        // - UI layer (pollingFatalDisconnect): Responsible for final state fallback
-        //   after self-healing window expiration (fatalDisconnectTimeoutMs_).
-        // These two tracks cooperate and complement each other; neither may be removed.
+        // - UI layer (pollingFatalDisconnect): handles final state fallback
+        //   after fatalDisconnectTimeoutMs_ elapses.
         //
-        // Fatal downgrade: a connection fault that outlives the self-healing
-        // window while polling stays Escalated means ensureConnected() cannot
-        // bring the session back. Notify the owner once so it can downgrade
-        // to a full disconnect instead of zombie-polling forever.
+        // When a connection fault outlives the self-healing window while polling
+        // remains Escalated, emit once so the owner can disconnect instead of
+        // polling an unreachable link indefinitely.
         if (connectionFault
             && context_.state == PollState::Escalated
             && !context_.fatalDisconnectEmitted

@@ -36,19 +36,16 @@ public slots:
     void setConnected(bool connected) override;
 
 protected:
-    // ---- Settings ----
     void loadSettings() override;
     void saveSettings() override;
     void retranslateUi() override;
 
-    // ---- UI Setup ----
     void setupCommonUi();
     void setupNetworkUi();
     virtual void setupProtocolUi() = 0;
     virtual void setupButtonConnection() = 0;
     void updateProtocolUi() override = 0;
 
-    // ---- Display State (data hooks) ----
     // applyDisplayState() skeleton and inputsLocked() live in BaseConnectionWidget.
     // NetworkConnectionWidget only contributes the per-protocol
     // data via the following pure-virtual hooks.

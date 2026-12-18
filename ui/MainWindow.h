@@ -70,7 +70,6 @@ private:
     void setUpdateIndicatorVisible(bool visible) override;
     void setUpdateState(const application::UpdateInlineState& state) override;
 
-    // UI Setup
     void createNavigation();
     void createSidebarBottomAnchors(QWidget* parentPane);
     void setupSettingsPage();

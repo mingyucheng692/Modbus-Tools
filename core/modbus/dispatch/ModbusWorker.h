@@ -57,10 +57,9 @@ private:
     void handleSendRaw(const QByteArray& data);
     void handleConnect();
     void handleDisconnect();
-    // @p driveClient is false on the fallback paths where the worker thread
-    // never ran (or is already dead): the calling thread then only performs
-    // cross-thread-safe cleanup (client_->abort() + queue drain) and must
-    // never drive ConnectionManager/IChannel across the thread boundary.
+    // `driveClient` is false on fallback paths where the worker thread is
+    // stopped or unstarted; the caller only performs thread-safe cleanup
+    // (client_->abort() + queue drain) without touching ConnectionManager/IChannel.
     void handleStopInThread(bool driveClient);
     void handleUpdateConfig(const base::ModbusConfig& config);
     void drainQueuedRequests(const QString& reason);

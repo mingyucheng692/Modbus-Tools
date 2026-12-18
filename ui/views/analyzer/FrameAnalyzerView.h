@@ -43,11 +43,9 @@ class FrameStructureTreeWidget;
 
 namespace ui::views::analyzer {
 
-/**
- * Role: Top-level Modbus frame analyzer view rendering parsed structure and register tables.
- * Thread-safety: Main/GUI thread only. Background parsing & persistence delegated to FrameAnalyzerPresenter.
- * Ownership: Owned by MainWindow / stackedWidget via QObject parent tree.
- */
+// Role: Top-level Modbus frame analyzer view rendering parsed structure and register tables.
+// Thread-safety: Main/GUI thread only. Background parsing & persistence delegated to FrameAnalyzerPresenter.
+// Ownership: Owned by MainWindow / stackedWidget via QObject parent tree.
 class FrameAnalyzerView : public QWidget {
     Q_OBJECT
 

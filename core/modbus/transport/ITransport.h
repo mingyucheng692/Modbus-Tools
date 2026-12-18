@@ -20,7 +20,8 @@ struct ParseResponseResult {
 };
 
 // Role: Interface abstracting Modbus Application Data Unit (ADU) framing, integrity checks, and matching.
-// Thread-safety: Implementations must document concurrency semantics (typically thread-compatible or protected via internal mutex).
+// Thread-safety: Implementations document their own concurrency semantics
+//   (thread-compatible or synchronized via an internal mutex).
 // Ownership: Owned by session layer (ModbusClient) via std::shared_ptr<ITransport>.
 class ITransport {
 public:
@@ -32,7 +33,8 @@ public:
     virtual ParseResponseResult parseResponse(const QByteArray& adu) = 0;
 
     // Checks ADU completeness and integrity for stream deframing.
-    // RTU frame boundaries are governed by session silent interval (t3.5); transport validates structural length and checksum.
+    // RTU frame boundaries are governed by session silent interval (t3.5);
+    // transport validates structural length and checksum.
     // Returns: 0 if incomplete, >0 package byte length if complete, -1 if corrupted and must be dropped.
     virtual int checkIntegrity(const QByteArray& data) = 0;
 

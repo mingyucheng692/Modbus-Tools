@@ -22,7 +22,8 @@ namespace modbus::session {
 
 // Role: Coordinates connection management, frame extraction, and async request execution.
 // Thread-safety: Thread-compatible. All driving methods must run on its owning worker thread.
-// Ownership: Owns connection/request state machines, FrameExtractor, RequestExecutor; shared ownership of IChannel and ITransport.
+// Ownership: Owns connection/request state machines, FrameExtractor, and
+//   RequestExecutor; shares ownership of IChannel and ITransport.
 //
 // Concurrency model:
 // Driven exclusively by ModbusWorker via Qt::QueuedConnection serialized events.
