@@ -7,6 +7,7 @@
 #include <QPalette>
 #include <QString>
 
+class QFrame;
 class QListWidget;
 class QToolButton;
 class QWidget;
@@ -39,6 +40,9 @@ enum class ToggleTone {
 void applyNavigationTheme(const QPalette& palette,
                           QWidget* navigationPane,
                           QToolButton* navigationToggleButton,
-                          QListWidget* navigationList);
+                          QListWidget* navigationList,
+                          QToolButton* themeButton = nullptr,
+                          QToolButton* settingsButton = nullptr,
+                          QFrame* navigationDivider = nullptr);
 
 } // namespace ui::common::theme_ui

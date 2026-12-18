@@ -140,6 +140,7 @@ struct Ui {
     static constexpr int kFrameAnalyzerMaxHistoryItems = 20;
     static constexpr int kNavigationExpandedWidth = 138;
     static constexpr int kNavigationCollapsedWidth = 52;
+    static constexpr int kSidebarBorderWidthPx = 1;
     static constexpr int kNavigationMinIconWidth = 24;
     static constexpr int kNavigationLeftInset = 8;
     static constexpr int kNavigationTextGap = 6;

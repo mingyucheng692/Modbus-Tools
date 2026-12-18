@@ -14,6 +14,8 @@ enum class AppIcon {
     Analyzer,
     Utilities,
     Settings,
+    PanelLeftClose,
+    PanelLeftOpen,
     Language,
     ThemeAuto,
     ThemeLight,

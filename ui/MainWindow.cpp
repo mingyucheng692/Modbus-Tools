@@ -121,6 +121,13 @@ void MainWindow::initializeUi() {
     createNavigation();
     mainLayout->addWidget(navigationPane_);
 
+    navigationDivider_ = new QFrame(centralWidget);
+    navigationDivider_->setObjectName(QStringLiteral("navigationPaneDivider"));
+    navigationDivider_->setFrameShape(QFrame::VLine);
+    navigationDivider_->setFrameShadow(QFrame::Plain);
+    navigationDivider_->setFixedWidth(config::Ui::kSidebarBorderWidthPx);
+    mainLayout->addWidget(navigationDivider_);
+
     stackedWidget_ = new QStackedWidget(this);
     mainLayout->addWidget(stackedWidget_, 5);
 
@@ -185,11 +192,19 @@ void MainWindow::createNavigation() {
     paneLayout->setContentsMargins(0, 0, 0, 0);
     paneLayout->setSpacing(0);
 
-    navigationToggleButton_ = new QToolButton(navigationPane_);
+    auto* headerContainer = new QWidget(navigationPane_);
+    auto* headerLayout = new QHBoxLayout(headerContainer);
+    headerLayout->setContentsMargins(4, 6, 4, 2);
+    headerLayout->setSpacing(0);
+
+    navigationToggleButton_ = new QToolButton(headerContainer);
     navigationToggleButton_->setObjectName(QStringLiteral("navigationToggleButton"));
-    navigationToggleButton_->setToolButtonStyle(Qt::ToolButtonTextOnly);
-    navigationToggleButton_->setFixedHeight(28);
-    paneLayout->addWidget(navigationToggleButton_);
+    navigationToggleButton_->setToolButtonStyle(Qt::ToolButtonIconOnly);
+    navigationToggleButton_->setIconSize(QSize(20, 20));
+    navigationToggleButton_->setFixedSize(44, 32);
+    headerLayout->addWidget(navigationToggleButton_);
+    headerLayout->addStretch(1);
+    paneLayout->addWidget(headerContainer);
 
     navigationList_ = new QListWidget(navigationPane_);
     navigationList_->setIconSize(QSize(24, 24));
@@ -205,7 +220,8 @@ void MainWindow::createNavigation() {
         {tr("Modbus"), tr("Network"), tr("Serial"), tr("Modbus Frame Analyzer"), tr("Utilities")});
 
     common::theme_ui::applyNavigationTheme(
-        navigationList_->palette(), navigationPane_, navigationToggleButton_, navigationList_);
+        palette(), navigationPane_, navigationToggleButton_, navigationList_,
+        themeToggleButton_, settingsButton_, navigationDivider_);
     connect(navigationToggleButton_, &QToolButton::clicked, this, [this]() {
         if (appLifecycleCoordinator_) {
             appLifecycleCoordinator_->onNavigationToggleRequested();
@@ -387,7 +403,9 @@ void MainWindow::applyModbusSettings(int timeoutMs, int retries, int retryInterv
 }
 
 void MainWindow::updateThemeUi() {
-    common::theme_ui::applyNavigationTheme(palette(), navigationPane_, navigationToggleButton_, navigationList_);
+    common::theme_ui::applyNavigationTheme(
+        palette(), navigationPane_, navigationToggleButton_, navigationList_,
+        themeToggleButton_, settingsButton_, navigationDivider_);
     if (navigationController_) {
         navigationController_->refreshIcons(palette(), themeController_->currentMode());
     }

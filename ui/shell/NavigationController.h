@@ -46,6 +46,7 @@ public:
 
 private:
     void updateToggleUi(const QString& expandNavigationText, const QString& collapseNavigationText);
+    void refreshToggleIcon(const QPalette& palette);
     void updateBottomAnchorLayout();
     void refreshBottomAnchorIcons(const QPalette& palette);
     void recalculateExpandedWidth();

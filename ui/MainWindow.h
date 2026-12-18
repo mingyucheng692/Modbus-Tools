@@ -13,6 +13,7 @@ namespace infra::config { class ISettingsService; }
 
 class QCloseEvent;
 class QEvent;
+class QFrame;
 class QLabel;
 class QListWidget;
 class QObject;
@@ -89,6 +90,7 @@ private:
     // UI Components
     QListWidget* navigationList_ = nullptr;
     QWidget* navigationPane_ = nullptr;
+    QFrame* navigationDivider_ = nullptr;
     QToolButton* navigationToggleButton_ = nullptr;
     QToolButton* themeToggleButton_ = nullptr;
     QToolButton* settingsButton_ = nullptr;

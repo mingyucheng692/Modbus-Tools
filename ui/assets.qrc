@@ -6,6 +6,8 @@
         <file alias="icons/analyzer.svg">../assets/icons/analyzer.svg</file>
         <file alias="icons/utilities.svg">../assets/icons/utilities.svg</file>
         <file alias="icons/settings.svg">../assets/icons/settings.svg</file>
+        <file alias="icons/panel-left-close.svg">../assets/icons/panel-left-close.svg</file>
+        <file alias="icons/panel-left-open.svg">../assets/icons/panel-left-open.svg</file>
         <file alias="icons/languages.svg">../assets/icons/languages.svg</file>
         <file alias="icons/theme-auto.svg">../assets/icons/theme-auto.svg</file>
         <file alias="icons/theme-light.svg">../assets/icons/theme-light.svg</file>

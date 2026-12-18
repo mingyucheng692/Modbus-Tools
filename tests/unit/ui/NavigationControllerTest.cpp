@@ -19,6 +19,7 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QEvent>
+#include <QFrame>
 #include <QLabel>
 #include <QLayout>
 #include <QListWidget>
@@ -69,12 +70,20 @@ TEST(NavigationControllerTest, CollapseStateToggleUpdatesPaneAndLabels) {
     EXPECT_EQ(navigationPane.width(), config::Ui::kNavigationCollapsedWidth);
     ASSERT_NE(navigationList.item(0), nullptr);
     EXPECT_TRUE(navigationList.item(0)->text().isEmpty());
-    EXPECT_EQ(navigationToggleButton.text(), QStringLiteral("≫"));
+    EXPECT_TRUE(navigationToggleButton.text().isEmpty());
+    EXPECT_FALSE(navigationToggleButton.icon().isNull());
+    EXPECT_EQ(navigationToggleButton.toolButtonStyle(), Qt::ToolButtonIconOnly);
+    EXPECT_EQ(navigationToggleButton.toolTip(), QStringLiteral("Expand Navigation"));
+    const QPixmap collapsedTogglePm = navigationToggleButton.icon().pixmap(20, 20);
 
     controller.setCollapsed(false);
     EXPECT_FALSE(controller.isCollapsed());
     EXPECT_EQ(navigationList.item(0)->text(), navigationList.item(0)->toolTip());
-    EXPECT_EQ(navigationToggleButton.text(), QStringLiteral("≪"));
+    EXPECT_TRUE(navigationToggleButton.text().isEmpty());
+    EXPECT_FALSE(navigationToggleButton.icon().isNull());
+    EXPECT_EQ(navigationToggleButton.toolTip(), QStringLiteral("Collapse Navigation"));
+    const QPixmap expandedTogglePm = navigationToggleButton.icon().pixmap(20, 20);
+    EXPECT_NE(collapsedTogglePm.toImage(), expandedTogglePm.toImage());
 }
 
 TEST(NavigationControllerTest, UtilitiesInspectChangesMainWindowPageAndParsesFrame) {
@@ -409,6 +418,7 @@ TEST(NavigationControllerTest, MainWindow_SidebarBottomAnchorsSettingsMutexTheme
     ui::MainWindow window(&settings, &theme, resolver);
 
     auto* navList = window.findChild<QListWidget*>();
+    auto* divider = window.findChild<QFrame*>(QStringLiteral("navigationPaneDivider"));
     auto* themeBtn = window.findChild<QToolButton*>(QStringLiteral("sidebarThemeButton"));
     auto* settingsBtn = window.findChild<QToolButton*>(QStringLiteral("sidebarSettingsButton"));
     auto* versionLabel = window.findChild<QLabel*>(QStringLiteral("sidebarVersionLabel"));
@@ -420,11 +430,15 @@ TEST(NavigationControllerTest, MainWindow_SidebarBottomAnchorsSettingsMutexTheme
         }
     }
     ASSERT_NE(navList, nullptr);
+    ASSERT_NE(divider, nullptr);
+    EXPECT_EQ(divider->width(), config::Ui::kSidebarBorderWidthPx);
     ASSERT_NE(themeBtn, nullptr);
     ASSERT_NE(settingsBtn, nullptr);
     ASSERT_NE(versionLabel, nullptr);
     ASSERT_NE(stack, nullptr);
     EXPECT_EQ(navList->count(), 5);
+    EXPECT_FALSE(settingsBtn->styleSheet().isEmpty());
+    EXPECT_FALSE(themeBtn->styleSheet().isEmpty());
 
     // Click Settings -> activates page 5 and clears main list selection.
     settingsBtn->click();

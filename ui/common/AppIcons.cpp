@@ -25,6 +25,10 @@ QLatin1StringView resourcePathForIcon(AppIcon icon) noexcept {
         return QLatin1StringView(":/assets/icons/utilities.svg");
     case AppIcon::Settings:
         return QLatin1StringView(":/assets/icons/settings.svg");
+    case AppIcon::PanelLeftClose:
+        return QLatin1StringView(":/assets/icons/panel-left-close.svg");
+    case AppIcon::PanelLeftOpen:
+        return QLatin1StringView(":/assets/icons/panel-left-open.svg");
     case AppIcon::Language:
         return QLatin1StringView(":/assets/icons/languages.svg");
     case AppIcon::ThemeAuto:
@@ -53,6 +57,17 @@ QPixmap renderTintedPixmap(QSvgRenderer& renderer, const QColor& color, int logi
     return pixmap;
 }
 
+void addPixmapForAllActiveModes(QIcon& icon, const QPixmap& pixmap) {
+    // Populate Selected alongside Normal/Active so item views never wash out
+    // tinted monochrome vectors through QStyle::generatedIconPixmap().
+    icon.addPixmap(pixmap, QIcon::Normal, QIcon::Off);
+    icon.addPixmap(pixmap, QIcon::Normal, QIcon::On);
+    icon.addPixmap(pixmap, QIcon::Active, QIcon::Off);
+    icon.addPixmap(pixmap, QIcon::Active, QIcon::On);
+    icon.addPixmap(pixmap, QIcon::Selected, QIcon::Off);
+    icon.addPixmap(pixmap, QIcon::Selected, QIcon::On);
+}
+
 } // namespace
 
 QIcon loadIcon(AppIcon icon, const QColor& color, int logicalSize) {
@@ -70,7 +85,7 @@ QIcon loadIcon(AppIcon icon, const QColor& color, int logicalSize) {
     QIcon result;
     constexpr std::array<qreal, 2> kDevicePixelRatios = {1.0, 2.0};
     for (const qreal dpr : kDevicePixelRatios) {
-        result.addPixmap(renderTintedPixmap(renderer, color, safeSize, dpr));
+        addPixmapForAllActiveModes(result, renderTintedPixmap(renderer, color, safeSize, dpr));
     }
     return result;
 }
@@ -98,7 +113,7 @@ QIcon loadBadgedIcon(AppIcon icon, const QColor& color, const QColor& badgeColor
         constexpr qreal kDotDiameter = 6.0;
         painter.drawEllipse(QRectF(static_cast<qreal>(safeSize) - kDotDiameter, 0.0, kDotDiameter, kDotDiameter));
         painter.end();
-        result.addPixmap(pixmap);
+        addPixmapForAllActiveModes(result, pixmap);
     }
     return result;
 }

@@ -55,7 +55,7 @@ void applyNavigationItemIcons(QListWidget* navigationList, const QPalette& palet
 
     const int iconExtent = qMax(16, navigationList->iconSize().width());
     const int currentRow = navigationList->currentRow();
-    const QColor activeColor = palette.color(QPalette::Highlight);
+    const QColor activeColor = ui::common::theme_ui::infoTextColor(palette);
     const QColor inactiveColor = ui::common::theme_ui::mutedTextColor(palette);
 
     const int itemCount = qMin(navigationList->count(), static_cast<int>(kNavigationIcons.size()));
@@ -75,7 +75,7 @@ void applySettingsButtonIcon(QToolButton* settingsButton, const QPalette& palett
         return;
     }
     const QColor iconColor = settingsButton->isChecked()
-        ? palette.color(QPalette::Highlight)
+        ? ui::common::theme_ui::infoTextColor(palette)
         : ui::common::theme_ui::mutedTextColor(palette);
     const QIcon icon = hasBadge
         ? ui::common::loadBadgedIcon(ui::common::AppIcon::Settings,
@@ -236,6 +236,7 @@ bool NavigationController::isCollapsed() const {
 
 void NavigationController::refreshIcons(const QPalette& palette) {
     applyNavigationItemIcons(navigationList_, palette);
+    refreshToggleIcon(palette);
     refreshBottomAnchorIcons(palette);
 }
 
@@ -273,8 +274,25 @@ void NavigationController::updateToggleUi(const QString& expandNavigationText, c
     if (!navigationToggleButton_) {
         return;
     }
-    navigationToggleButton_->setText(collapsed_ ? QStringLiteral("≫") : QStringLiteral("≪"));
+    navigationToggleButton_->setToolButtonStyle(Qt::ToolButtonIconOnly);
+    navigationToggleButton_->setText(QString());
     navigationToggleButton_->setToolTip(collapsed_ ? expandNavigationText : collapseNavigationText);
+    refreshToggleIcon(navigationPane_ ? navigationPane_->palette() : navigationToggleButton_->palette());
+}
+
+void NavigationController::refreshToggleIcon(const QPalette& palette) {
+    if (!navigationToggleButton_) {
+        return;
+    }
+    if (navigationToggleButton_->iconSize().isEmpty()) {
+        navigationToggleButton_->setIconSize(QSize(kBottomAnchorIconExtent, kBottomAnchorIconExtent));
+    }
+    const ui::common::AppIcon icon = collapsed_
+        ? ui::common::AppIcon::PanelLeftOpen
+        : ui::common::AppIcon::PanelLeftClose;
+    const int iconExtent = qBound(16, navigationToggleButton_->iconSize().width(), 24);
+    navigationToggleButton_->setIcon(
+        ui::common::loadIcon(icon, ui::common::theme_ui::mutedTextColor(palette), iconExtent));
 }
 
 void NavigationController::updateBottomAnchorLayout() {

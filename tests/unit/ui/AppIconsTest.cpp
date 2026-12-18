@@ -16,13 +16,15 @@ namespace {
 using ui::common::AppIcon;
 
 TEST(AppIconsTest, AllEnumIconsLoadAndTintWithTransparentBackground) {
-    constexpr std::array<AppIcon, 10> kAllIcons = {
+    constexpr std::array<AppIcon, 12> kAllIcons = {
         AppIcon::Modbus,
         AppIcon::Network,
         AppIcon::Serial,
         AppIcon::Analyzer,
         AppIcon::Utilities,
         AppIcon::Settings,
+        AppIcon::PanelLeftClose,
+        AppIcon::PanelLeftOpen,
         AppIcon::Language,
         AppIcon::ThemeAuto,
         AppIcon::ThemeLight,
@@ -37,6 +39,11 @@ TEST(AppIconsTest, AllEnumIconsLoadAndTintWithTransparentBackground) {
         const QPixmap pm24 = icon.pixmap(24, 24);
         ASSERT_FALSE(pm24.isNull());
         EXPECT_EQ(pm24.deviceIndependentSize(), QSizeF(24.0, 24.0));
+
+        // Selected mode must keep the exact vector tint without Qt style wash-out.
+        const QPixmap pmSelected = icon.pixmap(QSize(24, 24), QIcon::Selected, QIcon::On);
+        ASSERT_FALSE(pmSelected.isNull());
+        EXPECT_EQ(pmSelected.toImage(), pm24.toImage());
 
         const QImage img = pm24.toImage().convertToFormat(QImage::Format_ARGB32);
         int opaqueColoredPixels = 0;

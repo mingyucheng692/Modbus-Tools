@@ -162,39 +162,75 @@ QString ui::common::theme_ui::primaryActionStyleSheet(const QPalette& palette) {
 void ui::common::theme_ui::applyNavigationTheme(const QPalette& palette,
                                                  QWidget* navigationPane,
                                                  QToolButton* navigationToggleButton,
-                                                 QListWidget* navigationList) {
-    if (!navigationPane && !navigationToggleButton && !navigationList) {
+                                                 QListWidget* navigationList,
+                                                 QToolButton* themeButton,
+                                                 QToolButton* settingsButton,
+                                                 QFrame* navigationDivider) {
+    if (!navigationPane && !navigationToggleButton && !navigationList &&
+        !themeButton && !settingsButton && !navigationDivider) {
         return;
     }
 
+    const bool dark = isDarkPalette(palette);
+    const QColor win = palette.color(QPalette::Window);
+    const QColor sidebarBg = dark ? win.darker(115) : win.darker(104);
+    const QColor accent = infoTextColor(palette);
+    const QString textHex = palette.color(QPalette::WindowText).name(QColor::HexRgb);
+    const QString accentHex = accent.name(QColor::HexRgb);
+    const QString borderHex = dark ? QStringLiteral("#363d47") : QStringLiteral("#dce1e8");
+    const QString hoverBg = dark
+        ? QStringLiteral("rgba(255, 255, 255, 18)")
+        : QStringLiteral("rgba(0, 0, 0, 12)");
+    const QString selectedBg = QStringLiteral("rgba(%1, %2, %3, %4)")
+        .arg(accent.red()).arg(accent.green()).arg(accent.blue()).arg(dark ? 44 : 30);
+    const QString selectedHoverBg = QStringLiteral("rgba(%1, %2, %3, %4)")
+        .arg(accent.red()).arg(accent.green()).arg(accent.blue()).arg(dark ? 62 : 44);
+
     if (navigationPane) {
+        QPalette panePalette = palette;
+        panePalette.setColor(QPalette::Window, sidebarBg);
         navigationPane->setAutoFillBackground(true);
-        navigationPane->setPalette(palette);
+        navigationPane->setPalette(panePalette);
+    }
+    if (navigationDivider) {
+        navigationDivider->setStyleSheet(QStringLiteral(
+            "QFrame#navigationPaneDivider { color: %1; background-color: %1; border: none; }")
+            .arg(borderHex));
     }
     if (navigationToggleButton) {
-        QPalette togglePalette = palette;
-        togglePalette.setColor(QPalette::Button, palette.color(QPalette::Window));
-        togglePalette.setColor(QPalette::ButtonText, palette.color(QPalette::WindowText));
         navigationToggleButton->setAutoRaise(true);
-        navigationToggleButton->setPalette(togglePalette);
+        navigationToggleButton->setStyleSheet(QStringLiteral(
+            "QToolButton { background: transparent; border: none; border-radius: 6px; padding: 4px; color: %1; } "
+            "QToolButton:hover { background-color: %2; }")
+            .arg(textHex, hoverBg));
     }
     if (navigationList) {
-        QPalette listPalette = palette;
-        QColor softHighlight = palette.color(QPalette::Highlight);
-        softHighlight.setAlpha(qBound(48, softHighlight.alpha(), 96));
-        listPalette.setColor(QPalette::Base, palette.color(QPalette::Window));
-        listPalette.setColor(QPalette::AlternateBase, palette.color(QPalette::Window));
-        listPalette.setColor(QPalette::Text, palette.color(QPalette::WindowText));
-        listPalette.setColor(QPalette::Highlight, softHighlight);
-        listPalette.setColor(QPalette::HighlightedText, palette.color(QPalette::WindowText));
-
-        navigationList->setStyleSheet(QString());
-        navigationList->setAutoFillBackground(true);
+        navigationList->setAutoFillBackground(false);
         navigationList->setFrameShape(QFrame::NoFrame);
-        navigationList->setPalette(listPalette);
         if (navigationList->viewport()) {
-            navigationList->viewport()->setAutoFillBackground(true);
-            navigationList->viewport()->setPalette(listPalette);
+            navigationList->viewport()->setAutoFillBackground(false);
         }
+        navigationList->setStyleSheet(QStringLiteral(
+            "QListWidget { background: transparent; border: none; outline: none; padding: 4px; } "
+            "QListWidget::item { border-radius: 6px; padding: 6px 10px; margin: 1px 0; color: %1; } "
+            "QListWidget::item:hover { background-color: %2; } "
+            "QListWidget::item:selected { background-color: %3; color: %4; font-weight: 600; } "
+            "QListWidget::item:selected:hover { background-color: %5; color: %4; }")
+            .arg(textHex, hoverBg, selectedBg, accentHex, selectedHoverBg));
+    }
+    const QString anchorCss = QStringLiteral(
+        "QToolButton { background: transparent; border: none; border-radius: 6px; "
+        "padding: 6px 12px; color: %1; } "
+        "QToolButton:hover { background-color: %2; } "
+        "QToolButton:checked { background-color: %3; color: %4; font-weight: 600; } "
+        "QToolButton:checked:hover { background-color: %5; color: %4; }")
+        .arg(textHex, hoverBg, selectedBg, accentHex, selectedHoverBg);
+    if (themeButton) {
+        themeButton->setAutoRaise(true);
+        themeButton->setStyleSheet(anchorCss);
+    }
+    if (settingsButton) {
+        settingsButton->setAutoRaise(true);
+        settingsButton->setStyleSheet(anchorCss);
     }
 }
