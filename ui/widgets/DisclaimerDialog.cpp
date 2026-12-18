@@ -9,6 +9,7 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QDesktopServices>
 #include <QEvent>
 #include <QFrame>
@@ -39,6 +40,8 @@ constexpr char kAgreeSource[] = QT_TRANSLATE_NOOP("ui::widgets::DisclaimerDialog
 constexpr char kExitSource[] = QT_TRANSLATE_NOOP("ui::widgets::DisclaimerDialog", "Exit");
 constexpr char kCloseSource[] = QT_TRANSLATE_NOOP("ui::widgets::DisclaimerDialog", "Close");
 
+constexpr char kRepositoryUrl[] = "https://github.com/mingyucheng692/Modbus-Tools";
+
 QString translateWithLocale(const QTranslator& translator, bool useTranslator, const char* sourceText) {
     if (useTranslator) {
         QString translated = translator.translate(kDisclaimerContext, sourceText);
@@ -49,6 +52,22 @@ QString translateWithLocale(const QTranslator& translator, bool useTranslator, c
     return QString::fromUtf8(sourceText);
 }
 } // namespace
+
+QString DisclaimerDialog::disclaimerTitleText() {
+    return QCoreApplication::translate(kDisclaimerContext, kDisclaimerTitleSource);
+}
+
+QString DisclaimerDialog::disclaimerBodyText() {
+    return QCoreApplication::translate(kDisclaimerContext, kDisclaimerBodySource);
+}
+
+QString DisclaimerDialog::learnMoreText() {
+    return QCoreApplication::translate(kDisclaimerContext, kLearnMoreSource);
+}
+
+QString DisclaimerDialog::repositoryUrl() {
+    return QString::fromLatin1(kRepositoryUrl);
+}
 
 DisclaimerDialog::DisclaimerDialog(QWidget* parent, Mode mode)
     : QDialog(parent),
@@ -100,7 +119,7 @@ void DisclaimerDialog::setupUi() {
     setupActionArea(layout);
 
     connect(detailButton_, &QPushButton::clicked, this, []() {
-        QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/mingyucheng692/Modbus-Tools")));
+        QDesktopServices::openUrl(QUrl(DisclaimerDialog::repositoryUrl()));
     });
 }
 

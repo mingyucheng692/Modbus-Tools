@@ -19,7 +19,19 @@ enum class AppIcon {
     Language,
     ThemeAuto,
     ThemeLight,
-    ThemeDark
+    ThemeDark,
+    ChevronRight,
+    ArrowLeft,
+    ExternalLink,
+    Palette,
+    Sliders,
+    FileText,
+    Scale,
+    Info,
+    RefreshCw,
+    GitBranch,
+    Code,
+    Check
 };
 
 // Role: Stateless SVG icon loader and theme-aware monochrome rasterizer.

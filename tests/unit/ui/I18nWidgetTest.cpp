@@ -454,6 +454,23 @@ TEST(I18nWidgets, DisclaimerDialog_ReadOnlyReviewModeShowsOnlyCloseButton)
     EXPECT_EQ(closeBtn->text(), QStringLiteral("關閉"));
 }
 
+TEST(I18nWidgets, DisclaimerDialog_SsotStaticAccessorsMatchDialogContent)
+{
+    ScopedTranslator translator(QStringLiteral("Modbus-Tools_zh_CN.qm"));
+    ASSERT_TRUE(translator.isLoaded());
+
+    ui::widgets::DisclaimerDialog dialog;
+    dialog.applyLanguage(QStringLiteral("zh_CN"));
+
+    auto* titleLabel = dialog.findChild<QLabel*>(QStringLiteral("disclaimerTitleLabel"));
+    ASSERT_NE(titleLabel, nullptr);
+    EXPECT_EQ(ui::widgets::DisclaimerDialog::disclaimerTitleText(), titleLabel->text());
+    EXPECT_FALSE(ui::widgets::DisclaimerDialog::disclaimerBodyText().isEmpty());
+    EXPECT_FALSE(ui::widgets::DisclaimerDialog::learnMoreText().isEmpty());
+    EXPECT_EQ(ui::widgets::DisclaimerDialog::repositoryUrl(),
+              QStringLiteral("https://github.com/mingyucheng692/Modbus-Tools"));
+}
+
 TEST(I18nWidgets, MainWindow_RetranslateUiUpdatesThemeToggleTooltip)
 {
     QTemporaryDir sandbox;

@@ -12,6 +12,18 @@
         <file alias="icons/theme-auto.svg">../assets/icons/theme-auto.svg</file>
         <file alias="icons/theme-light.svg">../assets/icons/theme-light.svg</file>
         <file alias="icons/theme-dark.svg">../assets/icons/theme-dark.svg</file>
+        <file alias="icons/chevron-right.svg">../assets/icons/chevron-right.svg</file>
+        <file alias="icons/arrow-left.svg">../assets/icons/arrow-left.svg</file>
+        <file alias="icons/external-link.svg">../assets/icons/external-link.svg</file>
+        <file alias="icons/palette.svg">../assets/icons/palette.svg</file>
+        <file alias="icons/sliders-horizontal.svg">../assets/icons/sliders-horizontal.svg</file>
+        <file alias="icons/file-text.svg">../assets/icons/file-text.svg</file>
+        <file alias="icons/scale.svg">../assets/icons/scale.svg</file>
+        <file alias="icons/info.svg">../assets/icons/info.svg</file>
+        <file alias="icons/refresh-cw.svg">../assets/icons/refresh-cw.svg</file>
+        <file alias="icons/git-branch.svg">../assets/icons/git-branch.svg</file>
+        <file alias="icons/code.svg">../assets/icons/code.svg</file>
+        <file alias="icons/check.svg">../assets/icons/check.svg</file>
         <file alias="logo.ico">../assets/logo.ico</file>
         <file alias="logo.svg">../assets/logo.svg</file>
     </qresource>

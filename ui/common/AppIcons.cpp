@@ -37,6 +37,30 @@ QLatin1StringView resourcePathForIcon(AppIcon icon) noexcept {
         return QLatin1StringView(":/assets/icons/theme-light.svg");
     case AppIcon::ThemeDark:
         return QLatin1StringView(":/assets/icons/theme-dark.svg");
+    case AppIcon::ChevronRight:
+        return QLatin1StringView(":/assets/icons/chevron-right.svg");
+    case AppIcon::ArrowLeft:
+        return QLatin1StringView(":/assets/icons/arrow-left.svg");
+    case AppIcon::ExternalLink:
+        return QLatin1StringView(":/assets/icons/external-link.svg");
+    case AppIcon::Palette:
+        return QLatin1StringView(":/assets/icons/palette.svg");
+    case AppIcon::Sliders:
+        return QLatin1StringView(":/assets/icons/sliders-horizontal.svg");
+    case AppIcon::FileText:
+        return QLatin1StringView(":/assets/icons/file-text.svg");
+    case AppIcon::Scale:
+        return QLatin1StringView(":/assets/icons/scale.svg");
+    case AppIcon::Info:
+        return QLatin1StringView(":/assets/icons/info.svg");
+    case AppIcon::RefreshCw:
+        return QLatin1StringView(":/assets/icons/refresh-cw.svg");
+    case AppIcon::GitBranch:
+        return QLatin1StringView(":/assets/icons/git-branch.svg");
+    case AppIcon::Code:
+        return QLatin1StringView(":/assets/icons/code.svg");
+    case AppIcon::Check:
+        return QLatin1StringView(":/assets/icons/check.svg");
     }
     return {};
 }

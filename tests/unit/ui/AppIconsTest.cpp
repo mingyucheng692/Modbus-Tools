@@ -16,7 +16,7 @@ namespace {
 using ui::common::AppIcon;
 
 TEST(AppIconsTest, AllEnumIconsLoadAndTintWithTransparentBackground) {
-    constexpr std::array<AppIcon, 12> kAllIcons = {
+    constexpr std::array<AppIcon, 24> kAllIcons = {
         AppIcon::Modbus,
         AppIcon::Network,
         AppIcon::Serial,
@@ -29,6 +29,18 @@ TEST(AppIconsTest, AllEnumIconsLoadAndTintWithTransparentBackground) {
         AppIcon::ThemeAuto,
         AppIcon::ThemeLight,
         AppIcon::ThemeDark,
+        AppIcon::ChevronRight,
+        AppIcon::ArrowLeft,
+        AppIcon::ExternalLink,
+        AppIcon::Palette,
+        AppIcon::Sliders,
+        AppIcon::FileText,
+        AppIcon::Scale,
+        AppIcon::Info,
+        AppIcon::RefreshCw,
+        AppIcon::GitBranch,
+        AppIcon::Code,
+        AppIcon::Check,
     };
 
     const QColor tintColor(0x25, 0x63, 0xEB);

@@ -33,6 +33,14 @@ QColor ui::common::theme_ui::successTextColor(const QPalette& palette) noexcept 
     return isDarkPalette(palette) ? QColor(0x3F, 0xB9, 0x50) : QColor(0x38, 0x8E, 0x3C);
 }
 
+QColor ui::common::theme_ui::subtleBorderColor(const QPalette& palette) noexcept {
+    return isDarkPalette(palette) ? QColor(0x36, 0x3D, 0x47) : QColor(0xDC, 0xE1, 0xE8);
+}
+
+QColor ui::common::theme_ui::rowHoverColor(const QPalette& palette) noexcept {
+    return isDarkPalette(palette) ? QColor(255, 255, 255, 16) : QColor(0, 0, 0, 10);
+}
+
 QString ui::common::theme_ui::colorTextStyleSheet(const QColor& color, bool bold) {
     const QString hex = color.name(QColor::HexRgb);
     return bold ? QStringLiteral("color: %1; font-weight: bold;").arg(hex)
@@ -73,12 +81,26 @@ QString ui::common::theme_ui::sectionCardStyleSheet(const QPalette& palette, con
     const bool dark = isDarkPalette(palette);
     const QColor win = palette.color(QPalette::Window);
     const QColor cardBg = dark ? win.lighter(110) : palette.color(QPalette::Base);
-    const QString borderHex = dark ? QStringLiteral("#363d47") : QStringLiteral("#dce1e8");
+    const QString borderHex = subtleBorderColor(palette).name(QColor::HexRgb);
     const QString selector = objectName.isEmpty()
         ? QStringLiteral("QFrame")
         : QStringLiteral("QFrame#%1").arg(objectName);
     return QStringLiteral("%1 { background-color: %2; border: 1px solid %3; border-radius: 6px; }")
         .arg(selector, cardBg.name(QColor::HexRgb), borderHex);
+}
+
+QString ui::common::theme_ui::readOnlyBrowserStyleSheet(const QPalette& palette, const QString& objectName) {
+    const bool dark = isDarkPalette(palette);
+    const QColor win = palette.color(QPalette::Window);
+    const QColor surfaceBg = dark ? win.darker(108) : win.lighter(102);
+    const QString borderHex = subtleBorderColor(palette).name(QColor::HexRgb);
+    const QString textHex = palette.color(QPalette::WindowText).name(QColor::HexRgb);
+    const QString selector = objectName.isEmpty()
+        ? QStringLiteral("QTextBrowser")
+        : QStringLiteral("QTextBrowser#%1").arg(objectName);
+    return QStringLiteral("%1 { background-color: %2; color: %3; border: 1px solid %4; "
+                          "border-radius: 6px; padding: 6px 8px; }")
+        .arg(selector, surfaceBg.name(QColor::HexRgb), textHex, borderHex);
 }
 
 QString ui::common::theme_ui::statusBannerStyleSheet(const QPalette& palette, bool isError) {

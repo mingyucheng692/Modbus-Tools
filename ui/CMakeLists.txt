@@ -130,6 +130,8 @@ target_sources(ui PRIVATE
     views/serial/SerialPage.h
     views/settings/SettingsPage.cpp
     views/settings/SettingsPage.h
+    views/settings/SettingsSectionWidgets.cpp
+    views/settings/SettingsSectionWidgets.h
     views/converter/Ieee754ConverterWidget.cpp
     views/converter/Ieee754ConverterWidget.h
     views/converter/ModbusFrameBuilderWidget.cpp

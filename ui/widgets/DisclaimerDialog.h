@@ -24,10 +24,16 @@ class DisclaimerDialog : public QDialog {
 public:
     enum class Mode {
         FirstLaunch,
+        // Transitional until Stage 3C replaces modal review with embedded Settings subpage.
         ReadOnlyReview
     };
 
     explicit DisclaimerDialog(QWidget* parent = nullptr, Mode mode = Mode::FirstLaunch);
+
+    [[nodiscard]] static QString disclaimerTitleText();
+    [[nodiscard]] static QString disclaimerBodyText();
+    [[nodiscard]] static QString learnMoreText();
+    [[nodiscard]] static QString repositoryUrl();
 
     void applyLanguage(const QString& lang);
     [[nodiscard]] const QString& currentLanguage() const noexcept { return currentLang_; }
