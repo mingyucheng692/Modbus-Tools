@@ -34,7 +34,9 @@ UpdateInfo buildUpdateInfo(const ReleaseInfo& release,
     }
 
     const QJsonDocument document = QJsonDocument::fromJson(QByteArray::fromStdString(release.jsonBody));
-    const QJsonArray assets = document.object().value(QStringLiteral("assets")).toArray();
+    const QJsonObject releaseObj = document.object();
+    const QJsonArray assets = releaseObj.value(QStringLiteral("assets")).toArray();
+    const QString releaseNotes = releaseObj.value(QStringLiteral("body")).toString().trimmed();
     const auto artifactLayout = release_asset::layoutForPackage(latestVersion, platform);
 
     QString updateOnlyUrl;
@@ -59,7 +61,7 @@ UpdateInfo buildUpdateInfo(const ReleaseInfo& release,
     const auto fullPkg = release_asset::resolveFullPackageUrl(assets, artifactLayout, releaseUrl);
     return UpdateInfo{
         currentVer, latestVersion, updateOnlyUrl, updateOnlySha256, checksumsUrl,
-        fullPkg.url, releaseUrl, fullPkg.sha256, artifactLayout.guidance
+        fullPkg.url, releaseUrl, fullPkg.sha256, artifactLayout.guidance, releaseNotes
     };
 }
 

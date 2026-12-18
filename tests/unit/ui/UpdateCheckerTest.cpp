@@ -3,7 +3,9 @@
 #include <gtest/gtest.h>
 
 #include "../../../core/update/PlatformReleaseAssetStrategy.h"
+#include "../../../core/update/ReleaseParser.h"
 #include "../../../core/update/UpdateChecker.h"
+#include "../../../core/update/UpdateManager.h"
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -225,4 +227,33 @@ TEST(UpdateCheckerInFlightGuard, DuplicateCheckWhileInFlightIsIgnored)
     EXPECT_EQ(checker.findChildren<QNetworkReply*>().size(), 1);
 
     repliesAfterFirst.first()->abort();
+}
+
+TEST(UpdateCheckerPayloadHandling, BuildUpdateInfoExtractsAndTrimsReleaseNotesBody)
+{
+    core::update::ReleaseInfo withBody;
+    withBody.tagName = "v1.2.0";
+    withBody.htmlUrl = "https://github.com/mingyucheng692/Modbus-Tools/releases/tag/v1.2.0";
+    withBody.jsonBody = R"({"tag_name":"v1.2.0","body":"  ### Highlights\n- Fix polling  \n","assets":[]})";
+
+    const auto info = core::update::buildUpdateInfo(
+        withBody,
+        QStringLiteral("1.0.0"),
+        QStringLiteral("1.2.0"),
+        QStringLiteral("windows-x86_64"),
+        QStringLiteral("https://example.com/releases"));
+    EXPECT_EQ(info.releaseNotes, QStringLiteral("### Highlights\n- Fix polling"));
+
+    core::update::ReleaseInfo nullBody;
+    nullBody.tagName = "v1.2.0";
+    nullBody.htmlUrl = "https://github.com/mingyucheng692/Modbus-Tools/releases/tag/v1.2.0";
+    nullBody.jsonBody = R"({"tag_name":"v1.2.0","body":null,"assets":[]})";
+
+    const auto emptyInfo = core::update::buildUpdateInfo(
+        nullBody,
+        QStringLiteral("1.0.0"),
+        QStringLiteral("1.2.0"),
+        QStringLiteral("windows-x86_64"),
+        QStringLiteral("https://example.com/releases"));
+    EXPECT_TRUE(emptyInfo.releaseNotes.isEmpty());
 }

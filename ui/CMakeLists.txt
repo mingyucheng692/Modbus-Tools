@@ -128,6 +128,8 @@ target_sources(ui PRIVATE
     views/network/NetworkPage.h
     views/serial/SerialPage.cpp
     views/serial/SerialPage.h
+    views/settings/AboutUpdateView.cpp
+    views/settings/AboutUpdateView.h
     views/settings/SettingsPage.cpp
     views/settings/SettingsPage.h
     views/settings/SettingsSectionWidgets.cpp

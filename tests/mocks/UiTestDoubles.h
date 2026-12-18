@@ -107,7 +107,8 @@ public:
                              const QString& releaseUrl,
                              core::update::UpdateGuidance guidance =
                                  core::update::UpdateGuidance::OpenDownloadPage,
-                             const QString& fullPackageSha256 = QString()) {
+                             const QString& fullPackageSha256 = QString(),
+                             const QString& releaseNotes = QString()) {
         core::update::UpdateInfo info;
         info.currentVersion = currentVersion;
         info.latestVersion = latestVersion;
@@ -118,6 +119,7 @@ public:
         info.releaseUrl = releaseUrl;
         info.fullPackageSha256 = fullPackageSha256;
         info.guidance = guidance;
+        info.releaseNotes = releaseNotes;
         emit updateAvailable(info);
     }
 

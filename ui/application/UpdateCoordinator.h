@@ -43,6 +43,7 @@ struct UpdateInlineState {
     QString linuxCommand;
     QString linuxSha256;
     QString downloadUrl;
+    QString releaseNotes;
     bool canCheckNow = true;
 };
 

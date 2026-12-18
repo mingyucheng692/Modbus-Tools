@@ -308,4 +308,44 @@ TEST_F(UpdateCoordinatorTest, ChannelChangeResetsStaleAvailableStateAndIgnoresBu
     EXPECT_FALSE(view_.lastUpdateState.canCheckNow);
 }
 
+TEST_F(UpdateCoordinatorTest, ReleaseNotesPropagateThroughActivePhasesAndClearOnResetOrChannelChange) {
+    const QString notes = QStringLiteral("## Changes\n- Better diagnostics");
+    coordinator_->checkForUpdates();
+    EXPECT_TRUE(view_.lastUpdateState.releaseNotes.isEmpty());
+
+    updateChecker_.emitUpdateAvailable(QStringLiteral("1.0.6"),
+                                       QStringLiteral("1.0.8"),
+                                       QStringLiteral("https://example.com/update-only.exe"),
+                                       QStringLiteral("sha256"),
+                                       QStringLiteral("https://example.com/checksums.txt"),
+                                       QStringLiteral("https://example.com/setup.exe"),
+                                       QStringLiteral("https://example.com/releases"),
+                                       core::update::UpdateGuidance::AutomaticInstaller,
+                                       QString(),
+                                       notes);
+    EXPECT_EQ(view_.lastUpdateState.phase, UpdateInlinePhase::Available);
+    EXPECT_EQ(view_.lastUpdateState.releaseNotes, notes);
+
+    coordinator_->startSilentUpdate();
+    EXPECT_EQ(view_.lastUpdateState.phase, UpdateInlinePhase::Downloading);
+    EXPECT_EQ(view_.lastUpdateState.releaseNotes, notes);
+
+    updateManager_.emitVerifyingUpdate();
+    EXPECT_EQ(view_.lastUpdateState.phase, UpdateInlinePhase::Verifying);
+    EXPECT_EQ(view_.lastUpdateState.releaseNotes, notes);
+
+    updateManager_.emitUpdateReadyToInstall(QStringLiteral("staged/update.exe"));
+    EXPECT_EQ(view_.lastUpdateState.phase, UpdateInlinePhase::ReadyToInstall);
+    EXPECT_EQ(view_.lastUpdateState.releaseNotes, notes);
+
+    // Cancel returns to Available keeping notes; channel change clears notes cleanly.
+    updateManager_.emitUpdateCanceled();
+    EXPECT_EQ(view_.lastUpdateState.phase, UpdateInlinePhase::Available);
+    EXPECT_EQ(view_.lastUpdateState.releaseNotes, notes);
+
+    coordinator_->onUpdateChannelChanged();
+    EXPECT_EQ(view_.lastUpdateState.phase, UpdateInlinePhase::Idle);
+    EXPECT_TRUE(view_.lastUpdateState.releaseNotes.isEmpty());
+}
+
 } // namespace

@@ -58,6 +58,8 @@ struct UpdateInfo {
     /// How the user should apply this update; sourced from the platform
     /// layout table (single platform-delta point, no UI-level OS branches).
     UpdateGuidance guidance = UpdateGuidance::OpenDownloadPage;
+    /// Trimmed Markdown body parsed from GitHub release metadata ("body").
+    QString releaseNotes;
 };
 
 /// Assembles an UpdateInfo snapshot from parsed release metadata, platform

@@ -204,6 +204,7 @@ if(WIN32)
 endif()
 
 set(TEST_UI_WIDGETS_SOURCES
+    unit/ui/AboutUpdateViewTest.cpp
     unit/ui/AnalyzerLinkCoordinatorTest.cpp
     unit/ui/AppIconsTest.cpp
     unit/ui/ByteMonitorWidgetTest.cpp

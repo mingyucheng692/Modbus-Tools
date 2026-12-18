@@ -77,6 +77,7 @@ void UpdateCoordinator::checkForUpdates() {
     UpdateInlineState checking = currentState_;
     checking.phase = UpdateInlinePhase::Checking;
     checking.statusMessage.clear();
+    checking.releaseNotes.clear();
     checking.canCheckNow = false;
     checking.lastCheckUtc = QDateTime::currentDateTimeUtc().toString(Qt::ISODate);
     pushState(std::move(checking));
@@ -207,6 +208,7 @@ UpdateInlineState UpdateCoordinator::buildAvailableState() const {
     state.downloadUrl = pendingUpdateInfo_.fullPackageUrl.isEmpty()
         ? pendingUpdateInfo_.releaseUrl
         : pendingUpdateInfo_.fullPackageUrl;
+    state.releaseNotes = pendingUpdateInfo_.releaseNotes;
     state.canCheckNow = true;
 
     const bool canAutoInstall = !pendingUpdateInfo_.updateOnlyUrl.isEmpty() &&
@@ -301,6 +303,7 @@ void UpdateCoordinator::handleCheckFailed(const QString& reason) {
         pushState(std::move(failed));
     } else if (currentState_.phase == UpdateInlinePhase::Checking) {
         currentState_.phase = UpdateInlinePhase::Idle;
+        currentState_.releaseNotes.clear();
         currentState_.canCheckNow = true;
         pushState(currentState_);
     }
