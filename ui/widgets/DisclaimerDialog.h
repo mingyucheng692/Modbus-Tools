@@ -15,20 +15,14 @@ class QVBoxLayout;
 
 namespace ui::widgets {
 
-// Role: Displays license/risk disclaimer on first launch or read-only review with local language preview.
+// Role: Displays license/risk disclaimer on first launch with local language preview and exposes SSOT disclaimer copy.
 // Thread-safety: Single-threaded; bound to the GUI thread.
 // Ownership: Standard QWidget parent-child ownership; owns child controls.
 class DisclaimerDialog : public QDialog {
     Q_OBJECT
 
 public:
-    enum class Mode {
-        FirstLaunch,
-        // Transitional until Stage 3C replaces modal review with embedded Settings subpage.
-        ReadOnlyReview
-    };
-
-    explicit DisclaimerDialog(QWidget* parent = nullptr, Mode mode = Mode::FirstLaunch);
+    explicit DisclaimerDialog(QWidget* parent = nullptr);
 
     [[nodiscard]] static QString disclaimerTitleText();
     [[nodiscard]] static QString disclaimerBodyText();
@@ -48,7 +42,6 @@ private:
     void setupActionArea(QVBoxLayout* layout);
     void updateLanguageIcon();
 
-    Mode mode_ = Mode::FirstLaunch;
     QLabel* titleLabel_ = nullptr;
     QLabel* languageIconLabel_ = nullptr;
     QLabel* languageLabel_ = nullptr;
@@ -59,7 +52,6 @@ private:
     QCheckBox* acknowledgeCheckBox_ = nullptr;
     QPushButton* acceptButton_ = nullptr;
     QPushButton* exitButton_ = nullptr;
-    QPushButton* closeButton_ = nullptr;
     QString currentLang_;
     bool languageChangedByUser_ = false;
 };

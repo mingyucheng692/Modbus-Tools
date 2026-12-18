@@ -8,23 +8,29 @@
 #include "modbus/base/ModbusAddressMapping.h"
 #include "update/UpdateChecker.h"
 
+#include <QVariant>
 #include <QWidget>
-#include <array>
+#include <functional>
+#include <vector>
 
-class QButtonGroup;
-class QCheckBox;
 class QComboBox;
 class QEvent;
-class QFrame;
 class QLabel;
-class QPlainTextEdit;
-class QProgressBar;
-class QPushButton;
 class QScrollArea;
 class QSpinBox;
+class QToolButton;
 class QVBoxLayout;
 
+namespace ui::widgets {
+class CompactStackedWidget;
+}
+
 namespace ui::views::settings {
+
+class AboutUpdateView;
+class SettingsGroupCard;
+class SettingsItemRow;
+class SettingsSwitch;
 
 struct ModbusSettingsSnapshot {
     int timeoutMs = config::Modbus::kDefaultTimeoutMs;
@@ -34,7 +40,7 @@ struct ModbusSettingsSnapshot {
     ::modbus::address::AddressBase addressBase = ::modbus::address::AddressBase::Offset0Based;
 };
 
-// Role: Unified non-modal instant-apply Settings page (Passive View) with 5 grouped cards.
+// Role: Unified Passive View Facade for tiered Settings home page and secondary subpages.
 // Thread-safety: Single-threaded; bound to the GUI thread.
 // Ownership: Owned by MainWindow stacked widget via standard QWidget parent-child hierarchy.
 class SettingsPage final : public QWidget {
@@ -50,6 +56,7 @@ public:
     void setAutoCheckUpdate(bool enabled);
     void setUpdateChannel(core::update::UpdateChannel channel);
     void setUpdateState(const application::UpdateInlineState& state);
+    void setUpdateIndicatorVisible(bool visible);
     void setLogLevel(int spdlogLevel);
     void setAppVersion(const QString& version);
 
@@ -66,99 +73,107 @@ signals:
     void startSilentUpdateRequested();
     void cancelUpdateRequested();
     void installPreparedUpdateRequested();
-    void openDownloadPageRequested(const QString& url);
+    void openExternalUrlRequested(const QString& url);
     void linuxCommandCopyRequested(const QString& command);
     void logLevelChanged(int spdlogLevel);
     void openLogFolderRequested();
-    void reviewDisclaimerRequested();
 
 protected:
     void changeEvent(QEvent* event) override;
 
 private:
-    void setupUi();
-    QFrame* createCard(const QString& objectName, QLabel*& titleLabel, QVBoxLayout*& bodyLayout);
-    void setupGeneralCard(QVBoxLayout* parentLayout);
-    void setupModbusCard(QVBoxLayout* parentLayout);
-    void setupUpdatesCard(QVBoxLayout* parentLayout);
-    void setupUpdateInlineArea(QVBoxLayout* bodyLayout);
-    void setupLinuxCommandArea(QVBoxLayout* bodyLayout);
-    void setupDiagnosticsCard(QVBoxLayout* parentLayout);
-    void setupAboutCard(QVBoxLayout* parentLayout);
+    enum class Subpage : int {
+        Home = 0,
+        Language = 1,
+        Theme = 2,
+        Modbus = 3,
+        Diagnostics = 4,
+        Disclaimer = 5,
+        AboutUpdate = 6
+    };
 
+    struct RadioOption {
+        SettingsItemRow* row = nullptr;
+        QVariant value;
+        QString label;
+    };
+
+    void setupUi();
+    void setupHeader(QVBoxLayout* containerLayout);
+    void setupHomePage();
+    void setupLanguageSubpage();
+    void setupThemeSubpage();
+    void setupModbusSubpage();
+    void setupDiagnosticsSubpage();
+    void setupDisclaimerSubpage();
+    void setupAboutUpdateSubpage();
+
+    SettingsGroupCard* buildRadioGroupCard(QWidget* parent,
+                                           const std::vector<std::pair<QString, QVariant>>& specs,
+                                           std::vector<RadioOption>& outOptions,
+                                           const std::function<void(const QVariant&)>& onSelected);
+    void applyRadioSelection(std::vector<RadioOption>& options,
+                             const QVariant& activeValue,
+                             SettingsItemRow* summaryRow = nullptr);
+
+    void navigateToSubpage(Subpage page);
+    void updateHeader();
     void emitModbusSettings();
     void updateRetryInputsEnabled();
-    void renderUpdateState();
-    void renderUpdateActions();
-    void retranslateGeneralAndModbus();
-    void retranslateUpdatesAndDiagnostics();
+    void updateModbusSummary();
+    void retranslateHomeAndModbus();
+    void retranslateRadioPagesAndDisclaimer();
     void applyThemeStyles();
-    void updateLanguageIcon();
-    void refreshAboutContent();
 
     QScrollArea* scrollArea_ = nullptr;
     QWidget* cardsContainer_ = nullptr;
-    std::array<QFrame*, 5> cards_{};
+    QToolButton* backButton_ = nullptr;
+    QLabel* pageTitleLabel_ = nullptr;
+    widgets::CompactStackedWidget* subpageStack_ = nullptr;
 
-    // General card
-    QLabel* generalTitleLabel_ = nullptr;
-    QLabel* languageIconLabel_ = nullptr;
-    QLabel* languageLabel_ = nullptr;
-    QComboBox* languageCombo_ = nullptr;
-    QLabel* themeLabel_ = nullptr;
-    QButtonGroup* themeButtonGroup_ = nullptr;
-    QPushButton* themeAutoBtn_ = nullptr;
-    QPushButton* themeLightBtn_ = nullptr;
-    QPushButton* themeDarkBtn_ = nullptr;
+    // Home rows & headers
+    QLabel* generalHeaderLabel_ = nullptr;
+    QLabel* otherHeaderLabel_ = nullptr;
+    SettingsItemRow* languageRow_ = nullptr;
+    SettingsItemRow* themeRow_ = nullptr;
+    SettingsItemRow* modbusRow_ = nullptr;
+    SettingsItemRow* diagnosticsRow_ = nullptr;
+    SettingsItemRow* disclaimerRow_ = nullptr;
+    SettingsItemRow* aboutRow_ = nullptr;
 
-    // Modbus card
-    QLabel* modbusTitleLabel_ = nullptr;
-    QLabel* timeoutLabel_ = nullptr;
+    // Radio selection options
+    std::vector<RadioOption> languageOptions_;
+    std::vector<RadioOption> themeOptions_;
+    std::vector<RadioOption> logLevelOptions_;
+
+    // Modbus subpage controls
+    SettingsItemRow* timeoutRow_ = nullptr;
     QSpinBox* timeoutSpin_ = nullptr;
-    QLabel* retryEnableLabel_ = nullptr;
-    QCheckBox* retryEnableCheck_ = nullptr;
-    QLabel* retryCountLabel_ = nullptr;
+    SettingsItemRow* retryEnableRow_ = nullptr;
+    SettingsSwitch* retryEnableSwitch_ = nullptr;
+    SettingsItemRow* retryCountRow_ = nullptr;
     QSpinBox* retryCountSpin_ = nullptr;
-    QLabel* retryIntervalLabel_ = nullptr;
+    SettingsItemRow* retryIntervalRow_ = nullptr;
     QSpinBox* retryIntervalSpin_ = nullptr;
-    QLabel* addressBaseLabel_ = nullptr;
+    SettingsItemRow* addressBaseRow_ = nullptr;
     QComboBox* addressBaseCombo_ = nullptr;
 
-    // Updates card
-    QLabel* updatesTitleLabel_ = nullptr;
-    QLabel* autoCheckUpdateLabel_ = nullptr;
-    QCheckBox* autoCheckUpdateCheck_ = nullptr;
-    QLabel* updateChannelLabel_ = nullptr;
-    QComboBox* updateChannelCombo_ = nullptr;
-    QLabel* lastCheckLabel_ = nullptr;
-    QPushButton* checkUpdatesBtn_ = nullptr;
-    QWidget* updateInlineArea_ = nullptr;
-    QLabel* updateStatusLabel_ = nullptr;
-    QProgressBar* updateProgressBar_ = nullptr;
-    QPushButton* updateNowBtn_ = nullptr;
-    QPushButton* installRestartBtn_ = nullptr;
-    QPushButton* cancelUpdateBtn_ = nullptr;
-    QPushButton* openDownloadBtn_ = nullptr;
-    QWidget* linuxCommandArea_ = nullptr;
-    QLabel* linuxHintLabel_ = nullptr;
-    QPlainTextEdit* linuxCommandEdit_ = nullptr;
-    QLabel* linuxShaLabel_ = nullptr;
-    QPushButton* copyCommandBtn_ = nullptr;
+    // Diagnostics subpage controls
+    QLabel* logLevelHeaderLabel_ = nullptr;
+    SettingsItemRow* openLogFolderRow_ = nullptr;
 
-    // Diagnostics card
-    QLabel* diagnosticsTitleLabel_ = nullptr;
-    QLabel* logLevelLabel_ = nullptr;
-    QComboBox* logLevelCombo_ = nullptr;
-    QPushButton* openLogFolderBtn_ = nullptr;
+    // Disclaimer subpage controls
+    QLabel* disclaimerBodyLabel_ = nullptr;
+    SettingsItemRow* disclaimerLearnMoreRow_ = nullptr;
 
-    // About card
-    QLabel* aboutTitleLabel_ = nullptr;
-    QLabel* aboutBodyLabel_ = nullptr;
-    QPushButton* reviewDisclaimerBtn_ = nullptr;
+    // About & Updates secondary view
+    AboutUpdateView* aboutUpdateView_ = nullptr;
 
-    application::UpdateInlineState updateState_;
+    // Synchronized state snapshots for summaries & retranslation
+    QString currentLocale_ = QString::fromLatin1(config::App::kLocaleSystem);
+    common::Theme::Mode currentThemeMode_ = common::Theme::Mode::Auto;
+    int currentLogLevel_ = 2;
     QString appVersion_;
-    bool copyFeedbackActive_ = false;
 };
 
 } // namespace ui::views::settings

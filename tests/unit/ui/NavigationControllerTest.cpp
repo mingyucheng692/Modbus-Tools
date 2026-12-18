@@ -6,6 +6,7 @@
 #include "../../../ui/shell/NavigationController.h"
 #include "../../../ui/MainWindow.h"
 #include "../../../ui/common/ThemeController.h"
+#include "../../../ui/views/settings/SettingsSectionWidgets.h"
 #include "../../../ui/views/tools/UtilitiesView.h"
 #include "../../../ui/views/converter/Ieee754ConverterWidget.h"
 #include "../../../ui/views/converter/ModbusFrameBuilderWidget.h"
@@ -451,19 +452,33 @@ TEST(NavigationControllerTest, MainWindow_SidebarBottomAnchorsSettingsMutexTheme
     EXPECT_EQ(stack->currentIndex(), 0);
     EXPECT_FALSE(settingsBtn->isChecked());
 
-    // Bottom Theme button syncs with ThemeController and SettingsPage toggle.
-    auto* lightBtn = window.findChild<QPushButton*>(QStringLiteral("settingsThemeLightBtn"));
-    ASSERT_NE(lightBtn, nullptr);
+    // Bottom Theme button syncs with ThemeController, Settings theme summary, and checkmark.
+    auto* themeRow = window.findChild<ui::views::settings::SettingsItemRow*>(QStringLiteral("settingsThemeRow"));
+    auto* lightOption = window.findChild<ui::views::settings::SettingsItemRow*>(QStringLiteral("settingsThemeOption_Light"));
+    ASSERT_NE(themeRow, nullptr);
+    ASSERT_NE(lightOption, nullptr);
+    auto* themeSummary = themeRow->findChild<QLabel*>(QStringLiteral("settingsRowSummaryLabel"));
+    auto* lightCheck = lightOption->findChild<QLabel*>(QStringLiteral("settingsRowTrailingIconLabel"));
+    ASSERT_NE(themeSummary, nullptr);
+    ASSERT_NE(lightCheck, nullptr);
+
     themeBtn->click();
     EXPECT_EQ(theme.currentMode(), ui::common::Theme::Mode::Light);
-    EXPECT_TRUE(lightBtn->isChecked());
+    EXPECT_EQ(themeSummary->text(), QStringLiteral("Light"));
+    EXPECT_FALSE(lightCheck->isHidden());
 
-    // Update indicator badge toggles on Settings button.
+    // Update indicator badge toggles on both Settings sidebar button and Settings About row.
+    auto* aboutRow = window.findChild<ui::views::settings::SettingsItemRow*>(QStringLiteral("settingsAboutRow"));
+    ASSERT_NE(aboutRow, nullptr);
+    auto* aboutBadge = aboutRow->findChild<QWidget*>(QStringLiteral("settingsRowBadgeDot"));
+    ASSERT_NE(aboutBadge, nullptr);
     static_cast<ui::application::IUpdateInteractionView&>(window).setUpdateIndicatorVisible(true);
     EXPECT_TRUE(settingsBtn->property("hasUpdateBadge").toBool());
     EXPECT_FALSE(settingsBtn->icon().isNull());
+    EXPECT_FALSE(aboutBadge->isHidden());
     static_cast<ui::application::IUpdateInteractionView&>(window).setUpdateIndicatorVisible(false);
     EXPECT_FALSE(settingsBtn->property("hasUpdateBadge").toBool());
+    EXPECT_TRUE(aboutBadge->isHidden());
 
     // Collapsed mode hides version label and switches bottom buttons to icon-only.
     window.setNavigationCollapsed(true);

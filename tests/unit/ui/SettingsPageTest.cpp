@@ -3,16 +3,18 @@
 #include <gtest/gtest.h>
 
 #include "views/settings/SettingsPage.h"
+#include "views/settings/SettingsSectionWidgets.h"
+#include "widgets/DisclaimerDialog.h"
 
-#include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QLabel>
-#include <QPlainTextEdit>
-#include <QProgressBar>
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QSpinBox>
+#include <QStackedWidget>
+#include <QToolButton>
+#include <QtTest/QTest>
 #include <spdlog/common.h>
 
 namespace {
@@ -21,56 +23,109 @@ using ui::application::UpdateInlinePhase;
 using ui::application::UpdateInlineState;
 using ui::common::Theme;
 using ui::views::settings::ModbusSettingsSnapshot;
+using ui::views::settings::SettingsItemRow;
 using ui::views::settings::SettingsPage;
+using ui::views::settings::SettingsSwitch;
 
-TEST(SettingsPageTest, GeneralCardEmitsLanguageAndThemeChangesAndPreservesSelectionOnRetranslate) {
+void clickRow(SettingsItemRow* row) {
+    ASSERT_NE(row, nullptr);
+    row->resize(360, 48);
+    QTest::mouseClick(row, Qt::LeftButton);
+}
+
+TEST(SettingsPageTest, TieredNavigationAndRadioSubpagesHandleLanguageThemeAndBackNavigation) {
     SettingsPage page;
-    auto* langCombo = page.findChild<QComboBox*>(QStringLiteral("settingsLanguageCombo"));
-    auto* darkBtn = page.findChild<QPushButton*>(QStringLiteral("settingsThemeDarkBtn"));
-    auto* lightBtn = page.findChild<QPushButton*>(QStringLiteral("settingsThemeLightBtn"));
-    ASSERT_NE(langCombo, nullptr);
-    ASSERT_NE(darkBtn, nullptr);
-    ASSERT_NE(lightBtn, nullptr);
+    page.resize(640, 720);
+    page.show();
+
+    auto* backBtn = page.findChild<QToolButton*>(QStringLiteral("settingsBackButton"));
+    auto* pageTitle = page.findChild<QLabel*>(QStringLiteral("settingsPageTitleLabel"));
+    auto* stack = page.findChild<QStackedWidget*>(QStringLiteral("settingsSubpageStack"));
+    auto* langRow = page.findChild<SettingsItemRow*>(QStringLiteral("settingsLanguageRow"));
+    auto* themeRow = page.findChild<SettingsItemRow*>(QStringLiteral("settingsThemeRow"));
+    auto* zhTwOption = page.findChild<SettingsItemRow*>(QStringLiteral("settingsLangOption_zh_TW"));
+    auto* darkOption = page.findChild<SettingsItemRow*>(QStringLiteral("settingsThemeOption_Dark"));
+    auto* lightOption = page.findChild<SettingsItemRow*>(QStringLiteral("settingsThemeOption_Light"));
+    ASSERT_NE(backBtn, nullptr);
+    ASSERT_NE(pageTitle, nullptr);
+    ASSERT_NE(stack, nullptr);
+    ASSERT_NE(langRow, nullptr);
+    ASSERT_NE(themeRow, nullptr);
+    ASSERT_NE(zhTwOption, nullptr);
+    ASSERT_NE(darkOption, nullptr);
+    ASSERT_NE(lightOption, nullptr);
+
+    EXPECT_EQ(stack->count(), 7);
+    EXPECT_EQ(stack->currentIndex(), 0);
+    EXPECT_TRUE(backBtn->isHidden());
+    EXPECT_EQ(pageTitle->text(), QStringLiteral("Settings"));
 
     QSignalSpy langSpy(&page, &SettingsPage::languageChanged);
     QSignalSpy themeSpy(&page, &SettingsPage::themeModeChanged);
 
-    // Programmatic setters must not emit signals.
+    // Programmatic setters update summaries & checkmarks without emitting signals.
     page.setLanguage(QStringLiteral("zh_CN"));
     page.setThemeMode(Theme::Mode::Light);
     EXPECT_EQ(langSpy.count(), 0);
     EXPECT_EQ(themeSpy.count(), 0);
-    EXPECT_TRUE(lightBtn->isChecked());
 
-    // User interactions emit immediately (Instant-Apply).
-    const int zhTwIdx = langCombo->findData(QStringLiteral("zh_TW"));
-    ASSERT_GE(zhTwIdx, 0);
-    langCombo->setCurrentIndex(zhTwIdx);
+    auto* langSummary = langRow->findChild<QLabel*>(QStringLiteral("settingsRowSummaryLabel"));
+    auto* lightCheck = lightOption->findChild<QLabel*>(QStringLiteral("settingsRowTrailingIconLabel"));
+    ASSERT_NE(langSummary, nullptr);
+    ASSERT_NE(lightCheck, nullptr);
+    EXPECT_EQ(langSummary->text(), QStringLiteral("简体中文"));
+    EXPECT_FALSE(lightCheck->isHidden());
+
+    // Drill down to Language subpage -> select zh_TW -> back to Home.
+    clickRow(langRow);
+    EXPECT_EQ(stack->currentIndex(), 1);
+    EXPECT_FALSE(backBtn->isHidden());
+    EXPECT_EQ(pageTitle->text(), QStringLiteral("Language"));
+
+    clickRow(zhTwOption);
     ASSERT_EQ(langSpy.count(), 1);
     EXPECT_EQ(langSpy.takeFirst().at(0).toString(), QStringLiteral("zh_TW"));
+    EXPECT_EQ(langSummary->text(), QStringLiteral("繁體中文"));
 
-    darkBtn->click();
+    backBtn->click();
+    EXPECT_EQ(stack->currentIndex(), 0);
+    EXPECT_TRUE(backBtn->isHidden());
+
+    // Drill down to Theme subpage -> select Dark -> preserves selection on retranslate.
+    clickRow(themeRow);
+    EXPECT_EQ(stack->currentIndex(), 2);
+    clickRow(darkOption);
     ASSERT_EQ(themeSpy.count(), 1);
     EXPECT_EQ(themeSpy.takeFirst().at(0).value<Theme::Mode>(), Theme::Mode::Dark);
 
-    // Retranslation preserves selected combo values without emitting spurious signals.
     page.retranslateUi();
-    EXPECT_EQ(langCombo->currentData().toString(), QStringLiteral("zh_TW"));
+    EXPECT_EQ(langSummary->text(), QStringLiteral("繁體中文"));
     EXPECT_EQ(langSpy.count(), 0);
+    EXPECT_EQ(themeSpy.count(), 0);
 }
 
-TEST(SettingsPageTest, ModbusCardRetryControlsToggleAndInstantApplySignals) {
+TEST(SettingsPageTest, ModbusSubpageControlsSwitchAndSummarySyncWithSignalIsolation) {
     SettingsPage page;
+    page.resize(640, 720);
+    page.show();
+
+    auto* modbusRow = page.findChild<SettingsItemRow*>(QStringLiteral("settingsModbusRow"));
     auto* timeoutSpin = page.findChild<QSpinBox*>(QStringLiteral("settingsTimeoutSpin"));
-    auto* retryCheck = page.findChild<QCheckBox*>(QStringLiteral("settingsRetryEnableCheck"));
+    auto* retrySwitch = page.findChild<SettingsSwitch*>(QStringLiteral("settingsRetryEnableSwitch"));
     auto* retryCountSpin = page.findChild<QSpinBox*>(QStringLiteral("settingsRetryCountSpin"));
     auto* retryIntervalSpin = page.findChild<QSpinBox*>(QStringLiteral("settingsRetryIntervalSpin"));
     auto* addrCombo = page.findChild<QComboBox*>(QStringLiteral("settingsAddressBaseCombo"));
+    ASSERT_NE(modbusRow, nullptr);
     ASSERT_NE(timeoutSpin, nullptr);
-    ASSERT_NE(retryCheck, nullptr);
+    ASSERT_NE(retrySwitch, nullptr);
     ASSERT_NE(retryCountSpin, nullptr);
     ASSERT_NE(retryIntervalSpin, nullptr);
     ASSERT_NE(addrCombo, nullptr);
+
+    auto* modbusSummary = modbusRow->findChild<QLabel*>(QStringLiteral("settingsRowSummaryLabel"));
+    ASSERT_NE(modbusSummary, nullptr);
+
+    clickRow(modbusRow);
 
     QSignalSpy modbusSpy(&page, &SettingsPage::modbusSettingsChanged);
     QSignalSpy addrSpy(&page, &SettingsPage::addressBaseChanged);
@@ -82,8 +137,9 @@ TEST(SettingsPageTest, ModbusCardRetryControlsToggleAndInstantApplySignals) {
     EXPECT_EQ(addrSpy.count(), 0);
     EXPECT_FALSE(retryCountSpin->isEnabled());
     EXPECT_FALSE(retryIntervalSpin->isEnabled());
+    EXPECT_TRUE(modbusSummary->text().contains(QStringLiteral("1500")));
 
-    retryCheck->setChecked(true);
+    QTest::mouseClick(retrySwitch, Qt::LeftButton);
     EXPECT_TRUE(retryCountSpin->isEnabled());
     EXPECT_TRUE(retryIntervalSpin->isEnabled());
     ASSERT_EQ(modbusSpy.count(), 1);
@@ -96,195 +152,138 @@ TEST(SettingsPageTest, ModbusCardRetryControlsToggleAndInstantApplySignals) {
     timeoutSpin->setValue(2000);
     ASSERT_EQ(modbusSpy.count(), 1);
     EXPECT_EQ(modbusSpy.takeFirst().at(0).toInt(), 2000);
+    EXPECT_TRUE(modbusSummary->text().contains(QStringLiteral("2000")));
 
     addrCombo->setCurrentIndex(1);
     ASSERT_EQ(addrSpy.count(), 1);
     EXPECT_EQ(addrSpy.takeFirst().at(0).value<::modbus::address::AddressBase>(),
               ::modbus::address::AddressBase::PlcAddress1Based);
 
-    // Reverse sync from external ModbusPage must not re-emit.
     page.setAddressBase(::modbus::address::AddressBase::Offset0Based);
     EXPECT_EQ(addrCombo->currentIndex(), 0);
     EXPECT_EQ(addrSpy.count(), 0);
 }
 
-TEST(SettingsPageTest, DiagnosticsAndAboutCardsHandleLogLevelFallbackAndActions) {
+TEST(SettingsPageTest, DiagnosticsAndDisclaimerSubpagesHandleSignalsAndSsotText) {
     SettingsPage page;
-    auto* logCombo = page.findChild<QComboBox*>(QStringLiteral("settingsLogLevelCombo"));
-    auto* openLogsBtn = page.findChild<QPushButton*>(QStringLiteral("settingsOpenLogFolderBtn"));
-    auto* aboutLabel = page.findChild<QLabel*>(QStringLiteral("settingsAboutBodyLabel"));
-    auto* disclaimerBtn = page.findChild<QPushButton*>(QStringLiteral("settingsReviewDisclaimerBtn"));
-    ASSERT_NE(logCombo, nullptr);
-    ASSERT_NE(openLogsBtn, nullptr);
-    ASSERT_NE(aboutLabel, nullptr);
-    ASSERT_NE(disclaimerBtn, nullptr);
+    page.resize(640, 720);
+    page.show();
+
+    auto* diagRow = page.findChild<SettingsItemRow*>(QStringLiteral("settingsDiagnosticsRow"));
+    auto* warnOption = page.findChild<SettingsItemRow*>(QStringLiteral("settingsLogLevelOption_warn"));
+    auto* infoOption = page.findChild<SettingsItemRow*>(QStringLiteral("settingsLogLevelOption_info"));
+    auto* openLogRow = page.findChild<SettingsItemRow*>(QStringLiteral("settingsOpenLogFolderRow"));
+    auto* disclaimerRow = page.findChild<SettingsItemRow*>(QStringLiteral("settingsDisclaimerRow"));
+    auto* disclaimerBody = page.findChild<QLabel*>(QStringLiteral("settingsDisclaimerBodyLabel"));
+    auto* learnMoreRow = page.findChild<SettingsItemRow*>(QStringLiteral("settingsDisclaimerLearnMoreRow"));
+    ASSERT_NE(diagRow, nullptr);
+    ASSERT_NE(warnOption, nullptr);
+    ASSERT_NE(infoOption, nullptr);
+    ASSERT_NE(openLogRow, nullptr);
+    ASSERT_NE(disclaimerRow, nullptr);
+    ASSERT_NE(disclaimerBody, nullptr);
+    ASSERT_NE(learnMoreRow, nullptr);
 
     // Out-of-range log level falls back to info.
     page.setLogLevel(999);
-    EXPECT_EQ(logCombo->currentData().toInt(), static_cast<int>(spdlog::level::info));
+    auto* infoCheck = infoOption->findChild<QLabel*>(QStringLiteral("settingsRowTrailingIconLabel"));
+    ASSERT_NE(infoCheck, nullptr);
+    EXPECT_FALSE(infoCheck->isHidden());
 
     QSignalSpy logSpy(&page, &SettingsPage::logLevelChanged);
     QSignalSpy folderSpy(&page, &SettingsPage::openLogFolderRequested);
-    QSignalSpy disclaimerSpy(&page, &SettingsPage::reviewDisclaimerRequested);
+    QSignalSpy urlSpy(&page, &SettingsPage::openExternalUrlRequested);
 
-    const int warnIdx = logCombo->findData(static_cast<int>(spdlog::level::warn));
-    ASSERT_GE(warnIdx, 0);
-    logCombo->setCurrentIndex(warnIdx);
+    clickRow(diagRow);
+    clickRow(warnOption);
     ASSERT_EQ(logSpy.count(), 1);
     EXPECT_EQ(logSpy.takeFirst().at(0).toInt(), static_cast<int>(spdlog::level::warn));
 
-    openLogsBtn->click();
+    clickRow(openLogRow);
     EXPECT_EQ(folderSpy.count(), 1);
 
-    disclaimerBtn->click();
-    EXPECT_EQ(disclaimerSpy.count(), 1);
+    // Disclaimer subpage shares DisclaimerDialog SSOT text and URL signal.
+    page.findChild<QToolButton*>(QStringLiteral("settingsBackButton"))->click();
+    clickRow(disclaimerRow);
+    EXPECT_EQ(disclaimerBody->text(), ui::widgets::DisclaimerDialog::disclaimerBodyText());
 
-    page.setAppVersion(QStringLiteral("2.3.4"));
-    const QString aboutHtml = aboutLabel->text();
-    EXPECT_TRUE(aboutHtml.contains(QStringLiteral("v2.3.4")));
-    EXPECT_TRUE(aboutHtml.contains(QStringLiteral("mingyucheng692")));
-    EXPECT_TRUE(aboutHtml.contains(QStringLiteral("Lucide")));
-    EXPECT_TRUE(aboutHtml.contains(QStringLiteral("issues")));
+    clickRow(learnMoreRow);
+    ASSERT_EQ(urlSpy.count(), 1);
+    EXPECT_EQ(urlSpy.takeFirst().at(0).toString(), ui::widgets::DisclaimerDialog::repositoryUrl());
 }
 
-TEST(SettingsPageTest, UpdatesCardControlsAutoCheckAndChannelWithSignalIsolation) {
+TEST(SettingsPageTest, AboutUpdateSubpageDelegatesThroughFacadeAndSyncsHomeBadge) {
     SettingsPage page;
-    auto* autoCheck = page.findChild<QCheckBox*>(QStringLiteral("settingsAutoCheckUpdateCheck"));
-    auto* channelCombo = page.findChild<QComboBox*>(QStringLiteral("settingsUpdateChannelCombo"));
-    ASSERT_NE(autoCheck, nullptr);
+    page.resize(640, 860);
+    page.show();
+
+    auto* aboutRow = page.findChild<SettingsItemRow*>(QStringLiteral("settingsAboutRow"));
+    auto* aboutSummary = aboutRow->findChild<QLabel*>(QStringLiteral("settingsRowSummaryLabel"));
+    auto* aboutBadge = aboutRow->findChild<QWidget*>(QStringLiteral("settingsRowBadgeDot"));
+    auto* autoSwitch = page.findChild<SettingsSwitch*>(QStringLiteral("aboutAutoCheckSwitch"));
+    auto* channelCombo = page.findChild<QComboBox*>(QStringLiteral("aboutUpdateChannelCombo"));
+    auto* checkBtn = page.findChild<QPushButton*>(QStringLiteral("aboutCheckUpdatesBtn"));
+    auto* updateNowBtn = page.findChild<QPushButton*>(QStringLiteral("aboutUpdateNowBtn"));
+    ASSERT_NE(aboutRow, nullptr);
+    ASSERT_NE(aboutSummary, nullptr);
+    ASSERT_NE(aboutBadge, nullptr);
+    ASSERT_NE(autoSwitch, nullptr);
     ASSERT_NE(channelCombo, nullptr);
+    ASSERT_NE(checkBtn, nullptr);
+    ASSERT_NE(updateNowBtn, nullptr);
+
+    page.setAppVersion(QStringLiteral("2.3.4"));
+    EXPECT_EQ(aboutSummary->text(), QStringLiteral("v2.3.4"));
+
+    EXPECT_TRUE(aboutBadge->isHidden());
+    page.setUpdateIndicatorVisible(true);
+    EXPECT_FALSE(aboutBadge->isHidden());
+
+    clickRow(aboutRow);
 
     QSignalSpy autoSpy(&page, &SettingsPage::autoCheckUpdateChanged);
     QSignalSpy channelSpy(&page, &SettingsPage::updateChannelChanged);
+    QSignalSpy checkSpy(&page, &SettingsPage::checkForUpdatesRequested);
+    QSignalSpy startSpy(&page, &SettingsPage::startSilentUpdateRequested);
+    QSignalSpy urlSpy(&page, &SettingsPage::openExternalUrlRequested);
 
     page.setAutoCheckUpdate(false);
     page.setUpdateChannel(core::update::UpdateChannel::Prerelease);
     EXPECT_EQ(autoSpy.count(), 0);
     EXPECT_EQ(channelSpy.count(), 0);
-    EXPECT_FALSE(autoCheck->isChecked());
-    EXPECT_EQ(channelCombo->currentData().toInt(), static_cast<int>(core::update::UpdateChannel::Prerelease));
 
-    autoCheck->setChecked(true);
+    QTest::mouseClick(autoSwitch, Qt::LeftButton);
     ASSERT_EQ(autoSpy.count(), 1);
     EXPECT_TRUE(autoSpy.takeFirst().at(0).toBool());
 
-    const int stableIdx = channelCombo->findData(static_cast<int>(core::update::UpdateChannel::Stable));
-    ASSERT_GE(stableIdx, 0);
-    channelCombo->setCurrentIndex(stableIdx);
+    channelCombo->setCurrentIndex(0);
     ASSERT_EQ(channelSpy.count(), 1);
     EXPECT_EQ(channelSpy.takeFirst().at(0).value<core::update::UpdateChannel>(),
               core::update::UpdateChannel::Stable);
 
-    page.retranslateUi();
-    EXPECT_EQ(channelCombo->currentData().toInt(), static_cast<int>(core::update::UpdateChannel::Stable));
-    EXPECT_EQ(channelSpy.count(), 0);
-}
+    QTest::mouseClick(checkBtn, Qt::LeftButton);
+    EXPECT_EQ(checkSpy.count(), 1);
 
-TEST(SettingsPageTest, UpdatesCardRendersAllPlatformInlinePhasesWithoutClipboardAccess) {
-    SettingsPage page;
-    auto* checkBtn = page.findChild<QPushButton*>(QStringLiteral("settingsCheckUpdatesBtn"));
-    auto* inlineArea = page.findChild<QWidget*>(QStringLiteral("settingsUpdateInlineArea"));
-    auto* progressBar = page.findChild<QProgressBar*>(QStringLiteral("settingsUpdateProgressBar"));
-    auto* updateNowBtn = page.findChild<QPushButton*>(QStringLiteral("settingsUpdateNowBtn"));
-    auto* installBtn = page.findChild<QPushButton*>(QStringLiteral("settingsInstallRestartBtn"));
-    auto* cancelBtn = page.findChild<QPushButton*>(QStringLiteral("settingsCancelUpdateBtn"));
-    auto* openBtn = page.findChild<QPushButton*>(QStringLiteral("settingsOpenDownloadBtn"));
-    auto* linuxArea = page.findChild<QWidget*>(QStringLiteral("settingsLinuxCommandArea"));
-    auto* linuxEdit = page.findChild<QPlainTextEdit*>(QStringLiteral("settingsLinuxCommandEdit"));
-    auto* linuxSha = page.findChild<QLabel*>(QStringLiteral("settingsLinuxShaLabel"));
-    auto* copyBtn = page.findChild<QPushButton*>(QStringLiteral("settingsCopyCommandBtn"));
-    ASSERT_NE(checkBtn, nullptr);
-    ASSERT_NE(inlineArea, nullptr);
-    ASSERT_NE(progressBar, nullptr);
-    ASSERT_NE(updateNowBtn, nullptr);
-    ASSERT_NE(installBtn, nullptr);
-    ASSERT_NE(cancelBtn, nullptr);
-    ASSERT_NE(openBtn, nullptr);
-    ASSERT_NE(linuxArea, nullptr);
-    ASSERT_NE(linuxEdit, nullptr);
-    ASSERT_NE(linuxSha, nullptr);
-    ASSERT_NE(copyBtn, nullptr);
-
-    // Idle hides inline area.
-    EXPECT_TRUE(inlineArea->isHidden());
-
-    // Windows Available -> shows Update Main Program + Download Full Package.
-    UpdateInlineState winAvail;
-    winAvail.phase = UpdateInlinePhase::Available;
-    winAvail.guidance = core::update::UpdateGuidance::AutomaticInstaller;
-    winAvail.installMode = core::update::UpdateInstallMode::AutomaticInstaller;
-    winAvail.currentVersion = QStringLiteral("1.0.0");
-    winAvail.latestVersion = QStringLiteral("1.1.0");
-    winAvail.downloadUrl = QStringLiteral("https://example.invalid/release");
-    page.setUpdateState(winAvail);
-    EXPECT_FALSE(inlineArea->isHidden());
+    UpdateInlineState avail;
+    avail.phase = UpdateInlinePhase::Available;
+    avail.installMode = core::update::UpdateInstallMode::AutomaticInstaller;
+    avail.guidance = core::update::UpdateGuidance::AutomaticInstaller;
+    avail.currentVersion = QStringLiteral("1.0.6");
+    avail.latestVersion = QStringLiteral("1.0.8");
+    avail.downloadUrl = QStringLiteral("https://example.invalid/setup.exe");
+    page.setUpdateState(avail);
+    QCoreApplication::processEvents();
     EXPECT_FALSE(updateNowBtn->isHidden());
-    EXPECT_FALSE(openBtn->isHidden());
-    EXPECT_TRUE(installBtn->isHidden());
-    EXPECT_TRUE(cancelBtn->isHidden());
-    EXPECT_TRUE(linuxArea->isHidden());
 
-    QSignalSpy startSpy(&page, &SettingsPage::startSilentUpdateRequested);
-    updateNowBtn->click();
+    QTest::mouseClick(updateNowBtn, Qt::LeftButton);
     EXPECT_EQ(startSpy.count(), 1);
 
-    // Downloading -> disables Check Now and Channel combo, shows progress + cancel.
-    UpdateInlineState dl = winAvail;
-    dl.phase = UpdateInlinePhase::Downloading;
-    dl.progressPercent = 42;
-    dl.canCheckNow = false;
-    page.setUpdateState(dl);
-    auto* channelCombo = page.findChild<QComboBox*>(QStringLiteral("settingsUpdateChannelCombo"));
-    ASSERT_NE(channelCombo, nullptr);
-    EXPECT_FALSE(checkBtn->isEnabled());
-    EXPECT_FALSE(channelCombo->isEnabled());
-    EXPECT_FALSE(progressBar->isHidden());
-    EXPECT_EQ(progressBar->value(), 42);
-    EXPECT_FALSE(cancelBtn->isHidden());
-
-    QSignalSpy cancelSpy(&page, &SettingsPage::cancelUpdateRequested);
-    cancelBtn->click();
-    EXPECT_EQ(cancelSpy.count(), 1);
-
-    // Verifying -> indeterminate progress bar.
-    UpdateInlineState verifying = dl;
-    verifying.phase = UpdateInlinePhase::Verifying;
-    page.setUpdateState(verifying);
-    EXPECT_EQ(progressBar->minimum(), 0);
-    EXPECT_EQ(progressBar->maximum(), 0);
-
-    // ReadyToInstall -> shows Install & Restart Now.
-    UpdateInlineState ready = winAvail;
-    ready.phase = UpdateInlinePhase::ReadyToInstall;
-    ready.canCheckNow = false;
-    page.setUpdateState(ready);
-    EXPECT_FALSE(installBtn->isHidden());
-    EXPECT_TRUE(progressBar->isHidden());
-
-    QSignalSpy installSpy(&page, &SettingsPage::installPreparedUpdateRequested);
-    installBtn->click();
-    EXPECT_EQ(installSpy.count(), 1);
-
-    // Linux TerminalCommand -> shows command box, SHA-256, and emits copy signal without clipboard access.
-    UpdateInlineState linuxAvail;
-    linuxAvail.phase = UpdateInlinePhase::Available;
-    linuxAvail.guidance = core::update::UpdateGuidance::TerminalCommand;
-    linuxAvail.installMode = core::update::UpdateInstallMode::DownloadOnly;
-    linuxAvail.currentVersion = QStringLiteral("1.0.0");
-    linuxAvail.latestVersion = QStringLiteral("1.1.0");
-    linuxAvail.linuxCommand = QStringLiteral("curl -LO https://example.invalid/app.AppImage");
-    linuxAvail.linuxSha256 = QStringLiteral("deadbeef");
-    linuxAvail.downloadUrl = QStringLiteral("https://example.invalid/releases");
-    page.setUpdateState(linuxAvail);
-    EXPECT_FALSE(linuxArea->isHidden());
-    EXPECT_TRUE(updateNowBtn->isHidden());
-    EXPECT_EQ(linuxEdit->toPlainText(), linuxAvail.linuxCommand);
-    EXPECT_TRUE(linuxSha->text().contains(QStringLiteral("deadbeef")));
-
-    QSignalSpy copySpy(&page, &SettingsPage::linuxCommandCopyRequested);
-    copyBtn->click();
-    ASSERT_EQ(copySpy.count(), 1);
-    EXPECT_EQ(copySpy.takeFirst().at(0).toString(), linuxAvail.linuxCommand);
+    auto* projectRow = page.findChild<SettingsItemRow*>(QStringLiteral("aboutMoreProjectRow"));
+    ASSERT_NE(projectRow, nullptr);
+    clickRow(projectRow);
+    ASSERT_EQ(urlSpy.count(), 1);
+    EXPECT_EQ(urlSpy.takeFirst().at(0).toString(),
+              QStringLiteral("https://github.com/mingyucheng692/Modbus-Tools"));
 }
 
 TEST(SettingsPageTest, MinimumWindowViewportWidthHasZeroCardOverflow) {

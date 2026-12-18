@@ -4,6 +4,8 @@
 
 #include "../../../ui/widgets/SerialConnectionWidget.h"
 #include "../../../ui/widgets/TcpConnectionWidget.h"
+#include "../../../ui/views/settings/SettingsPage.h"
+#include "../../../ui/views/settings/SettingsSectionWidgets.h"
 #include "../../../ui/widgets/DisclaimerDialog.h"
 #include "../../../ui/widgets/modbus/ModbusTelemetryWidget.h"
 #include "../../../ui/widgets/modbus/ModbusWorkbenchWidget.h"
@@ -21,6 +23,7 @@
 #include <QTemporaryDir>
 #include <QToolButton>
 #include <QSignalSpy>
+#include <QtTest/QTest>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
@@ -397,7 +400,7 @@ TEST(I18nWidgets, DisclaimerDialog_RetranslatesAcrossThreeLocales)
 
 TEST(I18nWidgets, DisclaimerDialog_FirstLaunchGatesAcceptAndTracksUserLanguageChoice)
 {
-    ui::widgets::DisclaimerDialog dialog(nullptr, ui::widgets::DisclaimerDialog::Mode::FirstLaunch);
+    ui::widgets::DisclaimerDialog dialog;
     auto* checkbox = dialog.findChild<QCheckBox*>(QStringLiteral("disclaimerAcknowledgeCheckBox"));
     auto* acceptBtn = dialog.findChild<QPushButton*>(QStringLiteral("disclaimerAcceptButton"));
     auto* combo = dialog.findChild<QComboBox*>(QStringLiteral("disclaimerLanguageCombo"));
@@ -437,21 +440,30 @@ TEST(I18nWidgets, DisclaimerDialog_FirstLaunchGatesAcceptAndTracksUserLanguageCh
     }
 }
 
-TEST(I18nWidgets, DisclaimerDialog_ReadOnlyReviewModeShowsOnlyCloseButton)
+TEST(I18nWidgets, SettingsPage_DisclaimerSubpageDisplaysLocalizedSsotContentWithoutModal)
 {
-    ui::widgets::DisclaimerDialog dialog(nullptr, ui::widgets::DisclaimerDialog::Mode::ReadOnlyReview);
-    EXPECT_EQ(dialog.findChild<QCheckBox*>(QStringLiteral("disclaimerAcknowledgeCheckBox")), nullptr);
-    EXPECT_EQ(dialog.findChild<QPushButton*>(QStringLiteral("disclaimerAcceptButton")), nullptr);
-    EXPECT_EQ(dialog.findChild<QPushButton*>(QStringLiteral("disclaimerExitButton")), nullptr);
+    ScopedTranslator translator(QStringLiteral("Modbus-Tools_zh_CN.qm"));
+    ASSERT_TRUE(translator.isLoaded());
 
-    auto* closeBtn = dialog.findChild<QPushButton*>(QStringLiteral("disclaimerCloseButton"));
-    ASSERT_NE(closeBtn, nullptr);
-    EXPECT_TRUE(closeBtn->isEnabled());
+    ui::views::settings::SettingsPage page;
+    page.retranslateUi();
 
-    dialog.applyLanguage(QStringLiteral("zh_CN"));
-    EXPECT_EQ(closeBtn->text(), QStringLiteral("关闭"));
-    dialog.applyLanguage(QStringLiteral("zh_TW"));
-    EXPECT_EQ(closeBtn->text(), QStringLiteral("關閉"));
+    auto* disclaimerRow = page.findChild<ui::views::settings::SettingsItemRow*>(QStringLiteral("settingsDisclaimerRow"));
+    auto* disclaimerBody = page.findChild<QLabel*>(QStringLiteral("settingsDisclaimerBodyLabel"));
+    auto* learnMoreRow = page.findChild<ui::views::settings::SettingsItemRow*>(QStringLiteral("settingsDisclaimerLearnMoreRow"));
+    ASSERT_NE(disclaimerRow, nullptr);
+    ASSERT_NE(disclaimerBody, nullptr);
+    ASSERT_NE(learnMoreRow, nullptr);
+
+    disclaimerRow->resize(320, 48);
+    QTest::mouseClick(disclaimerRow, Qt::LeftButton);
+    EXPECT_EQ(disclaimerBody->text(), ui::widgets::DisclaimerDialog::disclaimerBodyText());
+
+    QSignalSpy urlSpy(&page, &ui::views::settings::SettingsPage::openExternalUrlRequested);
+    learnMoreRow->resize(320, 48);
+    QTest::mouseClick(learnMoreRow, Qt::LeftButton);
+    ASSERT_EQ(urlSpy.count(), 1);
+    EXPECT_EQ(urlSpy.takeFirst().at(0).toString(), ui::widgets::DisclaimerDialog::repositoryUrl());
 }
 
 TEST(I18nWidgets, DisclaimerDialog_SsotStaticAccessorsMatchDialogContent)

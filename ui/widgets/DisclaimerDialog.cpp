@@ -38,7 +38,6 @@ constexpr char kAcknowledgeSource[] = QT_TRANSLATE_NOOP(
     "I have read and accept the license terms and operational risks");
 constexpr char kAgreeSource[] = QT_TRANSLATE_NOOP("ui::widgets::DisclaimerDialog", "Agree");
 constexpr char kExitSource[] = QT_TRANSLATE_NOOP("ui::widgets::DisclaimerDialog", "Exit");
-constexpr char kCloseSource[] = QT_TRANSLATE_NOOP("ui::widgets::DisclaimerDialog", "Close");
 
 constexpr char kRepositoryUrl[] = "https://github.com/mingyucheng692/Modbus-Tools";
 
@@ -69,9 +68,8 @@ QString DisclaimerDialog::repositoryUrl() {
     return QString::fromLatin1(kRepositoryUrl);
 }
 
-DisclaimerDialog::DisclaimerDialog(QWidget* parent, Mode mode)
-    : QDialog(parent),
-      mode_(mode) {
+DisclaimerDialog::DisclaimerDialog(QWidget* parent)
+    : QDialog(parent) {
     setupUi();
     applyLanguage(application::LanguageCoordinator::effectiveAppLocale(
         QString::fromLatin1(config::App::kLocaleSystem)));
@@ -159,39 +157,32 @@ void DisclaimerDialog::setupLanguageRow(QVBoxLayout* layout) {
 }
 
 void DisclaimerDialog::setupActionArea(QVBoxLayout* layout) {
-    if (mode_ == Mode::FirstLaunch) {
-        acknowledgeCheckBox_ = new QCheckBox(this);
-        acknowledgeCheckBox_->setObjectName(QStringLiteral("disclaimerAcknowledgeCheckBox"));
-        acknowledgeCheckBox_->setChecked(false);
-        layout->addWidget(acknowledgeCheckBox_);
-    }
+    acknowledgeCheckBox_ = new QCheckBox(this);
+    acknowledgeCheckBox_->setObjectName(QStringLiteral("disclaimerAcknowledgeCheckBox"));
+    acknowledgeCheckBox_->setChecked(false);
+    layout->addWidget(acknowledgeCheckBox_);
 
     auto* buttonsRow = new QHBoxLayout();
     buttonsRow->addStretch(1);
-    if (mode_ == Mode::FirstLaunch) {
-        acceptButton_ = new QPushButton(this);
-        acceptButton_->setObjectName(QStringLiteral("disclaimerAcceptButton"));
-        acceptButton_->setEnabled(false);
-        acceptButton_->setAutoDefault(false);
-        acceptButton_->setDefault(false);
 
-        exitButton_ = new QPushButton(this);
-        exitButton_->setObjectName(QStringLiteral("disclaimerExitButton"));
-        exitButton_->setAutoDefault(false);
-        exitButton_->setDefault(false);
+    acceptButton_ = new QPushButton(this);
+    acceptButton_->setObjectName(QStringLiteral("disclaimerAcceptButton"));
+    acceptButton_->setEnabled(false);
+    acceptButton_->setAutoDefault(false);
+    acceptButton_->setDefault(false);
 
-        buttonsRow->addWidget(acceptButton_);
-        buttonsRow->addWidget(exitButton_);
+    exitButton_ = new QPushButton(this);
+    exitButton_->setObjectName(QStringLiteral("disclaimerExitButton"));
+    exitButton_->setAutoDefault(false);
+    exitButton_->setDefault(false);
 
-        connect(acknowledgeCheckBox_, &QCheckBox::toggled, acceptButton_, &QPushButton::setEnabled);
-        connect(acceptButton_, &QPushButton::clicked, this, &QDialog::accept);
-        connect(exitButton_, &QPushButton::clicked, this, &QDialog::reject);
-    } else {
-        closeButton_ = new QPushButton(this);
-        closeButton_->setObjectName(QStringLiteral("disclaimerCloseButton"));
-        buttonsRow->addWidget(closeButton_);
-        connect(closeButton_, &QPushButton::clicked, this, &QDialog::accept);
-    }
+    buttonsRow->addWidget(acceptButton_);
+    buttonsRow->addWidget(exitButton_);
+
+    connect(acknowledgeCheckBox_, &QCheckBox::toggled, acceptButton_, &QPushButton::setEnabled);
+    connect(acceptButton_, &QPushButton::clicked, this, &QDialog::accept);
+    connect(exitButton_, &QPushButton::clicked, this, &QDialog::reject);
+
     buttonsRow->addStretch(1);
     layout->addLayout(buttonsRow);
 }
@@ -229,9 +220,6 @@ void DisclaimerDialog::applyLanguage(const QString& lang) {
     }
     if (exitButton_) {
         exitButton_->setText(translateWithLocale(translator, loaded, kExitSource));
-    }
-    if (closeButton_) {
-        closeButton_->setText(translateWithLocale(translator, loaded, kCloseSource));
     }
 }
 

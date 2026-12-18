@@ -5,25 +5,23 @@
 #include "application/LanguageCoordinator.h"
 #include "common/AppIcons.h"
 #include "common/ThemeUi.h"
+#include "views/settings/AboutUpdateView.h"
+#include "views/settings/SettingsSectionWidgets.h"
+#include "widgets/CompactStackedWidget.h"
+#include "widgets/DisclaimerDialog.h"
 
 #include <QApplication>
-#include <QButtonGroup>
-#include <QCheckBox>
 #include <QComboBox>
-#include <QDateTime>
 #include <QEvent>
-#include <QFontDatabase>
-#include <QFormLayout>
+#include <QFont>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QPlainTextEdit>
-#include <QProgressBar>
-#include <QPushButton>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSignalBlocker>
 #include <QSpinBox>
-#include <QTimer>
+#include <QToolButton>
 #include <QVBoxLayout>
 #include <spdlog/common.h>
 
@@ -32,7 +30,6 @@ namespace ui::views::settings {
 namespace {
 
 constexpr int kSettingsMaxContentWidth = 760;
-constexpr int kLinuxCommandHeight = 96;
 
 int normalizeLogLevel(int spdlogLevel) noexcept {
     switch (spdlogLevel) {
@@ -46,15 +43,24 @@ int normalizeLogLevel(int spdlogLevel) noexcept {
     }
 }
 
-QString formatLastCheckText(const QString& isoUtc, const QString& neverText) {
-    if (isoUtc.trimmed().isEmpty()) {
-        return neverText;
-    }
-    const QDateTime dt = QDateTime::fromString(isoUtc, Qt::ISODate);
-    if (!dt.isValid()) {
-        return isoUtc;
-    }
-    return dt.toLocalTime().toString(QStringLiteral("yyyy-MM-dd HH:mm"));
+QSpinBox* makeModbusSpin(QWidget* parent, const QString& objName, int minVal, int maxVal, int step, int defVal) {
+    auto* spin = new QSpinBox(parent);
+    spin->setObjectName(objName);
+    spin->setRange(minVal, maxVal);
+    spin->setSingleStep(step);
+    spin->setValue(defVal);
+    spin->setButtonSymbols(QAbstractSpinBox::NoButtons);
+    spin->setAlignment(Qt::AlignCenter);
+    spin->setMinimumWidth(88);
+    return spin;
+}
+
+QWidget* wrapSubpageLayout(QWidget* parent, QVBoxLayout*& layoutOut) {
+    auto* page = new QWidget(parent);
+    layoutOut = new QVBoxLayout(page);
+    layoutOut->setContentsMargins(0, 0, 0, 0);
+    layoutOut->setSpacing(10);
+    return page;
 }
 
 } // namespace
@@ -79,396 +85,435 @@ void SettingsPage::setupUi() {
     rootLayout->addWidget(scrollArea_);
 
     auto* scrollHost = new QWidget(scrollArea_);
-    auto* centerLayout = new QHBoxLayout(scrollHost);
-    centerLayout->setContentsMargins(config::Ui::kPageOuterMarginPx,
-                                     config::Ui::kPageOuterMarginPx,
-                                     config::Ui::kPageOuterMarginPx,
-                                     config::Ui::kPageOuterMarginPx);
-    centerLayout->setSpacing(0);
+    auto* hostLayout = new QHBoxLayout(scrollHost);
+    hostLayout->setContentsMargins(config::Ui::kPageOuterMarginPx,
+                                   config::Ui::kPageOuterMarginPx,
+                                   config::Ui::kPageOuterMarginPx,
+                                   config::Ui::kPageOuterMarginPx);
+    hostLayout->setSpacing(0);
 
     cardsContainer_ = new QWidget(scrollHost);
     cardsContainer_->setObjectName(QStringLiteral("settingsCardsContainer"));
     cardsContainer_->setMaximumWidth(kSettingsMaxContentWidth);
     cardsContainer_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
 
-    auto* cardsLayout = new QVBoxLayout(cardsContainer_);
-    cardsLayout->setContentsMargins(0, 0, 0, 0);
-    cardsLayout->setSpacing(12);
+    auto* containerLayout = new QVBoxLayout(cardsContainer_);
+    containerLayout->setContentsMargins(0, 0, 0, 0);
+    containerLayout->setSpacing(10);
 
-    setupGeneralCard(cardsLayout);
-    setupModbusCard(cardsLayout);
-    setupUpdatesCard(cardsLayout);
-    setupDiagnosticsCard(cardsLayout);
-    setupAboutCard(cardsLayout);
-    cardsLayout->addStretch(1);
+    setupHeader(containerLayout);
 
-    centerLayout->addWidget(cardsContainer_, 1);
-    centerLayout->addStretch(0);
+    subpageStack_ = new widgets::CompactStackedWidget(cardsContainer_);
+    subpageStack_->setObjectName(QStringLiteral("settingsSubpageStack"));
+    containerLayout->addWidget(subpageStack_, 1);
+
+    setupHomePage();
+    setupLanguageSubpage();
+    setupThemeSubpage();
+    setupModbusSubpage();
+    setupDiagnosticsSubpage();
+    setupDisclaimerSubpage();
+    setupAboutUpdateSubpage();
+
+    hostLayout->addWidget(cardsContainer_, 1);
+    hostLayout->addStretch(0);
     scrollArea_->setWidget(scrollHost);
+    navigateToSubpage(Subpage::Home);
 }
 
-QFrame* SettingsPage::createCard(const QString& objectName, QLabel*& titleLabel, QVBoxLayout*& bodyLayout) {
-    auto* card = new QFrame(cardsContainer_);
-    card->setObjectName(objectName);
-    card->setFrameShape(QFrame::StyledPanel);
+void SettingsPage::setupHeader(QVBoxLayout* containerLayout) {
+    auto* headerRow = new QHBoxLayout();
+    headerRow->setContentsMargins(0, 2, 0, 2);
+    headerRow->setSpacing(8);
 
-    bodyLayout = new QVBoxLayout(card);
-    bodyLayout->setContentsMargins(14, 12, 14, 12);
-    bodyLayout->setSpacing(8);
+    backButton_ = new QToolButton(cardsContainer_);
+    backButton_->setObjectName(QStringLiteral("settingsBackButton"));
+    backButton_->setAutoRaise(true);
+    backButton_->setIconSize(QSize(18, 18));
+    backButton_->setFixedSize(30, 30);
+    backButton_->setCursor(Qt::PointingHandCursor);
+    headerRow->addWidget(backButton_);
 
-    titleLabel = new QLabel(card);
-    QFont titleFont = titleLabel->font();
+    pageTitleLabel_ = new QLabel(cardsContainer_);
+    pageTitleLabel_->setObjectName(QStringLiteral("settingsPageTitleLabel"));
+    QFont titleFont = pageTitleLabel_->font();
+    titleFont.setPointSizeF(qMax(12.0, titleFont.pointSizeF() + 2.0));
     titleFont.setBold(true);
-    titleLabel->setFont(titleFont);
-    bodyLayout->addWidget(titleLabel);
+    pageTitleLabel_->setFont(titleFont);
+    headerRow->addWidget(pageTitleLabel_, 1);
+
+    containerLayout->addLayout(headerRow);
+    connect(backButton_, &QToolButton::clicked, this, [this]() {
+        navigateToSubpage(Subpage::Home);
+    });
+}
+
+void SettingsPage::setupHomePage() {
+    QVBoxLayout* layout = nullptr;
+    QWidget* homePage = wrapSubpageLayout(subpageStack_, layout);
+    homePage->setObjectName(QStringLiteral("settingsHomePage"));
+
+    generalHeaderLabel_ = createSettingsSectionHeader(QString(), homePage);
+    layout->addWidget(generalHeaderLabel_);
+
+    auto* generalCard = new SettingsGroupCard(homePage);
+    generalCard->setObjectName(QStringLiteral("settingsGeneralGroupCard"));
+
+    auto addNavRow = [generalCard](const QString& objName, common::AppIcon icon) {
+        auto* row = new SettingsItemRow(generalCard);
+        row->setObjectName(objName);
+        row->setIcon(icon);
+        row->setTrailingIcon(common::AppIcon::ChevronRight);
+        row->setClickable(true);
+        generalCard->addRowWidget(row);
+        return row;
+    };
+
+    languageRow_ = addNavRow(QStringLiteral("settingsLanguageRow"), common::AppIcon::Language);
+    themeRow_ = addNavRow(QStringLiteral("settingsThemeRow"), common::AppIcon::Palette);
+    modbusRow_ = addNavRow(QStringLiteral("settingsModbusRow"), common::AppIcon::Sliders);
+    diagnosticsRow_ = addNavRow(QStringLiteral("settingsDiagnosticsRow"), common::AppIcon::FileText);
+    layout->addWidget(generalCard);
+
+    otherHeaderLabel_ = createSettingsSectionHeader(QString(), homePage);
+    layout->addWidget(otherHeaderLabel_);
+
+    auto* otherCard = new SettingsGroupCard(homePage);
+    otherCard->setObjectName(QStringLiteral("settingsOtherGroupCard"));
+
+    disclaimerRow_ = new SettingsItemRow(otherCard);
+    disclaimerRow_->setObjectName(QStringLiteral("settingsDisclaimerRow"));
+    disclaimerRow_->setIcon(common::AppIcon::Scale);
+    disclaimerRow_->setTrailingIcon(common::AppIcon::ChevronRight);
+    disclaimerRow_->setClickable(true);
+    otherCard->addRowWidget(disclaimerRow_);
+
+    aboutRow_ = new SettingsItemRow(otherCard);
+    aboutRow_->setObjectName(QStringLiteral("settingsAboutRow"));
+    aboutRow_->setIcon(common::AppIcon::Info);
+    aboutRow_->setTrailingIcon(common::AppIcon::ChevronRight);
+    aboutRow_->setClickable(true);
+    otherCard->addRowWidget(aboutRow_);
+    layout->addWidget(otherCard);
+    layout->addStretch(1);
+
+    subpageStack_->addWidget(homePage);
+
+    connect(languageRow_, &SettingsItemRow::clicked, this, [this]() { navigateToSubpage(Subpage::Language); });
+    connect(themeRow_, &SettingsItemRow::clicked, this, [this]() { navigateToSubpage(Subpage::Theme); });
+    connect(modbusRow_, &SettingsItemRow::clicked, this, [this]() { navigateToSubpage(Subpage::Modbus); });
+    connect(diagnosticsRow_, &SettingsItemRow::clicked, this, [this]() { navigateToSubpage(Subpage::Diagnostics); });
+    connect(disclaimerRow_, &SettingsItemRow::clicked, this, [this]() { navigateToSubpage(Subpage::Disclaimer); });
+    connect(aboutRow_, &SettingsItemRow::clicked, this, [this]() { navigateToSubpage(Subpage::AboutUpdate); });
+}
+
+SettingsGroupCard* SettingsPage::buildRadioGroupCard(QWidget* parent,
+                                                       const std::vector<std::pair<QString, QVariant>>& specs,
+                                                       std::vector<RadioOption>& outOptions,
+                                                       const std::function<void(const QVariant&)>& onSelected) {
+    auto* card = new SettingsGroupCard(parent);
+    outOptions.clear();
+    outOptions.reserve(specs.size());
+
+    for (const auto& [objName, value] : specs) {
+        auto* row = new SettingsItemRow(card);
+        row->setObjectName(objName);
+        row->setClickable(true);
+        card->addRowWidget(row);
+        outOptions.push_back(RadioOption{row, value, QString()});
+        connect(row, &SettingsItemRow::clicked, this, [value, onSelected]() {
+            if (onSelected) {
+                onSelected(value);
+            }
+        });
+    }
     return card;
 }
 
-void SettingsPage::setupGeneralCard(QVBoxLayout* parentLayout) {
-    QVBoxLayout* body = nullptr;
-    cards_[0] = createCard(QStringLiteral("settingsGeneralCard"), generalTitleLabel_, body);
-    auto* form = new QFormLayout();
-    form->setContentsMargins(0, 0, 0, 0);
-    form->setSpacing(8);
-
-    auto* langRow = new QHBoxLayout();
-    langRow->setContentsMargins(0, 0, 0, 0);
-    langRow->setSpacing(6);
-    languageIconLabel_ = new QLabel(cards_[0]);
-    languageIconLabel_->setObjectName(QStringLiteral("settingsLanguageIconLabel"));
-    languageIconLabel_->setFixedSize(16, 16);
-    languageCombo_ = new QComboBox(cards_[0]);
-    languageCombo_->setObjectName(QStringLiteral("settingsLanguageCombo"));
-    for (const auto& entry : application::LanguageCoordinator::supportedLanguages()) {
-        const QString label = entry.nativeName ? QString::fromUtf8(entry.nativeName) : QString();
-        languageCombo_->addItem(label, QString(entry.code));
-    }
-    langRow->addWidget(languageIconLabel_);
-    langRow->addWidget(languageCombo_, 1);
-    languageLabel_ = new QLabel(cards_[0]);
-    form->addRow(languageLabel_, langRow);
-
-    auto* themeRow = new QHBoxLayout();
-    themeRow->setContentsMargins(0, 0, 0, 0);
-    themeRow->setSpacing(6);
-    themeButtonGroup_ = new QButtonGroup(this);
-    themeButtonGroup_->setExclusive(true);
-    auto makeThemeBtn = [this, themeRow](const QString& objName, common::Theme::Mode mode) {
-        auto* btn = new QPushButton(cards_[0]);
-        btn->setObjectName(objName);
-        btn->setCheckable(true);
-        themeButtonGroup_->addButton(btn, static_cast<int>(mode));
-        themeRow->addWidget(btn);
-        return btn;
-    };
-    themeAutoBtn_ = makeThemeBtn(QStringLiteral("settingsThemeAutoBtn"), common::Theme::Mode::Auto);
-    themeLightBtn_ = makeThemeBtn(QStringLiteral("settingsThemeLightBtn"), common::Theme::Mode::Light);
-    themeDarkBtn_ = makeThemeBtn(QStringLiteral("settingsThemeDarkBtn"), common::Theme::Mode::Dark);
-    themeAutoBtn_->setChecked(true);
-    themeRow->addStretch(1);
-    themeLabel_ = new QLabel(cards_[0]);
-    form->addRow(themeLabel_, themeRow);
-    body->addLayout(form);
-    parentLayout->addWidget(cards_[0]);
-
-    connect(languageCombo_, &QComboBox::currentIndexChanged, this, [this](int index) {
-        if (index >= 0) {
-            emit languageChanged(languageCombo_->itemData(index).toString());
+void SettingsPage::applyRadioSelection(std::vector<RadioOption>& options,
+                                         const QVariant& activeValue,
+                                         SettingsItemRow* summaryRow) {
+    QString activeLabel;
+    for (const auto& option : options) {
+        const bool selected = (option.value == activeValue);
+        option.row->setTrailingIcon(selected ? std::optional<common::AppIcon>(common::AppIcon::Check)
+                                             : std::nullopt);
+        if (selected) {
+            activeLabel = option.label;
         }
-    });
-    connect(themeButtonGroup_, &QButtonGroup::idClicked, this, [this](int id) {
-        emit themeModeChanged(static_cast<common::Theme::Mode>(id));
-    });
+    }
+    if (summaryRow) {
+        summaryRow->setSummaryText(activeLabel);
+    }
 }
 
-void SettingsPage::setupModbusCard(QVBoxLayout* parentLayout) {
-    QVBoxLayout* body = nullptr;
-    cards_[1] = createCard(QStringLiteral("settingsModbusCard"), modbusTitleLabel_, body);
-    auto* form = new QFormLayout();
-    form->setContentsMargins(0, 0, 0, 0);
-    form->setSpacing(8);
+void SettingsPage::setupLanguageSubpage() {
+    QVBoxLayout* layout = nullptr;
+    QWidget* page = wrapSubpageLayout(subpageStack_, layout);
+    page->setObjectName(QStringLiteral("settingsLanguageSubpage"));
 
-    auto makeSpin = [this](const QString& objName, int minVal, int maxVal, int step, int defVal) {
-        auto* spin = new QSpinBox(cards_[1]);
-        spin->setObjectName(objName);
-        spin->setRange(minVal, maxVal);
-        spin->setSingleStep(step);
-        spin->setValue(defVal);
-        spin->setButtonSymbols(QAbstractSpinBox::NoButtons);
-        spin->setAlignment(Qt::AlignCenter);
-        return spin;
+    std::vector<std::pair<QString, QVariant>> specs;
+    for (const auto& entry : application::LanguageCoordinator::supportedLanguages()) {
+        const QString code = QString::fromLatin1(entry.code);
+        specs.emplace_back(QStringLiteral("settingsLangOption_%1").arg(code), QVariant(code));
+    }
+
+    auto* card = buildRadioGroupCard(page, specs, languageOptions_, [this](const QVariant& val) {
+        const QString locale = val.toString();
+        setLanguage(locale);
+        emit languageChanged(locale);
+    });
+    layout->addWidget(card);
+    layout->addStretch(1);
+    subpageStack_->addWidget(page);
+}
+
+void SettingsPage::setupThemeSubpage() {
+    QVBoxLayout* layout = nullptr;
+    QWidget* page = wrapSubpageLayout(subpageStack_, layout);
+    page->setObjectName(QStringLiteral("settingsThemeSubpage"));
+
+    const std::vector<std::pair<QString, QVariant>> specs = {
+        {QStringLiteral("settingsThemeOption_Auto"), static_cast<int>(common::Theme::Mode::Auto)},
+        {QStringLiteral("settingsThemeOption_Light"), static_cast<int>(common::Theme::Mode::Light)},
+        {QStringLiteral("settingsThemeOption_Dark"), static_cast<int>(common::Theme::Mode::Dark)},
     };
 
-    timeoutLabel_ = new QLabel(cards_[1]);
-    timeoutSpin_ = makeSpin(QStringLiteral("settingsTimeoutSpin"),
-                            config::Modbus::kMinTimeoutMs, config::Modbus::kMaxTimeoutMs,
-                            config::Modbus::kTimeoutStepMs, config::Modbus::kDefaultTimeoutMs);
-    form->addRow(timeoutLabel_, timeoutSpin_);
+    auto* card = buildRadioGroupCard(page, specs, themeOptions_, [this](const QVariant& val) {
+        const auto mode = static_cast<common::Theme::Mode>(val.toInt());
+        setThemeMode(mode);
+        emit themeModeChanged(mode);
+    });
+    layout->addWidget(card);
+    layout->addStretch(1);
+    subpageStack_->addWidget(page);
+}
 
-    retryEnableLabel_ = new QLabel(cards_[1]);
-    retryEnableCheck_ = new QCheckBox(cards_[1]);
-    retryEnableCheck_->setObjectName(QStringLiteral("settingsRetryEnableCheck"));
-    form->addRow(retryEnableLabel_, retryEnableCheck_);
+void SettingsPage::setupModbusSubpage() {
+    QVBoxLayout* layout = nullptr;
+    QWidget* page = wrapSubpageLayout(subpageStack_, layout);
+    page->setObjectName(QStringLiteral("settingsModbusSubpage"));
 
-    retryCountLabel_ = new QLabel(cards_[1]);
-    retryCountSpin_ = makeSpin(QStringLiteral("settingsRetryCountSpin"),
-                               config::Modbus::kMinRetryCount, config::Modbus::kMaxRetryCount,
-                               1, config::Modbus::kDefaultRetryCount);
-    form->addRow(retryCountLabel_, retryCountSpin_);
+    auto* card = new SettingsGroupCard(page);
+    card->setObjectName(QStringLiteral("settingsModbusGroupCard"));
 
-    retryIntervalLabel_ = new QLabel(cards_[1]);
-    retryIntervalSpin_ = makeSpin(QStringLiteral("settingsRetryIntervalSpin"),
-                                  config::Modbus::kMinRetryIntervalMs, config::Modbus::kMaxRetryIntervalMs,
-                                  config::Modbus::kRetryIntervalStepMs, config::Modbus::kDefaultRetryIntervalMs);
-    form->addRow(retryIntervalLabel_, retryIntervalSpin_);
+    auto addControlRow = [card](const QString& rowName, QWidget* control) {
+        auto* row = new SettingsItemRow(card);
+        row->setObjectName(rowName);
+        row->setRightWidget(control);
+        card->addRowWidget(row);
+        return row;
+    };
 
-    addressBaseLabel_ = new QLabel(cards_[1]);
-    addressBaseCombo_ = new QComboBox(cards_[1]);
+    timeoutSpin_ = makeModbusSpin(card, QStringLiteral("settingsTimeoutSpin"),
+                                  config::Modbus::kMinTimeoutMs, config::Modbus::kMaxTimeoutMs,
+                                  config::Modbus::kTimeoutStepMs, config::Modbus::kDefaultTimeoutMs);
+    timeoutRow_ = addControlRow(QStringLiteral("settingsTimeoutRow"), timeoutSpin_);
+
+    retryEnableSwitch_ = new SettingsSwitch(card);
+    retryEnableSwitch_->setObjectName(QStringLiteral("settingsRetryEnableSwitch"));
+    retryEnableRow_ = addControlRow(QStringLiteral("settingsRetryEnableRow"), retryEnableSwitch_);
+
+    retryCountSpin_ = makeModbusSpin(card, QStringLiteral("settingsRetryCountSpin"),
+                                     config::Modbus::kMinRetryCount, config::Modbus::kMaxRetryCount,
+                                     1, config::Modbus::kDefaultRetryCount);
+    retryCountRow_ = addControlRow(QStringLiteral("settingsRetryCountRow"), retryCountSpin_);
+
+    retryIntervalSpin_ = makeModbusSpin(card, QStringLiteral("settingsRetryIntervalSpin"),
+                                        config::Modbus::kMinRetryIntervalMs, config::Modbus::kMaxRetryIntervalMs,
+                                        config::Modbus::kRetryIntervalStepMs, config::Modbus::kDefaultRetryIntervalMs);
+    retryIntervalRow_ = addControlRow(QStringLiteral("settingsRetryIntervalRow"), retryIntervalSpin_);
+
+    addressBaseCombo_ = new QComboBox(card);
     addressBaseCombo_->setObjectName(QStringLiteral("settingsAddressBaseCombo"));
     addressBaseCombo_->addItem(QString(), static_cast<int>(::modbus::address::AddressBase::Offset0Based));
     addressBaseCombo_->addItem(QString(), static_cast<int>(::modbus::address::AddressBase::PlcAddress1Based));
-    form->addRow(addressBaseLabel_, addressBaseCombo_);
+    addressBaseRow_ = addControlRow(QStringLiteral("settingsAddressBaseRow"), addressBaseCombo_);
 
-    body->addLayout(form);
-    parentLayout->addWidget(cards_[1]);
+    layout->addWidget(card);
+    layout->addStretch(1);
+    subpageStack_->addWidget(page);
     updateRetryInputsEnabled();
 
-    connect(timeoutSpin_, &QSpinBox::valueChanged, this, [this](int) { emitModbusSettings(); });
-    connect(retryCountSpin_, &QSpinBox::valueChanged, this, [this](int) { emitModbusSettings(); });
+    connect(timeoutSpin_, &QSpinBox::valueChanged, this, [this](int) {
+        updateModbusSummary();
+        emitModbusSettings();
+    });
+    connect(retryCountSpin_, &QSpinBox::valueChanged, this, [this](int) {
+        updateModbusSummary();
+        emitModbusSettings();
+    });
     connect(retryIntervalSpin_, &QSpinBox::valueChanged, this, [this](int) { emitModbusSettings(); });
-    connect(retryEnableCheck_, &QCheckBox::toggled, this, [this](bool) {
+    connect(retryEnableSwitch_, &SettingsSwitch::toggled, this, [this](bool) {
         updateRetryInputsEnabled();
+        updateModbusSummary();
         emitModbusSettings();
     });
     connect(addressBaseCombo_, &QComboBox::currentIndexChanged, this, [this](int index) {
         if (index >= 0) {
+            updateModbusSummary();
             emit addressBaseChanged(static_cast<::modbus::address::AddressBase>(
                 addressBaseCombo_->itemData(index).toInt()));
         }
     });
 }
 
-void SettingsPage::setupUpdatesCard(QVBoxLayout* parentLayout) {
-    QVBoxLayout* body = nullptr;
-    cards_[2] = createCard(QStringLiteral("settingsUpdatesCard"), updatesTitleLabel_, body);
-    auto* form = new QFormLayout();
-    form->setContentsMargins(0, 0, 0, 0);
-    form->setSpacing(8);
+void SettingsPage::setupDiagnosticsSubpage() {
+    QVBoxLayout* layout = nullptr;
+    QWidget* page = wrapSubpageLayout(subpageStack_, layout);
+    page->setObjectName(QStringLiteral("settingsDiagnosticsSubpage"));
 
-    autoCheckUpdateLabel_ = new QLabel(cards_[2]);
-    autoCheckUpdateCheck_ = new QCheckBox(cards_[2]);
-    autoCheckUpdateCheck_->setObjectName(QStringLiteral("settingsAutoCheckUpdateCheck"));
-    autoCheckUpdateCheck_->setChecked(true);
-    form->addRow(autoCheckUpdateLabel_, autoCheckUpdateCheck_);
+    logLevelHeaderLabel_ = createSettingsSectionHeader(QString(), page);
+    layout->addWidget(logLevelHeaderLabel_);
 
-    updateChannelLabel_ = new QLabel(cards_[2]);
-    updateChannelCombo_ = new QComboBox(cards_[2]);
-    updateChannelCombo_->setObjectName(QStringLiteral("settingsUpdateChannelCombo"));
-    updateChannelCombo_->addItem(QString(), static_cast<int>(core::update::UpdateChannel::Stable));
-    updateChannelCombo_->addItem(QString(), static_cast<int>(core::update::UpdateChannel::Prerelease));
-    form->addRow(updateChannelLabel_, updateChannelCombo_);
-    body->addLayout(form);
+    const std::vector<std::pair<QString, QVariant>> specs = {
+        {QStringLiteral("settingsLogLevelOption_debug"), static_cast<int>(spdlog::level::debug)},
+        {QStringLiteral("settingsLogLevelOption_info"), static_cast<int>(spdlog::level::info)},
+        {QStringLiteral("settingsLogLevelOption_warn"), static_cast<int>(spdlog::level::warn)},
+        {QStringLiteral("settingsLogLevelOption_err"), static_cast<int>(spdlog::level::err)},
+    };
 
-    auto* checkRow = new QHBoxLayout();
-    lastCheckLabel_ = new QLabel(cards_[2]);
-    lastCheckLabel_->setObjectName(QStringLiteral("settingsLastCheckLabel"));
-    lastCheckLabel_->setWordWrap(true);
-    checkUpdatesBtn_ = new QPushButton(cards_[2]);
-    checkUpdatesBtn_->setObjectName(QStringLiteral("settingsCheckUpdatesBtn"));
-    checkRow->addWidget(lastCheckLabel_, 1);
-    checkRow->addWidget(checkUpdatesBtn_);
-    body->addLayout(checkRow);
-
-    setupUpdateInlineArea(body);
-    parentLayout->addWidget(cards_[2]);
-
-    connect(autoCheckUpdateCheck_, &QCheckBox::toggled, this, &SettingsPage::autoCheckUpdateChanged);
-    connect(updateChannelCombo_, &QComboBox::currentIndexChanged, this, [this](int index) {
-        if (index >= 0) {
-            emit updateChannelChanged(static_cast<core::update::UpdateChannel>(
-                updateChannelCombo_->itemData(index).toInt()));
-        }
+    auto* levelCard = buildRadioGroupCard(page, specs, logLevelOptions_, [this](const QVariant& val) {
+        const int level = val.toInt();
+        setLogLevel(level);
+        emit logLevelChanged(level);
     });
-    connect(checkUpdatesBtn_, &QPushButton::clicked, this, &SettingsPage::checkForUpdatesRequested);
+    layout->addWidget(levelCard);
+
+    auto* actionCard = new SettingsGroupCard(page);
+    openLogFolderRow_ = new SettingsItemRow(actionCard);
+    openLogFolderRow_->setObjectName(QStringLiteral("settingsOpenLogFolderRow"));
+    openLogFolderRow_->setIcon(common::AppIcon::FileText);
+    openLogFolderRow_->setTrailingIcon(common::AppIcon::ExternalLink);
+    openLogFolderRow_->setClickable(true);
+    actionCard->addRowWidget(openLogFolderRow_);
+    layout->addWidget(actionCard);
+    layout->addStretch(1);
+
+    subpageStack_->addWidget(page);
+    connect(openLogFolderRow_, &SettingsItemRow::clicked, this, &SettingsPage::openLogFolderRequested);
 }
 
-void SettingsPage::setupUpdateInlineArea(QVBoxLayout* bodyLayout) {
-    updateInlineArea_ = new QWidget(cards_[2]);
-    updateInlineArea_->setObjectName(QStringLiteral("settingsUpdateInlineArea"));
-    auto* inlineLayout = new QVBoxLayout(updateInlineArea_);
-    inlineLayout->setContentsMargins(0, 4, 0, 0);
-    inlineLayout->setSpacing(6);
+void SettingsPage::setupDisclaimerSubpage() {
+    QVBoxLayout* layout = nullptr;
+    QWidget* page = wrapSubpageLayout(subpageStack_, layout);
+    page->setObjectName(QStringLiteral("settingsDisclaimerSubpage"));
 
-    updateStatusLabel_ = new QLabel(updateInlineArea_);
-    updateStatusLabel_->setObjectName(QStringLiteral("settingsUpdateStatusLabel"));
-    updateStatusLabel_->setWordWrap(true);
-    inlineLayout->addWidget(updateStatusLabel_);
+    auto* card = new SettingsGroupCard(page);
+    card->setObjectName(QStringLiteral("settingsDisclaimerGroupCard"));
 
-    updateProgressBar_ = new QProgressBar(updateInlineArea_);
-    updateProgressBar_->setObjectName(QStringLiteral("settingsUpdateProgressBar"));
-    updateProgressBar_->setRange(0, 100);
-    inlineLayout->addWidget(updateProgressBar_);
+    auto* bodyContainer = new QWidget(card);
+    auto* bodyLayout = new QVBoxLayout(bodyContainer);
+    bodyLayout->setContentsMargins(14, 12, 14, 12);
+    disclaimerBodyLabel_ = new QLabel(bodyContainer);
+    disclaimerBodyLabel_->setObjectName(QStringLiteral("settingsDisclaimerBodyLabel"));
+    disclaimerBodyLabel_->setWordWrap(true);
+    disclaimerBodyLabel_->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+    bodyLayout->addWidget(disclaimerBodyLabel_);
+    card->addRowWidget(bodyContainer);
 
-    auto* actionRow = new QHBoxLayout();
-    updateNowBtn_ = new QPushButton(updateInlineArea_);
-    updateNowBtn_->setObjectName(QStringLiteral("settingsUpdateNowBtn"));
-    installRestartBtn_ = new QPushButton(updateInlineArea_);
-    installRestartBtn_->setObjectName(QStringLiteral("settingsInstallRestartBtn"));
-    cancelUpdateBtn_ = new QPushButton(updateInlineArea_);
-    cancelUpdateBtn_->setObjectName(QStringLiteral("settingsCancelUpdateBtn"));
-    openDownloadBtn_ = new QPushButton(updateInlineArea_);
-    openDownloadBtn_->setObjectName(QStringLiteral("settingsOpenDownloadBtn"));
-    actionRow->addWidget(updateNowBtn_);
-    actionRow->addWidget(installRestartBtn_);
-    actionRow->addWidget(cancelUpdateBtn_);
-    actionRow->addWidget(openDownloadBtn_);
-    actionRow->addStretch(1);
-    inlineLayout->addLayout(actionRow);
+    disclaimerLearnMoreRow_ = new SettingsItemRow(card);
+    disclaimerLearnMoreRow_->setObjectName(QStringLiteral("settingsDisclaimerLearnMoreRow"));
+    disclaimerLearnMoreRow_->setIcon(common::AppIcon::Code);
+    disclaimerLearnMoreRow_->setTrailingIcon(common::AppIcon::ExternalLink);
+    disclaimerLearnMoreRow_->setClickable(true);
+    card->addRowWidget(disclaimerLearnMoreRow_);
 
-    setupLinuxCommandArea(inlineLayout);
-    bodyLayout->addWidget(updateInlineArea_);
+    layout->addWidget(card);
+    layout->addStretch(1);
+    subpageStack_->addWidget(page);
 
-    connect(updateNowBtn_, &QPushButton::clicked, this, &SettingsPage::startSilentUpdateRequested);
-    connect(installRestartBtn_, &QPushButton::clicked, this, &SettingsPage::installPreparedUpdateRequested);
-    connect(cancelUpdateBtn_, &QPushButton::clicked, this, &SettingsPage::cancelUpdateRequested);
-    connect(openDownloadBtn_, &QPushButton::clicked, this, [this]() {
-        emit openDownloadPageRequested(updateState_.downloadUrl);
+    connect(disclaimerLearnMoreRow_, &SettingsItemRow::clicked, this, [this]() {
+        emit openExternalUrlRequested(widgets::DisclaimerDialog::repositoryUrl());
     });
 }
 
-void SettingsPage::setupLinuxCommandArea(QVBoxLayout* bodyLayout) {
-    linuxCommandArea_ = new QWidget(updateInlineArea_);
-    linuxCommandArea_->setObjectName(QStringLiteral("settingsLinuxCommandArea"));
-    auto* layout = new QVBoxLayout(linuxCommandArea_);
-    layout->setContentsMargins(0, 4, 0, 0);
-    layout->setSpacing(6);
+void SettingsPage::setupAboutUpdateSubpage() {
+    aboutUpdateView_ = new AboutUpdateView(subpageStack_);
+    aboutUpdateView_->setObjectName(QStringLiteral("settingsAboutUpdateView"));
+    subpageStack_->addWidget(aboutUpdateView_);
 
-    linuxHintLabel_ = new QLabel(linuxCommandArea_);
-    linuxHintLabel_->setWordWrap(true);
-    layout->addWidget(linuxHintLabel_);
-
-    linuxCommandEdit_ = new QPlainTextEdit(linuxCommandArea_);
-    linuxCommandEdit_->setObjectName(QStringLiteral("settingsLinuxCommandEdit"));
-    linuxCommandEdit_->setReadOnly(true);
-    linuxCommandEdit_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-    linuxCommandEdit_->setFixedHeight(kLinuxCommandHeight);
-    layout->addWidget(linuxCommandEdit_);
-
-    linuxShaLabel_ = new QLabel(linuxCommandArea_);
-    linuxShaLabel_->setObjectName(QStringLiteral("settingsLinuxShaLabel"));
-    linuxShaLabel_->setWordWrap(true);
-    linuxShaLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    layout->addWidget(linuxShaLabel_);
-
-    auto* copyRow = new QHBoxLayout();
-    copyCommandBtn_ = new QPushButton(linuxCommandArea_);
-    copyCommandBtn_->setObjectName(QStringLiteral("settingsCopyCommandBtn"));
-    copyRow->addWidget(copyCommandBtn_);
-    copyRow->addStretch(1);
-    layout->addLayout(copyRow);
-    bodyLayout->addWidget(linuxCommandArea_);
-
-    connect(copyCommandBtn_, &QPushButton::clicked, this, [this]() {
-        emit linuxCommandCopyRequested(updateState_.linuxCommand);
-        copyFeedbackActive_ = true;
-        copyCommandBtn_->setText(tr("Copied"));
-        QTimer::singleShot(1500, this, [this]() {
-            copyFeedbackActive_ = false;
-            if (copyCommandBtn_) {
-                copyCommandBtn_->setText(tr("Copy Commands"));
-            }
-        });
-    });
+    connect(aboutUpdateView_, &AboutUpdateView::autoCheckUpdateChanged, this, &SettingsPage::autoCheckUpdateChanged);
+    connect(aboutUpdateView_, &AboutUpdateView::updateChannelChanged, this, &SettingsPage::updateChannelChanged);
+    connect(aboutUpdateView_, &AboutUpdateView::checkForUpdatesRequested, this, &SettingsPage::checkForUpdatesRequested);
+    connect(aboutUpdateView_, &AboutUpdateView::startSilentUpdateRequested, this, &SettingsPage::startSilentUpdateRequested);
+    connect(aboutUpdateView_, &AboutUpdateView::cancelUpdateRequested, this, &SettingsPage::cancelUpdateRequested);
+    connect(aboutUpdateView_, &AboutUpdateView::installPreparedUpdateRequested,
+            this, &SettingsPage::installPreparedUpdateRequested);
+    connect(aboutUpdateView_, &AboutUpdateView::openExternalUrlRequested, this, &SettingsPage::openExternalUrlRequested);
+    connect(aboutUpdateView_, &AboutUpdateView::linuxCommandCopyRequested, this, &SettingsPage::linuxCommandCopyRequested);
 }
 
-void SettingsPage::setupDiagnosticsCard(QVBoxLayout* parentLayout) {
-    QVBoxLayout* body = nullptr;
-    cards_[3] = createCard(QStringLiteral("settingsDiagnosticsCard"), diagnosticsTitleLabel_, body);
-    auto* form = new QFormLayout();
-    form->setContentsMargins(0, 0, 0, 0);
-    form->setSpacing(8);
-
-    logLevelLabel_ = new QLabel(cards_[3]);
-    logLevelCombo_ = new QComboBox(cards_[3]);
-    logLevelCombo_->setObjectName(QStringLiteral("settingsLogLevelCombo"));
-    logLevelCombo_->addItem(QString(), static_cast<int>(spdlog::level::debug));
-    logLevelCombo_->addItem(QString(), static_cast<int>(spdlog::level::info));
-    logLevelCombo_->addItem(QString(), static_cast<int>(spdlog::level::warn));
-    logLevelCombo_->addItem(QString(), static_cast<int>(spdlog::level::err));
-    logLevelCombo_->setCurrentIndex(1);
-    form->addRow(logLevelLabel_, logLevelCombo_);
-    body->addLayout(form);
-
-    auto* row = new QHBoxLayout();
-    openLogFolderBtn_ = new QPushButton(cards_[3]);
-    openLogFolderBtn_->setObjectName(QStringLiteral("settingsOpenLogFolderBtn"));
-    row->addWidget(openLogFolderBtn_);
-    row->addStretch(1);
-    body->addLayout(row);
-    parentLayout->addWidget(cards_[3]);
-
-    connect(logLevelCombo_, &QComboBox::currentIndexChanged, this, [this](int index) {
-        if (index >= 0) {
-            emit logLevelChanged(logLevelCombo_->itemData(index).toInt());
-        }
-    });
-    connect(openLogFolderBtn_, &QPushButton::clicked, this, &SettingsPage::openLogFolderRequested);
+void SettingsPage::navigateToSubpage(Subpage page) {
+    if (!subpageStack_) {
+        return;
+    }
+    subpageStack_->setCurrentIndex(static_cast<int>(page));
+    if (scrollArea_ && scrollArea_->verticalScrollBar()) {
+        scrollArea_->verticalScrollBar()->setValue(0);
+    }
+    updateHeader();
 }
 
-void SettingsPage::setupAboutCard(QVBoxLayout* parentLayout) {
-    QVBoxLayout* body = nullptr;
-    cards_[4] = createCard(QStringLiteral("settingsAboutCard"), aboutTitleLabel_, body);
+void SettingsPage::updateHeader() {
+    if (!subpageStack_ || !backButton_ || !pageTitleLabel_) {
+        return;
+    }
+    const auto current = static_cast<Subpage>(subpageStack_->currentIndex());
+    backButton_->setVisible(current != Subpage::Home);
 
-    aboutBodyLabel_ = new QLabel(cards_[4]);
-    aboutBodyLabel_->setObjectName(QStringLiteral("settingsAboutBodyLabel"));
-    aboutBodyLabel_->setWordWrap(true);
-    aboutBodyLabel_->setOpenExternalLinks(true);
-    aboutBodyLabel_->setTextInteractionFlags(Qt::TextBrowserInteraction);
-    body->addWidget(aboutBodyLabel_);
-
-    auto* row = new QHBoxLayout();
-    reviewDisclaimerBtn_ = new QPushButton(cards_[4]);
-    reviewDisclaimerBtn_->setObjectName(QStringLiteral("settingsReviewDisclaimerBtn"));
-    row->addWidget(reviewDisclaimerBtn_);
-    row->addStretch(1);
-    body->addLayout(row);
-    parentLayout->addWidget(cards_[4]);
-
-    connect(reviewDisclaimerBtn_, &QPushButton::clicked, this, &SettingsPage::reviewDisclaimerRequested);
+    switch (current) {
+    case Subpage::Home:
+        pageTitleLabel_->setText(tr("Settings"));
+        break;
+    case Subpage::Language:
+        pageTitleLabel_->setText(tr("Language"));
+        break;
+    case Subpage::Theme:
+        pageTitleLabel_->setText(tr("Theme"));
+        break;
+    case Subpage::Modbus:
+        pageTitleLabel_->setText(tr("Modbus Defaults"));
+        break;
+    case Subpage::Diagnostics:
+        pageTitleLabel_->setText(tr("Diagnostics & Logs"));
+        break;
+    case Subpage::Disclaimer:
+        pageTitleLabel_->setText(widgets::DisclaimerDialog::disclaimerTitleText());
+        break;
+    case Subpage::AboutUpdate:
+        pageTitleLabel_->setText(tr("About & Updates"));
+        break;
+    }
 }
 
 void SettingsPage::setLanguage(const QString& localeCode) {
-    if (!languageCombo_) {
-        return;
-    }
-    const QSignalBlocker blocker(languageCombo_);
-    const int idx = languageCombo_->findData(localeCode);
-    languageCombo_->setCurrentIndex(idx >= 0 ? idx : 0);
+    currentLocale_ = localeCode.isEmpty() ? QString::fromLatin1(config::App::kLocaleSystem) : localeCode;
+    applyRadioSelection(languageOptions_, currentLocale_, languageRow_);
 }
 
 void SettingsPage::setThemeMode(common::Theme::Mode mode) {
-    if (!themeButtonGroup_) {
-        return;
-    }
-    const QSignalBlocker blocker(themeButtonGroup_);
-    if (auto* btn = themeButtonGroup_->button(static_cast<int>(mode))) {
-        btn->setChecked(true);
-    }
+    currentThemeMode_ = mode;
+    applyRadioSelection(themeOptions_, static_cast<int>(mode), themeRow_);
 }
 
 void SettingsPage::setModbusSettings(const ModbusSettingsSnapshot& settings) {
+    if (!timeoutSpin_ || !retryEnableSwitch_ || !retryCountSpin_ || !retryIntervalSpin_) {
+        return;
+    }
     {
         const QSignalBlocker b1(timeoutSpin_);
-        const QSignalBlocker b2(retryEnableCheck_);
+        const QSignalBlocker b2(retryEnableSwitch_);
         const QSignalBlocker b3(retryCountSpin_);
         const QSignalBlocker b4(retryIntervalSpin_);
         timeoutSpin_->setValue(settings.timeoutMs);
-        retryEnableCheck_->setChecked(settings.retryEnabled);
+        retryEnableSwitch_->setChecked(settings.retryEnabled);
         retryCountSpin_->setValue(settings.retryCount);
         retryIntervalSpin_->setValue(settings.retryIntervalMs);
     }
     updateRetryInputsEnabled();
     setAddressBase(settings.addressBase);
+    updateModbusSummary();
 }
 
 void SettingsPage::setAddressBase(::modbus::address::AddressBase base) {
@@ -480,56 +525,58 @@ void SettingsPage::setAddressBase(::modbus::address::AddressBase base) {
     if (idx >= 0) {
         addressBaseCombo_->setCurrentIndex(idx);
     }
+    updateModbusSummary();
 }
 
 void SettingsPage::setAutoCheckUpdate(bool enabled) {
-    if (!autoCheckUpdateCheck_) {
-        return;
+    if (aboutUpdateView_) {
+        aboutUpdateView_->setAutoCheckUpdate(enabled);
     }
-    const QSignalBlocker blocker(autoCheckUpdateCheck_);
-    autoCheckUpdateCheck_->setChecked(enabled);
 }
 
 void SettingsPage::setUpdateChannel(core::update::UpdateChannel channel) {
-    if (!updateChannelCombo_) {
-        return;
+    if (aboutUpdateView_) {
+        aboutUpdateView_->setUpdateChannel(channel);
     }
-    const QSignalBlocker blocker(updateChannelCombo_);
-    const int idx = updateChannelCombo_->findData(static_cast<int>(channel));
-    updateChannelCombo_->setCurrentIndex(idx >= 0 ? idx : 0);
 }
 
 void SettingsPage::setUpdateState(const application::UpdateInlineState& state) {
-    updateState_ = state;
-    renderUpdateState();
+    if (aboutUpdateView_) {
+        aboutUpdateView_->setUpdateState(state);
+    }
+}
+
+void SettingsPage::setUpdateIndicatorVisible(bool visible) {
+    if (aboutRow_) {
+        aboutRow_->setBadgeVisible(visible);
+    }
 }
 
 void SettingsPage::setLogLevel(int spdlogLevel) {
-    if (!logLevelCombo_) {
-        return;
-    }
-    const QSignalBlocker blocker(logLevelCombo_);
-    const int normalized = normalizeLogLevel(spdlogLevel);
-    const int idx = logLevelCombo_->findData(normalized);
-    if (idx >= 0) {
-        logLevelCombo_->setCurrentIndex(idx);
-    }
+    currentLogLevel_ = normalizeLogLevel(spdlogLevel);
+    applyRadioSelection(logLevelOptions_, currentLogLevel_, diagnosticsRow_);
 }
 
 void SettingsPage::setAppVersion(const QString& version) {
     appVersion_ = version;
-    refreshAboutContent();
+    if (aboutUpdateView_) {
+        aboutUpdateView_->setAppVersion(version);
+    }
+    if (aboutRow_) {
+        const QString display = appVersion_.trimmed().isEmpty() ? QStringLiteral("0.0.0") : appVersion_.trimmed();
+        aboutRow_->setSummaryText(QStringLiteral("v%1").arg(display));
+    }
 }
 
 void SettingsPage::emitModbusSettings() {
     emit modbusSettingsChanged(timeoutSpin_->value(),
                                retryCountSpin_->value(),
                                retryIntervalSpin_->value(),
-                               retryEnableCheck_->isChecked());
+                               retryEnableSwitch_->isChecked());
 }
 
 void SettingsPage::updateRetryInputsEnabled() {
-    const bool enabled = retryEnableCheck_ && retryEnableCheck_->isChecked();
+    const bool enabled = retryEnableSwitch_ && retryEnableSwitch_->isChecked();
     if (retryCountSpin_) {
         retryCountSpin_->setEnabled(enabled);
     }
@@ -538,228 +585,96 @@ void SettingsPage::updateRetryInputsEnabled() {
     }
 }
 
-void SettingsPage::renderUpdateState() {
-    using Phase = application::UpdateInlinePhase;
-
-    if (checkUpdatesBtn_) {
-        checkUpdatesBtn_->setEnabled(updateState_.canCheckNow);
-    }
-    if (updateChannelCombo_) {
-        updateChannelCombo_->setEnabled(updateState_.canCheckNow);
-    }
-    if (lastCheckLabel_) {
-        lastCheckLabel_->setText(tr("Last checked: %1").arg(
-            formatLastCheckText(updateState_.lastCheckUtc, tr("Never"))));
-    }
-
-    const bool showInline = (updateState_.phase != Phase::Idle);
-    updateInlineArea_->setVisible(showInline);
-    if (!showInline) {
+void SettingsPage::updateModbusSummary() {
+    if (!modbusRow_ || !timeoutSpin_ || !retryEnableSwitch_ || !retryCountSpin_ || !addressBaseCombo_) {
         return;
     }
-
-    QString summary;
-    QColor statusColor = palette().color(QPalette::WindowText);
-    switch (updateState_.phase) {
-    case Phase::Idle:
-        break;
-    case Phase::Checking:
-        summary = tr("Checking for updates...");
-        statusColor = common::theme_ui::infoTextColor(palette());
-        break;
-    case Phase::UpToDate:
-        summary = updateState_.statusMessage.isEmpty()
-            ? tr("You are using the latest version: v%1").arg(updateState_.currentVersion)
-            : updateState_.statusMessage;
-        statusColor = common::theme_ui::successTextColor(palette());
-        break;
-    case Phase::Available:
-        summary = tr("Update available: v%1 -> v%2").arg(updateState_.currentVersion, updateState_.latestVersion);
-        statusColor = common::theme_ui::infoTextColor(palette());
-        break;
-    case Phase::Downloading:
-        summary = tr("Downloading update v%1...").arg(updateState_.latestVersion);
-        statusColor = common::theme_ui::infoTextColor(palette());
-        break;
-    case Phase::Verifying:
-        summary = tr("Verifying downloaded package...");
-        statusColor = common::theme_ui::infoTextColor(palette());
-        break;
-    case Phase::ReadyToInstall:
-        summary = tr("Update v%1 verified and ready to install.").arg(updateState_.latestVersion);
-        statusColor = common::theme_ui::successTextColor(palette());
-        break;
-    case Phase::Error:
-        summary = updateState_.statusMessage.isEmpty() ? tr("Update failed.") : updateState_.statusMessage;
-        statusColor = common::theme_ui::errorTextColor(palette());
-        break;
-    }
-
-    updateStatusLabel_->setText(summary);
-    updateStatusLabel_->setStyleSheet(common::theme_ui::colorTextStyleSheet(statusColor, true));
-    renderUpdateActions();
-}
-
-void SettingsPage::renderUpdateActions() {
-    using Phase = application::UpdateInlinePhase;
-    const bool isDownloading = (updateState_.phase == Phase::Downloading);
-    const bool isVerifying = (updateState_.phase == Phase::Verifying);
-    const bool isAvailable = (updateState_.phase == Phase::Available);
-    const bool isReady = (updateState_.phase == Phase::ReadyToInstall);
-    const bool isAutoInstaller =
-        (updateState_.installMode == core::update::UpdateInstallMode::AutomaticInstaller) &&
-        (updateState_.guidance == core::update::UpdateGuidance::AutomaticInstaller);
-    const bool isLinuxCommand =
-        isAvailable &&
-        (updateState_.guidance == core::update::UpdateGuidance::TerminalCommand) &&
-        !updateState_.linuxCommand.isEmpty();
-
-    updateProgressBar_->setVisible(isDownloading || isVerifying);
-    if (isVerifying || (isDownloading && updateState_.progressPercent < 0)) {
-        updateProgressBar_->setRange(0, 0);
-    } else if (isDownloading) {
-        updateProgressBar_->setRange(0, 100);
-        updateProgressBar_->setValue(qBound(0, updateState_.progressPercent, 100));
-    }
-
-    updateNowBtn_->setVisible(isAvailable && isAutoInstaller);
-    installRestartBtn_->setVisible(isReady);
-    cancelUpdateBtn_->setVisible(isDownloading || isVerifying);
-    openDownloadBtn_->setVisible(isAvailable && !updateState_.downloadUrl.isEmpty());
-    openDownloadBtn_->setText(isAutoInstaller ? tr("Download Full Package") : tr("Open Download Page"));
-
-    linuxCommandArea_->setVisible(isLinuxCommand);
-    if (isLinuxCommand) {
-        linuxCommandEdit_->setPlainText(updateState_.linuxCommand);
-        linuxShaLabel_->setText(updateState_.linuxSha256.isEmpty()
-            ? tr("SHA-256: unavailable for this release")
-            : tr("SHA-256: %1").arg(updateState_.linuxSha256));
-    }
+    const QString retrySummary = retryEnableSwitch_->isChecked()
+        ? tr("Retry %1").arg(retryCountSpin_->value())
+        : tr("Retry Off");
+    const QString baseText = addressBaseCombo_->currentText();
+    modbusRow_->setSummaryText(tr("%1 ms · %2 · %3").arg(timeoutSpin_->value()).arg(retrySummary, baseText));
 }
 
 void SettingsPage::retranslateUi() {
-    retranslateGeneralAndModbus();
-    retranslateUpdatesAndDiagnostics();
-    aboutTitleLabel_->setText(tr("About"));
-    reviewDisclaimerBtn_->setText(tr("Review Disclaimer"));
-    refreshAboutContent();
-    renderUpdateState();
+    retranslateHomeAndModbus();
+    retranslateRadioPagesAndDisclaimer();
+    if (aboutUpdateView_) {
+        aboutUpdateView_->retranslateUi();
+    }
+    setLanguage(currentLocale_);
+    setThemeMode(currentThemeMode_);
+    setLogLevel(currentLogLevel_);
+    setAppVersion(appVersion_);
+    updateModbusSummary();
+    updateHeader();
 }
 
-void SettingsPage::retranslateGeneralAndModbus() {
-    generalTitleLabel_->setText(tr("General"));
-    languageLabel_->setText(tr("Language:"));
-    {
-        const QSignalBlocker blocker(languageCombo_);
-        const int sysIdx = languageCombo_->findData(QString::fromLatin1(config::App::kLocaleSystem));
-        if (sysIdx >= 0) {
-            languageCombo_->setItemText(sysIdx, tr("Follow System"));
-        }
-    }
-    themeLabel_->setText(tr("Theme:"));
-    themeAutoBtn_->setText(tr("Auto"));
-    themeLightBtn_->setText(tr("Light"));
-    themeDarkBtn_->setText(tr("Dark"));
+void SettingsPage::retranslateHomeAndModbus() {
+    generalHeaderLabel_->setText(tr("General & Connection"));
+    otherHeaderLabel_->setText(tr("Other"));
 
-    modbusTitleLabel_->setText(tr("Modbus"));
-    timeoutLabel_->setText(tr("Request Timeout (ms):"));
-    retryEnableLabel_->setText(tr("Enable Retry:"));
-    retryCountLabel_->setText(tr("Retry Count:"));
-    retryIntervalLabel_->setText(tr("Retry Interval (ms):"));
-    addressBaseLabel_->setText(tr("Address Mode:"));
+    languageRow_->setTitle(tr("Language"));
+    themeRow_->setTitle(tr("Theme"));
+    modbusRow_->setTitle(tr("Modbus Defaults"));
+    diagnosticsRow_->setTitle(tr("Diagnostics & Logs"));
+    disclaimerRow_->setTitle(widgets::DisclaimerDialog::disclaimerTitleText());
+    aboutRow_->setTitle(tr("About & Updates"));
+
+    timeoutRow_->setTitle(tr("Request Timeout (ms)"));
+    retryEnableRow_->setTitle(tr("Enable Retry"));
+    retryCountRow_->setTitle(tr("Retry Count"));
+    retryIntervalRow_->setTitle(tr("Retry Interval (ms)"));
+    addressBaseRow_->setTitle(tr("Address Mode"));
     {
         const QSignalBlocker blocker(addressBaseCombo_);
         addressBaseCombo_->setItemText(0, tr("Offset (0-based)"));
         addressBaseCombo_->setItemText(1, tr("PLC Address (1-based)"));
     }
+
+    logLevelHeaderLabel_->setText(tr("Log Level"));
+    openLogFolderRow_->setTitle(tr("Open Log Folder"));
 }
 
-void SettingsPage::retranslateUpdatesAndDiagnostics() {
-    updatesTitleLabel_->setText(tr("Updates"));
-    autoCheckUpdateLabel_->setText(tr("Auto-Check on Startup:"));
-    updateChannelLabel_->setText(tr("Update Channel:"));
-    {
-        const QSignalBlocker blocker(updateChannelCombo_);
-        updateChannelCombo_->setItemText(0, tr("Stable"));
-        updateChannelCombo_->setItemText(1, tr("Pre-release"));
+void SettingsPage::retranslateRadioPagesAndDisclaimer() {
+    const auto& langs = application::LanguageCoordinator::supportedLanguages();
+    for (size_t i = 0; i < languageOptions_.size() && i < langs.size(); ++i) {
+        const QString label = (langs[i].code == QLatin1StringView(config::App::kLocaleSystem))
+            ? tr("Follow System")
+            : QString::fromUtf8(langs[i].nativeName);
+        languageOptions_[i].label = label;
+        languageOptions_[i].row->setTitle(label);
     }
-    checkUpdatesBtn_->setText(tr("Check for Updates"));
-    updateNowBtn_->setText(tr("Update Main Program"));
-    installRestartBtn_->setText(tr("Install & Restart Now"));
-    cancelUpdateBtn_->setText(tr("Cancel"));
-    linuxHintLabel_->setText(tr("Quit Modbus-Tools before running step 3. Paste each block into a terminal, in order."));
-    copyCommandBtn_->setText(copyFeedbackActive_ ? tr("Copied") : tr("Copy Commands"));
 
-    diagnosticsTitleLabel_->setText(tr("Diagnostics"));
-    logLevelLabel_->setText(tr("Log Level:"));
-    {
-        const QSignalBlocker blocker(logLevelCombo_);
-        logLevelCombo_->setItemText(0, tr("Debug"));
-        logLevelCombo_->setItemText(1, tr("Info"));
-        logLevelCombo_->setItemText(2, tr("Warning"));
-        logLevelCombo_->setItemText(3, tr("Error"));
+    const std::array<QString, 3> themeLabels = {tr("Auto"), tr("Light"), tr("Dark")};
+    for (size_t i = 0; i < themeOptions_.size() && i < themeLabels.size(); ++i) {
+        themeOptions_[i].label = themeLabels[i];
+        themeOptions_[i].row->setTitle(themeLabels[i]);
     }
-    openLogFolderBtn_->setText(tr("Open Log Folder"));
-}
 
-void SettingsPage::refreshAboutContent() {
-    if (!aboutBodyLabel_) {
-        return;
+    const std::array<QString, 4> logLabels = {tr("Debug"), tr("Info"), tr("Warning"), tr("Error")};
+    for (size_t i = 0; i < logLevelOptions_.size() && i < logLabels.size(); ++i) {
+        logLevelOptions_[i].label = logLabels[i];
+        logLevelOptions_[i].row->setTitle(logLabels[i]);
     }
-    const QString versionDisplay = appVersion_.isEmpty() ? QStringLiteral("0.0.0") : appVersion_;
-    const QString html = QStringLiteral(
-        "<p><b>Modbus-Tools</b> &nbsp; v%1</p>"
-        "<p>%2</p>"
-        "<p>%3<br/>%4<br/>%5</p>"
-        "<p><a href=\"https://github.com/mingyucheng692/Modbus-Tools\">%6</a> &nbsp;|&nbsp; "
-        "<a href=\"https://github.com/mingyucheng692/Modbus-Tools/issues\">%7</a></p>"
-        "<p><small>%8</small></p>")
-        .arg(versionDisplay.toHtmlEscaped(),
-             tr("An open-source Modbus communication debugging assistant."),
-             tr("Developer: mingyucheng692"),
-             tr("License: MIT License"),
-             tr("Icons by Lucide (ISC License)"),
-             tr("GitHub Repository"),
-             tr("Issue Tracker"),
-             tr("This software is provided \"as is\" without warranty of any kind."));
-    aboutBodyLabel_->setText(html);
+
+    disclaimerBodyLabel_->setText(widgets::DisclaimerDialog::disclaimerBodyText());
+    disclaimerLearnMoreRow_->setTitle(widgets::DisclaimerDialog::learnMoreText());
+    disclaimerLearnMoreRow_->setSubtitle(widgets::DisclaimerDialog::repositoryUrl());
 }
 
 void SettingsPage::applyThemeStyles() {
     const QPalette pal = palette();
-    for (QFrame* card : cards_) {
-        if (card) {
-            card->setStyleSheet(common::theme_ui::sectionCardStyleSheet(pal, card->objectName()));
-        }
+    const QColor textColor = pal.color(QPalette::WindowText);
+    const QColor hoverColor = common::theme_ui::rowHoverColor(pal);
+
+    if (backButton_) {
+        backButton_->setIcon(common::loadIcon(common::AppIcon::ArrowLeft, textColor, 18));
+        backButton_->setStyleSheet(QStringLiteral(
+            "QToolButton { background: transparent; border: none; border-radius: 6px; padding: 4px; } "
+            "QToolButton:hover { background-color: rgba(%1, %2, %3, %4); }")
+            .arg(hoverColor.red()).arg(hoverColor.green()).arg(hoverColor.blue()).arg(hoverColor.alpha()));
     }
-    const QString toggleCss = common::theme_ui::checkableToggleStyleSheet(pal, common::theme_ui::ToggleTone::Info);
-    themeAutoBtn_->setStyleSheet(toggleCss);
-    themeLightBtn_->setStyleSheet(toggleCss);
-    themeDarkBtn_->setStyleSheet(toggleCss);
-
-    const QString primaryCss = common::theme_ui::primaryActionStyleSheet(pal);
-    const QString neutralCss = common::theme_ui::neutralActionStyleSheet(pal);
-    updateNowBtn_->setStyleSheet(primaryCss);
-    installRestartBtn_->setStyleSheet(primaryCss);
-    checkUpdatesBtn_->setStyleSheet(neutralCss);
-    cancelUpdateBtn_->setStyleSheet(neutralCss);
-    openDownloadBtn_->setStyleSheet(neutralCss);
-    copyCommandBtn_->setStyleSheet(neutralCss);
-    openLogFolderBtn_->setStyleSheet(neutralCss);
-    reviewDisclaimerBtn_->setStyleSheet(neutralCss);
-
-    updateLanguageIcon();
-    renderUpdateState();
-}
-
-void SettingsPage::updateLanguageIcon() {
-    if (!languageIconLabel_) {
-        return;
-    }
-    const QIcon icon = common::loadIcon(common::AppIcon::Language,
-                                        common::theme_ui::mutedTextColor(palette()),
-                                        16);
-    languageIconLabel_->setPixmap(icon.pixmap(16, 16));
 }
 
 void SettingsPage::changeEvent(QEvent* event) {

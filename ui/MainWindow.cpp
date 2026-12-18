@@ -327,9 +327,14 @@ void MainWindow::connectSettingsPageSignals() {
     connect(settingsPage_, &views::settings::SettingsPage::installPreparedUpdateRequested, this, [this]() {
         if (updateCoordinator_) updateCoordinator_->installPreparedUpdate();
     });
-    connect(settingsPage_, &views::settings::SettingsPage::openDownloadPageRequested,
+    connect(settingsPage_, &views::settings::SettingsPage::openExternalUrlRequested,
             this, [](const QString& url) {
-                if (!url.isEmpty()) QDesktopServices::openUrl(QUrl(url));
+                const QUrl parsed(url);
+                const QString scheme = parsed.scheme().toLower();
+                if (parsed.isValid() &&
+                    (scheme == QLatin1String("https") || scheme == QLatin1String("http"))) {
+                    QDesktopServices::openUrl(parsed);
+                }
             });
     connect(settingsPage_, &views::settings::SettingsPage::linuxCommandCopyRequested,
             this, [](const QString& command) {
@@ -341,11 +346,6 @@ void MainWindow::connectSettingsPageSignals() {
     });
     connect(settingsPage_, &views::settings::SettingsPage::openLogFolderRequested, this, [this]() {
         QDesktopServices::openUrl(QUrl::fromLocalFile(pathResolver_.resolveLogDir()));
-    });
-    connect(settingsPage_, &views::settings::SettingsPage::reviewDisclaimerRequested, this, [this]() {
-        widgets::DisclaimerDialog dialog(this, widgets::DisclaimerDialog::Mode::ReadOnlyReview);
-        dialog.applyLanguage(effectiveLocale_);
-        dialog.exec();
     });
 }
 
@@ -456,7 +456,7 @@ void MainWindow::applyAddressBaseToViews(::modbus::address::AddressBase base) {
 }
 
 application::DisclaimerResult MainWindow::showDisclaimerDialog() {
-    widgets::DisclaimerDialog dialog(this, widgets::DisclaimerDialog::Mode::FirstLaunch);
+    widgets::DisclaimerDialog dialog(this);
     const bool accepted = (dialog.exec() == QDialog::Accepted);
     return {accepted, accepted ? dialog.chosenLocale() : std::nullopt};
 }
@@ -469,6 +469,9 @@ void MainWindow::setUpdateIndicatorVisible(bool visible) {
     updateIndicatorVisible_ = visible;
     if (navigationController_) {
         navigationController_->setUpdateIndicatorVisible(visible);
+    }
+    if (settingsPage_) {
+        settingsPage_->setUpdateIndicatorVisible(visible);
     }
 }
 
