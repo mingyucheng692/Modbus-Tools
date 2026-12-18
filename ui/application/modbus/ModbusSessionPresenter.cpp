@@ -471,7 +471,6 @@ SessionConnectionState ModbusSessionPresenter::deriveUiState(
     ::modbus::session::ConnectionStateMachine::State coreState,
     io::ChannelState channelState,
     ::modbus::base::ModbusMode mode) {
-    Q_UNUSED(channelState);
     Q_UNUSED(mode);
     using Core = ::modbus::session::ConnectionStateMachine::State;
 
@@ -481,6 +480,9 @@ SessionConnectionState ModbusSessionPresenter::deriveUiState(
     case Core::Connecting:
         return SessionConnectionState::Connecting;
     case Core::Connected:
+        if (channelState == io::ChannelState::Closed || channelState == io::ChannelState::Error) {
+            return SessionConnectionState::Disconnected;
+        }
         return SessionConnectionState::Connected;
     case Core::Disconnecting:
         return SessionConnectionState::Disconnecting;

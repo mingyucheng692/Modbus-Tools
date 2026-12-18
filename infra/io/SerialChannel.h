@@ -30,6 +30,10 @@ public:
     bool setRts(bool set);
     bool setSerialControl(SerialSignal signal, bool value) override;
 
+    [[nodiscard]] static ChannelError mapSerialError(QSerialPort::SerialPortError error,
+                                                     const QString& portName,
+                                                     const QString& rawMessage);
+
 protected:
     QIODevice* device() override { return &serial_; }
     bool isWritable() const override {
@@ -38,10 +42,10 @@ protected:
     QString logContext() const override;
     QString errorPrefix() const override { return QStringLiteral("Serial"); }
     void onChannelError() override;
+    void onErrorOccurred(QSerialPort::SerialPortError error);
 
 private:
     void onReadyRead();
-    void onErrorOccurred(QSerialPort::SerialPortError error);
 
     QSerialPort serial_;
     SerialConfig config_;

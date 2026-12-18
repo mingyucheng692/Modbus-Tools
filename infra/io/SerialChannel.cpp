@@ -77,19 +77,14 @@ bool SerialChannel::open() {
         return true;
     } else {
         const auto serialErr = serial_.error();
-        QString err = serial_.errorString();
+        const QString rawErr = serial_.errorString();
         serial_.clearError();
-        ChannelErrorCode errCode = ChannelErrorCode::ConnectionFailed;
-        if (serialErr == QSerialPort::PermissionError) {
-            errCode = ChannelErrorCode::PermissionDenied;
-            err = QObject::tr("%1 is busy or in use, unable to open").arg(portName);
-        } else if (serialErr == QSerialPort::DeviceNotFoundError) {
-            errCode = ChannelErrorCode::PortNotFound;
-        }
-        SPDLOG_WARN("SerialChannel: open failed port={} baud={} error={}",
-                     portName.toStdString(), config_.baudRate, err.toStdString());
+        const ChannelError mapped = mapSerialError(serialErr, portName, rawErr);
+        SPDLOG_WARN("SerialChannel: open failed port={} baud={} code={} error={}",
+                    portName.toStdString(), config_.baudRate,
+                    static_cast<int>(serialErr), mapped.message.toStdString());
         transitionTo(ChannelState::Error);
-        emitError(errCode, err);
+        emitError(mapped.code, mapped.message);
         return false;
     }
 }
@@ -183,32 +178,70 @@ void SerialChannel::onReadyRead() {
     }
 }
 
-void SerialChannel::onErrorOccurred(QSerialPort::SerialPortError error) {
-    if (error != QSerialPort::NoError) {
-        if (isClosing() || state() == ChannelState::Opening || state() == ChannelState::Error) {
-            return;
-        }
-        QString errorText = serial_.errorString().isEmpty()
-            ? QStringLiteral("Serial port error")
-            : serial_.errorString();
-        ChannelErrorCode errCode = ChannelErrorCode::ConnectionFailed;
-        if (error == QSerialPort::PermissionError) {
-            errCode = ChannelErrorCode::PermissionDenied;
-            errorText = QObject::tr("%1 is busy or in use, unable to open").arg(config_.portName);
-        } else if (error == QSerialPort::DeviceNotFoundError) {
-            errCode = ChannelErrorCode::PortNotFound;
-        }
-        SPDLOG_WARN("SerialChannel: error trace_id={} code={} port={} message={}",
-                     static_cast<unsigned long long>(modbus::trace::currentTraceId),
-                     static_cast<int>(error),
-                     config_.portName.toStdString(),
-                     errorText.toStdString());
-        resetWriteState();
-        disarmWriteTimeout();
-        transitionTo(ChannelState::Error);
-        onChannelError();
-        emitError(errCode, errorText);
+ChannelError SerialChannel::mapSerialError(QSerialPort::SerialPortError error,
+                                           const QString& portName,
+                                           const QString& rawMessage) {
+    QString message = rawMessage.isEmpty() ? QStringLiteral("Serial port error") : rawMessage;
+    switch (error) {
+    case QSerialPort::NoError:
+        return {ChannelErrorCode::None, {}};
+    case QSerialPort::PermissionError:
+        return {ChannelErrorCode::PermissionDenied,
+                QObject::tr("%1 is busy or in use, unable to open").arg(portName)};
+    case QSerialPort::DeviceNotFoundError:
+        return {ChannelErrorCode::PortNotFound, message};
+    case QSerialPort::ResourceError:
+        return {ChannelErrorCode::ConnectionReset, message};
+    case QSerialPort::ReadError:
+        return {ChannelErrorCode::ReadFailed, message};
+    case QSerialPort::WriteError:
+        return {ChannelErrorCode::WriteFailed, message};
+    case QSerialPort::TimeoutError:
+        return {ChannelErrorCode::Timeout, message};
+    case QSerialPort::OpenError:
+    case QSerialPort::UnsupportedOperationError:
+    case QSerialPort::NotOpenError:
+        return {ChannelErrorCode::ConnectionFailed, message};
+    case QSerialPort::UnknownError:
+    default:
+        return {ChannelErrorCode::Unknown, message};
     }
+}
+
+void SerialChannel::onErrorOccurred(QSerialPort::SerialPortError error) {
+    if (error == QSerialPort::NoError) {
+        return;
+    }
+    const ChannelState current = state();
+    // Ignore stale queued notifications during teardown, terminal Error, or while
+    // synchronous open() owns error reporting.
+    if (isClosing() || current == ChannelState::Opening || current == ChannelState::Error) {
+        return;
+    }
+    if (error == QSerialPort::NotOpenError && current == ChannelState::Closed) {
+        serial_.clearError();
+        return;
+    }
+
+    const ChannelError mapped = mapSerialError(error, config_.portName, serial_.errorString());
+    SPDLOG_WARN("SerialChannel: error trace_id={} code={} port={} message={}",
+                 static_cast<unsigned long long>(modbus::trace::currentTraceId),
+                 static_cast<int>(error),
+                 config_.portName.toStdString(),
+                 mapped.message.toStdString());
+
+    // TimeoutError is transient on QSerialPort; clear and report without dropping the session.
+    if (error == QSerialPort::TimeoutError) {
+        serial_.clearError();
+        emitError(mapped.code, mapped.message);
+        return;
+    }
+
+    resetWriteState();
+    disarmWriteTimeout();
+    transitionTo(ChannelState::Error);
+    onChannelError();
+    emitError(mapped.code, mapped.message);
 }
 
 void SerialChannel::onChannelError() {

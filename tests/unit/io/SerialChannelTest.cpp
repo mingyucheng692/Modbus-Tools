@@ -183,6 +183,7 @@ TEST_F(SerialChannelTest, Write_WhenClosed_ReturnsFalseNoCrash) {
 class TestableSerialChannel : public SerialChannel {
 public:
     using SerialChannel::isWritable;
+    using SerialChannel::onErrorOccurred;
     using SerialChannel::setState;
 };
 
@@ -245,6 +246,50 @@ TEST_F(SerialChannelTest, SerialParameterMappings_RoundtripAndDisplaySnapshots) 
     EXPECT_EQ(flowControlToDisplayString(QSerialPort::NoFlowControl), QStringLiteral("None"));
     EXPECT_EQ(flowControlToDisplayString(QSerialPort::HardwareControl), QStringLiteral("RTS/CTS"));
     EXPECT_EQ(flowControlToDisplayString(QSerialPort::SoftwareControl), QStringLiteral("XON/XOFF"));
+}
+
+TEST_F(SerialChannelTest, MapSerialError_DistinguishesFatalAndTransientCodes) {
+    EXPECT_EQ(SerialChannel::mapSerialError(QSerialPort::NoError, QStringLiteral("COM1"), {}).code,
+              ChannelErrorCode::None);
+    EXPECT_EQ(SerialChannel::mapSerialError(QSerialPort::PermissionError, QStringLiteral("COM1"), {}).code,
+              ChannelErrorCode::PermissionDenied);
+    EXPECT_EQ(SerialChannel::mapSerialError(QSerialPort::DeviceNotFoundError, QStringLiteral("COM1"), {}).code,
+              ChannelErrorCode::PortNotFound);
+    EXPECT_EQ(SerialChannel::mapSerialError(QSerialPort::ResourceError, QStringLiteral("COM1"), {}).code,
+              ChannelErrorCode::ConnectionReset);
+    EXPECT_EQ(SerialChannel::mapSerialError(QSerialPort::ReadError, QStringLiteral("COM1"), {}).code,
+              ChannelErrorCode::ReadFailed);
+    EXPECT_EQ(SerialChannel::mapSerialError(QSerialPort::WriteError, QStringLiteral("COM1"), {}).code,
+              ChannelErrorCode::WriteFailed);
+    EXPECT_EQ(SerialChannel::mapSerialError(QSerialPort::TimeoutError, QStringLiteral("COM1"), {}).code,
+              ChannelErrorCode::Timeout);
+    EXPECT_EQ(SerialChannel::mapSerialError(QSerialPort::OpenError, QStringLiteral("COM1"), {}).code,
+              ChannelErrorCode::ConnectionFailed);
+}
+
+TEST_F(SerialChannelTest, OnErrorOccurred_TimeoutStaysOpen_ResourceErrorTransitionsToError) {
+    TestableSerialChannel channel;
+    QVector<ChannelError> errors;
+    channel.setErrorHandler([&](const ChannelError& err) { errors.append(err); });
+
+    // NotOpenError while Closed is ignored.
+    channel.setState(ChannelState::Closed);
+    channel.onErrorOccurred(QSerialPort::NotOpenError);
+    EXPECT_EQ(channel.state(), ChannelState::Closed);
+    EXPECT_TRUE(errors.isEmpty());
+
+    // TimeoutError is transient and must not drop an open channel.
+    channel.setState(ChannelState::Open);
+    channel.onErrorOccurred(QSerialPort::TimeoutError);
+    EXPECT_EQ(channel.state(), ChannelState::Open);
+    ASSERT_EQ(errors.size(), 1);
+    EXPECT_EQ(errors.last().code, ChannelErrorCode::Timeout);
+
+    // ResourceError (e.g. USB unplug) is fatal and maps to ConnectionReset.
+    channel.onErrorOccurred(QSerialPort::ResourceError);
+    EXPECT_EQ(channel.state(), ChannelState::Error);
+    ASSERT_EQ(errors.size(), 2);
+    EXPECT_EQ(errors.last().code, ChannelErrorCode::ConnectionReset);
 }
 
 } // namespace

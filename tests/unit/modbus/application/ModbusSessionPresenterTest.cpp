@@ -275,6 +275,10 @@ TEST_F(ModbusSessionPresenterTest, DeriveUiState_CoreFsmIsSingleSourceOfTruth) {
               SessionConnectionState::Connecting);
     EXPECT_EQ(ModbusSessionPresenter::deriveUiState(Core::Connected, io::ChannelState::Open, ::modbus::base::ModbusMode::TCP),
               SessionConnectionState::Connected);
+    EXPECT_EQ(ModbusSessionPresenter::deriveUiState(Core::Connected, io::ChannelState::Closed, ::modbus::base::ModbusMode::TCP),
+              SessionConnectionState::Disconnected);
+    EXPECT_EQ(ModbusSessionPresenter::deriveUiState(Core::Connected, io::ChannelState::Error, ::modbus::base::ModbusMode::RTU),
+              SessionConnectionState::Disconnected);
     EXPECT_EQ(ModbusSessionPresenter::deriveUiState(Core::Disconnecting, io::ChannelState::Closing, ::modbus::base::ModbusMode::TCP),
               SessionConnectionState::Disconnecting);
 }
