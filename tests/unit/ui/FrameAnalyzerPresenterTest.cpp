@@ -175,3 +175,71 @@ TEST(FrameAnalyzerPresenterTest, AnalyzerModeTransitionsAndStaleRequestGating) {
     EXPECT_FALSE(cleared.has_value());
     EXPECT_FALSE(presenter.currentResult().isValid);
 }
+
+TEST(FrameAnalyzerPresenterTest, AddressBaseMappingPreviewConversionAndJsonRoundTrip) {
+    using ::modbus::address::AddressBase;
+    FrameAnalyzerPresenter presenter;
+    uint16_t pdu = 0;
+    QString err;
+
+    ASSERT_TRUE(presenter.parseStartAddress(QStringLiteral("0"), &pdu, &err, AddressBase::Offset0Based));
+    EXPECT_EQ(pdu, 0);
+    ASSERT_TRUE(presenter.parseStartAddress(QStringLiteral("0x10"), &pdu, &err, AddressBase::Offset0Based));
+    EXPECT_EQ(pdu, 16);
+    ASSERT_TRUE(presenter.parseStartAddress(QStringLiteral("10H"), &pdu, &err, AddressBase::Offset0Based));
+    EXPECT_EQ(pdu, 16);
+    EXPECT_FALSE(presenter.parseStartAddress(QStringLiteral("65536"), &pdu, &err, AddressBase::Offset0Based));
+
+    EXPECT_FALSE(presenter.parseStartAddress(QStringLiteral("0"), &pdu, &err, AddressBase::PlcAddress1Based));
+    ASSERT_TRUE(presenter.parseStartAddress(QStringLiteral("1"), &pdu, &err, AddressBase::PlcAddress1Based));
+    EXPECT_EQ(pdu, 0);
+    ASSERT_TRUE(presenter.parseStartAddress(QStringLiteral("40001"), &pdu, &err, AddressBase::PlcAddress1Based));
+    EXPECT_EQ(pdu, 0);
+    ASSERT_TRUE(presenter.parseStartAddress(QStringLiteral("0x0001"), &pdu, &err, AddressBase::PlcAddress1Based));
+    EXPECT_EQ(pdu, 0);
+
+    EXPECT_EQ(FrameAnalyzerPresenter::formatStartAddressPreview(std::nullopt), QStringLiteral("PDU: --"));
+    EXPECT_EQ(FrameAnalyzerPresenter::formatStartAddressPreview(16), QStringLiteral("PDU: 0x0010 (16)"));
+
+    EXPECT_EQ(FrameAnalyzerPresenter::formatStartAddressForBaseChange(
+                  QStringLiteral("0"), AddressBase::Offset0Based, AddressBase::PlcAddress1Based),
+              QStringLiteral("1"));
+    EXPECT_EQ(FrameAnalyzerPresenter::formatStartAddressForBaseChange(
+                  QStringLiteral("0x000A"), AddressBase::Offset0Based, AddressBase::PlcAddress1Based),
+              QStringLiteral("0x000B"));
+    EXPECT_EQ(FrameAnalyzerPresenter::formatStartAddressForBaseChange(
+                  QStringLiteral("40001"), AddressBase::PlcAddress1Based, AddressBase::Offset0Based),
+              QStringLiteral("0"));
+    EXPECT_EQ(FrameAnalyzerPresenter::formatStartAddressForBaseChange(
+                  QStringLiteral("invalid"), AddressBase::Offset0Based, AddressBase::PlcAddress1Based),
+              QStringLiteral("invalid"));
+
+    EXPECT_EQ(FrameAnalyzerPresenter::canonicalStartAddressForExport(
+                  QStringLiteral("1"), AddressBase::PlcAddress1Based),
+              QStringLiteral("0"));
+    EXPECT_EQ(FrameAnalyzerPresenter::canonicalStartAddressForExport(
+                  QStringLiteral("40005"), AddressBase::PlcAddress1Based),
+              QStringLiteral("4"));
+
+    QTemporaryDir tempDir;
+    ASSERT_TRUE(tempDir.isValid());
+    const QString jsonPath = tempDir.filePath(QStringLiteral("addr_base.json"));
+    ASSERT_TRUE(presenter.exportMetadataConfig(
+        jsonPath,
+        FrameAnalyzerPresenter::canonicalStartAddressForExport(QStringLiteral("11"), AddressBase::PlcAddress1Based),
+        ::modbus::analyzer::RegisterDataType::UInt16,
+        {},
+        &err));
+    const auto imported0 = presenter.importMetadataConfig(jsonPath, AddressBase::Offset0Based);
+    ASSERT_TRUE(imported0.success);
+    EXPECT_EQ(imported0.startAddress, QStringLiteral("10"));
+    const auto imported1 = presenter.importMetadataConfig(jsonPath, AddressBase::PlcAddress1Based);
+    ASSERT_TRUE(imported1.success);
+    EXPECT_EQ(imported1.startAddress, QStringLiteral("11"));
+
+    tests::mocks::FakeSettingsService settings1Based;
+    settings1Based.setValue(QString::fromLatin1(core::common::settings_keys::kModbusAddressBase), 1);
+    FrameAnalyzerPresenter presenter1Based;
+    presenter1Based.setSettingsService(&settings1Based);
+    EXPECT_EQ(presenter1Based.loadSettings().startAddress, QStringLiteral("1"));
+}

@@ -531,18 +531,43 @@ TEST(FrameAnalyzerViewBatch4Test, OrderPersistenceAndDebouncedAutoReparsePreserv
     ASSERT_NE(restoredOrderCombo, nullptr);
     EXPECT_EQ(restoredOrderCombo->currentIndex(), 2);
 
-    auto* startAddrEdit = analyzer.findChild<QLineEdit*>();
+    auto* startAddrEdit = analyzer.findChild<QLineEdit*>(QStringLiteral("frameAnalyzerStartAddrEdit"));
+    auto* previewLabel = analyzer.findChild<QLabel*>(QStringLiteral("frameAnalyzerStartAddrPreview"));
     ASSERT_NE(startAddrEdit, nullptr);
+    ASSERT_NE(previewLabel, nullptr);
+    EXPECT_EQ(previewLabel->text(), QStringLiteral("PDU: 0x0000 (0)"));
     parsed.clear();
     startAddrEdit->setText(QStringLiteral("10"));
+    EXPECT_EQ(previewLabel->text(), QStringLiteral("PDU: 0x000A (10)"));
     EXPECT_TRUE(parseBtn->isEnabled());
     ASSERT_TRUE(parsed.wait(3000));
     EXPECT_EQ(table->item(0, 0)->text(), QStringLiteral("10 (0x000A)"));
     EXPECT_EQ(historyList->count(), 1);
 
+    // Switching to 1-based converts start address in-place while preserving PDU 10.
+    analyzer.updateAddressBase(::modbus::address::AddressBase::PlcAddress1Based);
+    EXPECT_EQ(startAddrEdit->text(), QStringLiteral("11"));
+    EXPECT_EQ(previewLabel->text(), QStringLiteral("PDU: 0x000A (10)"));
+    EXPECT_EQ(table->item(0, 0)->text(), QStringLiteral("11 (0x000A)"));
+
+    // Invalid 0 in 1-based mode shows "PDU: --".
+    startAddrEdit->setText(QStringLiteral("0"));
+    EXPECT_EQ(previewLabel->text(), QStringLiteral("PDU: --"));
+
+    // loadAndParseHex resets to display address 1 (PDU 0) in 1-based mode.
     const QByteArray oneRegFrame = ::modbus::base::buildRtuAdu(
         1, ::modbus::base::Pdu(::modbus::base::FunctionCode::ReadHoldingRegisters,
                               QByteArray::fromHex("02002A")));
+    parsed.clear();
+    analyzer.loadAndParseHex(QString::fromLatin1(oneRegFrame.toHex(' ').toUpper()));
+    ASSERT_TRUE(parsed.wait(3000));
+    EXPECT_EQ(startAddrEdit->text(), QStringLiteral("1"));
+    EXPECT_EQ(previewLabel->text(), QStringLiteral("PDU: 0x0000 (0)"));
+    EXPECT_EQ(table->item(0, 0)->text(), QStringLiteral("1 (0x0000)"));
+
+    analyzer.updateAddressBase(::modbus::address::AddressBase::Offset0Based);
+    EXPECT_EQ(startAddrEdit->text(), QStringLiteral("0"));
+
     parsed.clear();
     analyzer.pasteAndParseFromText(QString::fromLatin1(oneRegFrame.toHex(' ').toUpper()));
     ASSERT_TRUE(parsed.wait(3000));

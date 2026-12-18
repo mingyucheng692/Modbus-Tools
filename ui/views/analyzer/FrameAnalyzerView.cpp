@@ -63,18 +63,11 @@ private:
     std::function<void()> onPaste_;
 };
 
-QString buildBannerStyleSheet(const QPalette& palette, const QString& objectName,
-                              const QColor& accent, int bgAlpha, int borderAlpha) {
-    QColor tintBg = accent;
-    tintBg.setAlpha(ui::common::theme_ui::isDarkPalette(palette) ? bgAlpha + 12 : bgAlpha);
-    QColor border = accent;
-    border.setAlpha(borderAlpha);
-    return QStringLiteral(
-        "#%1 { background-color: rgba(%2, %3, %4, %5); border: 1px solid rgba(%6, %7, %8, %9); "
-        "border-radius: 4px; padding: 4px 8px; }")
-        .arg(objectName)
-        .arg(tintBg.red()).arg(tintBg.green()).arg(tintBg.blue()).arg(tintBg.alpha())
-        .arg(border.red()).arg(border.green()).arg(border.blue()).arg(border.alpha());
+template <typename T>
+void setTextAndTip(T* widget, const QString& text, const QString& tip) {
+    if (!widget) return;
+    widget->setText(text);
+    widget->setToolTip(tip);
 }
 
 } // namespace
@@ -174,14 +167,18 @@ QWidget* FrameAnalyzerView::createInputLeftControls(QWidget* parent)
 
     startAddrLabel_ = new QLabel(leftGroup);
     startAddrEdit_ = new QLineEdit(leftGroup);
-    startAddrEdit_->setFixedWidth(64);
+    startAddrEdit_->setObjectName(QStringLiteral("frameAnalyzerStartAddrEdit"));
+    startAddrEdit_->setFixedWidth(76);
     startAddrEdit_->setValidator(new QRegularExpressionValidator(QRegularExpression(QStringLiteral("[0-9a-fA-FxXHh]*")), this));
     connect(startAddrEdit_, &QLineEdit::textChanged, this, &FrameAnalyzerView::onProtocolOrStartAddrChanged);
+    startAddrPreviewLabel_ = new QLabel(leftGroup);
+    startAddrPreviewLabel_->setObjectName(QStringLiteral("frameAnalyzerStartAddrPreview"));
 
     leftLayout->addWidget(protocolLabel_);
     leftLayout->addWidget(protocolCombo_);
     leftLayout->addWidget(startAddrLabel_);
     leftLayout->addWidget(startAddrEdit_);
+    leftLayout->addWidget(startAddrPreviewLabel_);
     return leftGroup;
 }
 
@@ -470,18 +467,39 @@ void FrameAnalyzerView::onRegisterOrderChanged(int index)
     }
 }
 
+QString FrameAnalyzerView::startAddrToolTipText() const
+{
+    return (addressBase_ == ::modbus::address::AddressBase::PlcAddress1Based)
+        ? tr("1-based Start Address (1-65536 or Modicon, e.g. 40001). Supports HEX (0x0001 / 1H) and DEC.")
+        : tr("Start Address (0-65535). Supports HEX (0x10 or 10H) and DEC (16).");
+}
+
+void FrameAnalyzerView::updateStartAddrUi()
+{
+    if (!presenter_ || !startAddrEdit_) return;
+    uint16_t pdu = 0;
+    QString error;
+    const bool valid = presenter_->parseStartAddress(startAddrEdit_->text(), &pdu, &error, addressBase_);
+    const QPalette pal = palette();
+    startAddrEdit_->setStyleSheet(valid ? QString() : ui::common::theme_ui::inputErrorBorderStyleSheet(pal));
+    startAddrEdit_->setToolTip(valid ? startAddrToolTipText() : error);
+    startAddrEdit_->setPlaceholderText(addressBase_ == ::modbus::address::AddressBase::PlcAddress1Based
+        ? QStringLiteral("1 / 40001") : QStringLiteral("0 / 0x00"));
+    if (startAddrPreviewLabel_) {
+        const QColor color = valid ? ui::common::theme_ui::mutedTextColor(pal)
+                                   : ui::common::theme_ui::errorTextColor(pal);
+        startAddrPreviewLabel_->setText(FrameAnalyzerPresenter::formatStartAddressPreview(
+            valid ? std::optional<uint16_t>(pdu) : std::nullopt));
+        startAddrPreviewLabel_->setStyleSheet(ui::common::theme_ui::captionTextStyleSheet(color));
+    }
+}
+
 void FrameAnalyzerView::onProtocolOrStartAddrChanged()
 {
     if (isUpdatingProgrammatically_ || !presenter_ || !startAddrEdit_) return;
+    updateStartAddrUi();
     uint16_t unused = 0;
-    QString error;
-    const bool addrValid = presenter_->parseStartAddress(startAddrEdit_->text(), &unused, &error);
-    startAddrEdit_->setStyleSheet(
-        addrValid ? QString() : ui::common::theme_ui::inputErrorBorderStyleSheet(palette()));
-    startAddrEdit_->setToolTip(
-        addrValid ? tr("Start Address (0-65535). Supports HEX (0x10 or 10H) and DEC (16).") : error);
-
-    if (!addrValid) {
+    if (!presenter_->parseStartAddress(startAddrEdit_->text(), &unused, nullptr, addressBase_)) {
         if (autoReparseTimer_) autoReparseTimer_->stop();
         return;
     }
@@ -592,10 +610,10 @@ void FrameAnalyzerView::loadAndParseHex(const QString& hex)
     isUpdatingProgrammatically_ = true;
     if (protocolCombo_) protocolCombo_->setCurrentIndex(0);
     if (startAddrEdit_) {
-        startAddrEdit_->setText(QStringLiteral("0"));
-        startAddrEdit_->setStyleSheet(QString());
+        startAddrEdit_->setText(::modbus::address::toDisplayAddress(0, addressBase_, false));
     }
     isUpdatingProgrammatically_ = false;
+    updateStartAddrUi();
     if (inputEditor_) inputEditor_->setPlainText(hex);
     onParseClicked();
 }
@@ -628,7 +646,7 @@ void FrameAnalyzerView::submitParse(bool recordHistory, bool autoSelectTab, bool
     const ManualParseRequest request{
         inputEditor_->toPlainText(),
         protocolCombo_->currentData().value<ProtocolType>(),
-        startAddrEdit_->text(), registerOrder_, recordHistory, autoSelectTab
+        startAddrEdit_->text(), registerOrder_, recordHistory, autoSelectTab, addressBase_
     };
     if (!presenter_->submitManualParse(request, &validationError)) {
         setManualActionButtonsEnabled(true);
@@ -672,7 +690,9 @@ void FrameAnalyzerView::onExportConfigTriggered()
 
     QString error;
     const auto meta = dataTable_ ? dataTable_->metadataMap() : QMap<uint16_t, DataMetadata>{};
-    if (!presenter_->exportMetadataConfig(filePath, startAddrEdit_->text(), selectedDecodeType_, meta, &error)) {
+    const QString canonicalStart = FrameAnalyzerPresenter::canonicalStartAddressForExport(
+        startAddrEdit_->text(), addressBase_);
+    if (!presenter_->exportMetadataConfig(filePath, canonicalStart, selectedDecodeType_, meta, &error)) {
         QMessageBox::warning(this, tr("Export Failed"), error);
     }
 }
@@ -683,7 +703,7 @@ void FrameAnalyzerView::onImportConfigTriggered()
     const QString filePath = QFileDialog::getOpenFileName(this, tr("Import Config"), QString(), tr("JSON Files (*.json)"));
     if (filePath.isEmpty()) return;
 
-    const MetadataConfigImportResult result = presenter_->importMetadataConfig(filePath);
+    const MetadataConfigImportResult result = presenter_->importMetadataConfig(filePath, addressBase_);
     if (!result.success) {
         QMessageBox::warning(this, tr("Import Failed"), result.error);
         return;
@@ -700,6 +720,7 @@ void FrameAnalyzerView::onImportConfigTriggered()
         }
     }
     isUpdatingProgrammatically_ = false;
+    updateStartAddrUi();
     persistCurrentSettings();
 
     if (dataTable_) {
@@ -753,23 +774,6 @@ void FrameAnalyzerView::onResetTypesClicked()
     } else {
         dataTable_->resetAllToDefault();
     }
-}
-
-QString FrameAnalyzerView::formatSummaryStripText(const FrameSummaryData& summary) const
-{
-    if (!summary.valid) {
-        return summary.statusLineText;
-    }
-    QStringList parts;
-    parts << summary.statusLineText
-          << tr("ID %1").arg(summary.unitText)
-          << tr("FC %1").arg(summary.functionText)
-          << summary.typeText
-          << summary.payloadSummaryText;
-    if (!summary.checksumText.isEmpty()) {
-        parts << summary.checksumText;
-    }
-    return parts.join(QStringLiteral(" | "));
 }
 
 void FrameAnalyzerView::setSummaryStrip(const QString& text, SummaryTone tone, const QString& toolTip)
@@ -843,7 +847,7 @@ void FrameAnalyzerView::renderResult(const ParseResult& result, bool autoSelectT
     }
 
     updateResetButtonState();
-    const QString stripText = formatSummaryStripText(currentSummary_);
+    const QString stripText = FrameAnalyzerPresenter::formatSummaryStripText(currentSummary_);
     const SummaryTone tone = liveMode
         ? SummaryTone::Success
         : ((currentSummary_.isException || currentSummary_.hasWarnings) ? SummaryTone::Warning : SummaryTone::Success);
@@ -916,7 +920,8 @@ void FrameAnalyzerView::processLivePdu(const ::modbus::base::Pdu& pdu, ProtocolT
         currentSummary_ = outcome.summary;
         applySmartTabRouting(outcome.result, true);
         renderStructureTree(outcome.result, true);
-        setSummaryStrip(formatSummaryStripText(outcome.summary), SummaryTone::Success, outcome.summary.statusLineText);
+        setSummaryStrip(FrameAnalyzerPresenter::formatSummaryStripText(outcome.summary),
+                        SummaryTone::Success, outcome.summary.statusLineText);
     }
 }
 
@@ -928,7 +933,17 @@ void FrameAnalyzerView::exitLiveMode()
 void FrameAnalyzerView::updateAddressBase(::modbus::address::AddressBase base)
 {
     if (addressBase_ == base) return;
+    const auto oldBase = addressBase_;
     addressBase_ = base;
+    if (startAddrEdit_) {
+        const QString converted = FrameAnalyzerPresenter::formatStartAddressForBaseChange(
+            startAddrEdit_->text(), oldBase, base);
+        isUpdatingProgrammatically_ = true;
+        startAddrEdit_->setText(converted);
+        isUpdatingProgrammatically_ = false;
+        updateStartAddrUi();
+        persistCurrentSettings();
+    }
     if (presenter_ && presenter_->activeResult().isValid) {
         renderResult(presenter_->activeResult(), false);
     }
@@ -967,6 +982,7 @@ void FrameAnalyzerView::applySettingsFromPresenter()
         registerOrder_ = snapshot.registerOrder;
     }
     isUpdatingProgrammatically_ = false;
+    updateStartAddrUi();
 
     userHistoryVisible_ = snapshot.userHistoryVisible;
     applyHistoryVisibility(userHistoryVisible_, false);
@@ -1042,7 +1058,7 @@ void FrameAnalyzerView::applySummaryBannerStyle()
     case SummaryTone::Error: accent = ui::common::theme_ui::errorTextColor(pal); break;
     case SummaryTone::Neutral: accent = ui::common::theme_ui::mutedTextColor(pal); break;
     }
-    const QString boxCss = buildBannerStyleSheet(pal, summaryBannerLabel_->objectName(), accent, 20, 75);
+    const QString boxCss = ui::common::theme_ui::tintedBannerStyleSheet(pal, summaryBannerLabel_->objectName(), accent);
     const QString textCss = ui::common::theme_ui::colorTextStyleSheet(
         summaryTone_ == SummaryTone::Neutral ? ui::common::theme_ui::mutedTextColor(pal) : accent,
         summaryTone_ != SummaryTone::Neutral);
@@ -1054,8 +1070,8 @@ void FrameAnalyzerView::applyThemeStyles()
     const QPalette pal = palette();
     applySummaryBannerStyle();
     if (liveBanner_) {
-        liveBanner_->setStyleSheet(buildBannerStyleSheet(
-            pal, liveBanner_->objectName(), ui::common::theme_ui::successTextColor(pal), 24, 110));
+        liveBanner_->setStyleSheet(ui::common::theme_ui::tintedBannerStyleSheet(
+            pal, liveBanner_->objectName(), ui::common::theme_ui::successTextColor(pal), true));
     }
     if (liveProtocolBadge_) {
         const QColor liveAccent = ui::common::theme_ui::successTextColor(pal);
@@ -1067,22 +1083,18 @@ void FrameAnalyzerView::applyThemeStyles()
     if (parseBtn_) parseBtn_->setStyleSheet(ui::common::theme_ui::primaryActionStyleSheet(pal));
     if (linkageStopBtn_) linkageStopBtn_->setStyleSheet(ui::common::theme_ui::checkableToggleStyleSheet(pal, ui::common::theme_ui::ToggleTone::Danger));
     if (historyToggleBtn_) historyToggleBtn_->setStyleSheet(ui::common::theme_ui::checkableToggleStyleSheet(pal, ui::common::theme_ui::ToggleTone::Info));
+    updateStartAddrUi();
     setLivePaused(presenter_ && presenter_->isLivePaused());
 }
 
-void FrameAnalyzerView::resizeEvent(QResizeEvent* event)
-{
+void FrameAnalyzerView::resizeEvent(QResizeEvent* event) {
     updateAdaptiveLayout();
     QWidget::resizeEvent(event);
 }
 
-void FrameAnalyzerView::changeEvent(QEvent* event)
-{
-    if (event->type() == QEvent::LanguageChange) {
-        retranslateUi();
-    } else if (event->type() == QEvent::PaletteChange) {
-        applyThemeStyles();
-    }
+void FrameAnalyzerView::changeEvent(QEvent* event) {
+    if (event->type() == QEvent::LanguageChange) retranslateUi();
+    else if (event->type() == QEvent::PaletteChange) applyThemeStyles();
     QWidget::changeEvent(event);
 }
 
@@ -1090,34 +1102,15 @@ void FrameAnalyzerView::retranslateInputControls()
 {
     if (protocolLabel_) protocolLabel_->setText(tr("Protocol:"));
     if (protocolCombo_) {
-        protocolCombo_->setItemText(0, tr("Auto Detect"));
-        protocolCombo_->setItemText(1, tr("Modbus TCP"));
-        protocolCombo_->setItemText(2, tr("Modbus RTU"));
-        protocolCombo_->setItemText(3, tr("Modbus ASCII"));
+        const QStringList names{tr("Auto Detect"), tr("Modbus TCP"), tr("Modbus RTU"), tr("Modbus ASCII")};
+        for (int i = 0; i < names.size() && i < protocolCombo_->count(); ++i) protocolCombo_->setItemText(i, names.at(i));
     }
-    if (startAddrLabel_) {
-        startAddrLabel_->setText(tr("Start Addr:"));
-        startAddrLabel_->setToolTip(tr("Start Address (for Response)"));
-    }
-    if (startAddrEdit_) {
-        startAddrEdit_->setToolTip(tr("Start Address (0-65535). Supports HEX (0x10 or 10H) and DEC (16)."));
-    }
-    if (formatInputAction_) {
-        formatInputAction_->setText(tr("Format"));
-        formatInputAction_->setToolTip(tr("Format Hex String (Ctrl+Shift+F)"));
-    }
-    if (clearBtn_) {
-        clearBtn_->setText(tr("Clear"));
-        clearBtn_->setToolTip(tr("Clear Input and Results"));
-    }
-    if (parseBtn_) {
-        parseBtn_->setText(tr("Parse"));
-        parseBtn_->setToolTip(tr("Parse current input (Ctrl+Enter)"));
-    }
-    if (pasteAndParseBtn_) {
-        pasteAndParseBtn_->setText(tr("Paste && Parse"));
-        pasteAndParseBtn_->setToolTip(tr("Paste clipboard content and parse immediately (Ctrl+Shift+V)"));
-    }
+    setTextAndTip(startAddrLabel_, tr("Start Addr:"), tr("Start Address (for Response)"));
+    updateStartAddrUi();
+    setTextAndTip(formatInputAction_, tr("Format"), tr("Format Hex String (Ctrl+Shift+F)"));
+    setTextAndTip(clearBtn_, tr("Clear"), tr("Clear Input and Results"));
+    setTextAndTip(parseBtn_, tr("Parse"), tr("Parse current input (Ctrl+Enter)"));
+    setTextAndTip(pasteAndParseBtn_, tr("Paste && Parse"), tr("Paste clipboard content and parse immediately (Ctrl+Shift+V)"));
     if (inputEditor_) {
         inputEditor_->setPlaceholderText(
             tr("Enter Hex string (e.g., RTU: 01 03 00 00 00 01 84 0A, ASCII bytes: 3A 30 31 30 33 ... 0D 0A)"));
@@ -1126,38 +1119,26 @@ void FrameAnalyzerView::retranslateInputControls()
 
 void FrameAnalyzerView::retranslateResultControls()
 {
-    if (decodeTypeLabel_) {
-        decodeTypeLabel_->setText(tr("Decode:"));
-        decodeTypeLabel_->setToolTip(tr("Decode Type"));
-    }
+    setTextAndTip(decodeTypeLabel_, tr("Decode:"), tr("Decode Type"));
     if (decodeTypeCombo_) {
         const QStringList typeNames{tr("UInt16"), tr("Int16"), tr("Float32"), tr("Int32"), tr("UInt32"), tr("Float64")};
-        for (int i = 0; i < typeNames.size() && i < decodeTypeCombo_->count(); ++i) {
-            decodeTypeCombo_->setItemText(i, typeNames.at(i));
-        }
+        for (int i = 0; i < typeNames.size() && i < decodeTypeCombo_->count(); ++i) decodeTypeCombo_->setItemText(i, typeNames.at(i));
     }
-    if (registerOrderLabel_) {
-        registerOrderLabel_->setText(tr("Order:"));
-        registerOrderLabel_->setToolTip(tr("Byte Order"));
-    }
+    setTextAndTip(registerOrderLabel_, tr("Order:"), tr("Byte Order"));
     if (configMenuBtn_) configMenuBtn_->setText(tr("Config"));
     if (importConfigAction_) importConfigAction_->setText(tr("Import Register Config (JSON)..."));
     if (exportConfigAction_) exportConfigAction_->setText(tr("Export Register Config (JSON)..."));
-    if (exportCsvBtn_) {
-        exportCsvBtn_->setText(tr("CSV"));
-        exportCsvBtn_->setToolTip(tr("Export Decoded Data to CSV"));
-    }
+    setTextAndTip(exportCsvBtn_, tr("CSV"), tr("Export Decoded Data to CSV"));
     if (historyToggleBtn_) {
-        historyToggleBtn_->setText(tr("History"));
-        historyToggleBtn_->setToolTip(historyToggleBtn_->isChecked() ? tr("Hide History (Ctrl+H)") : tr("Show History (Ctrl+H)"));
+        setTextAndTip(historyToggleBtn_, tr("History"),
+                      historyToggleBtn_->isChecked() ? tr("Hide History (Ctrl+H)") : tr("Show History (Ctrl+H)"));
     }
     if (historyTitleLabel_) historyTitleLabel_->setText(tr("History"));
     if (historyClearBtn_) historyClearBtn_->setText(tr("Clear"));
     if (liveTipLabel_) liveTipLabel_->setText(tr("Tip: \"Pause\" to edit description"));
     if (linkageStopBtn_) linkageStopBtn_->setText(tr("Stop Link"));
     const bool liveMode = presenter_ && presenter_->isLiveMode();
-    const bool livePaused = presenter_ && presenter_->isLivePaused();
-    if (linkagePauseBtn_) linkagePauseBtn_->setText(livePaused ? tr("Resume Refresh") : tr("Pause Refresh"));
+    if (linkagePauseBtn_) linkagePauseBtn_->setText((presenter_ && presenter_->isLivePaused()) ? tr("Resume Refresh") : tr("Pause Refresh"));
     if (resultTabs_) {
         resultTabs_->setTabText(0, tr("Structure"));
         resultTabs_->setTabToolTip(0, liveMode ? tr("Protocol frame structure is unavailable in Live Mode") : QString());

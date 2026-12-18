@@ -43,6 +43,7 @@ struct ManualParseRequest {
     ::modbus::base::RegisterOrder order = ::modbus::base::RegisterOrder::ABCD;
     bool recordHistory = true;
     bool autoSelectTab = true;
+    ::modbus::address::AddressBase addressBase = ::modbus::address::AddressBase::Offset0Based;
 };
 
 struct LivePduOutcome {
@@ -97,7 +98,15 @@ public:
 
     [[nodiscard]] bool parseStartAddress(const QString& text,
                                          uint16_t* addressOut,
-                                         QString* errorOut = nullptr) const;
+                                         QString* errorOut = nullptr,
+                                         ::modbus::address::AddressBase addressBase = ::modbus::address::AddressBase::Offset0Based) const;
+    [[nodiscard]] static QString formatStartAddressPreview(std::optional<uint16_t> pduAddress);
+    [[nodiscard]] static QString formatStartAddressForBaseChange(const QString& currentText,
+                                                                 ::modbus::address::AddressBase oldBase,
+                                                                 ::modbus::address::AddressBase newBase);
+    [[nodiscard]] static QString canonicalStartAddressForExport(const QString& text,
+                                                                ::modbus::address::AddressBase addressBase);
+    [[nodiscard]] static QString formatSummaryStripText(const ::modbus::analyzer::FrameSummaryData& summary);
 
     [[nodiscard]] bool submitManualParse(const ManualParseRequest& request,
                                          QString* errorOut = nullptr);
@@ -143,7 +152,9 @@ public:
         const ::modbus::parser::ParseResult& result,
         bool isLiveMode) const;
 
-    [[nodiscard]] MetadataConfigImportResult importMetadataConfig(const QString& filePath) const;
+    [[nodiscard]] MetadataConfigImportResult importMetadataConfig(
+        const QString& filePath,
+        ::modbus::address::AddressBase addressBase = ::modbus::address::AddressBase::Offset0Based) const;
     [[nodiscard]] bool exportMetadataConfig(const QString& filePath,
                                             const QString& startAddressText,
                                             ::modbus::analyzer::RegisterDataType decodeType,

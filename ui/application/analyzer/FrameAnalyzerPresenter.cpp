@@ -7,7 +7,6 @@
 #include "common/SettingsKeys.h"
 #include "common/ThreadGuard.h"
 #include "infra/config/ISettingsService.h"
-#include "modbus/base/ModbusDataCodec.h"
 #include "modbus/parser/FrameParseWorker.h"
 #include <QDateTime>
 #include <QMetaObject>
@@ -22,6 +21,12 @@ using ::modbus::base::RegisterOrder;
 using ::modbus::parser::FrameType;
 using ::modbus::parser::ParseResult;
 using ::modbus::parser::ProtocolType;
+
+bool isHexAddressText(const QString& text) {
+    const QString trimmed = text.trimmed();
+    return trimmed.startsWith(QLatin1String("0x"), Qt::CaseInsensitive)
+        || trimmed.endsWith(QLatin1Char('h'), Qt::CaseInsensitive);
+}
 
 QString normalizeAsciiInput(const QString& text) {
     const QString trimmed = text.trimmed();
@@ -222,16 +227,25 @@ bool FrameAnalyzerPresenter::looksLikePasteableFrame(const QString& text) {
 
 AnalyzerSettingsSnapshot FrameAnalyzerPresenter::loadSettings() const {
     AnalyzerSettingsSnapshot snapshot;
-    snapshot.startAddress = QString::number(::config::Modbus::kDefaultStandardStartAddress);
     if (!settingsService_) {
+        snapshot.startAddress = ::modbus::address::toDisplayAddress(
+            ::config::Modbus::kDefaultStandardStartAddress, snapshot.addressBase, false);
         return snapshot;
+    }
+
+    if (settingsService_->contains(core::common::settings_keys::kModbusAddressBase)) {
+        const QVariant val = settingsService_->value(core::common::settings_keys::kModbusAddressBase);
+        if (val.isValid()) {
+            snapshot.addressBase = static_cast<::modbus::address::AddressBase>(val.toInt());
+        }
     }
 
     const QString savedStartAddr =
         settingsService_->value(core::common::settings_keys::kFrameAnalyzerStartAddr).toString();
-    if (!savedStartAddr.isEmpty()) {
-        snapshot.startAddress = savedStartAddr;
-    }
+    snapshot.startAddress = savedStartAddr.isEmpty()
+        ? ::modbus::address::toDisplayAddress(
+            ::config::Modbus::kDefaultStandardStartAddress, snapshot.addressBase, false)
+        : savedStartAddr;
 
     snapshot.decodeType = decodeTypeFromSettingsValue(
         settingsService_->value(core::common::settings_keys::kFrameAnalyzerDecodeType));
@@ -241,12 +255,6 @@ AnalyzerSettingsSnapshot FrameAnalyzerPresenter::loadSettings() const {
     if (settingsService_->contains(core::common::settings_keys::kFrameAnalyzerHistoryCollapsed)) {
         snapshot.userHistoryVisible =
             !settingsService_->value(core::common::settings_keys::kFrameAnalyzerHistoryCollapsed).toBool();
-    }
-    if (settingsService_->contains(core::common::settings_keys::kModbusAddressBase)) {
-        const QVariant val = settingsService_->value(core::common::settings_keys::kModbusAddressBase);
-        if (val.isValid()) {
-            snapshot.addressBase = static_cast<::modbus::address::AddressBase>(val.toInt());
-        }
     }
     return snapshot;
 }
@@ -266,19 +274,65 @@ void FrameAnalyzerPresenter::saveSettings(const AnalyzerSettingsSnapshot& settin
 
 bool FrameAnalyzerPresenter::parseStartAddress(const QString& text,
                                                  uint16_t* addressOut,
-                                                 QString* errorOut) const {
-    bool ok = false;
-    const int addrVal = ::modbus::base::data_codec::parseSmartInt(text, &ok);
-    if (!ok || addrVal < 0 || addrVal > ::config::Modbus::kMaxAddress) {
+                                                 QString* errorOut,
+                                                 ::modbus::address::AddressBase addressBase) const {
+    const auto mapped = ::modbus::address::toPduAddress(text, addressBase);
+    if (!mapped.isValid) {
         if (errorOut) {
-            *errorOut = tr("Invalid Address (0-65535): %1").arg(text);
+            *errorOut = (addressBase == ::modbus::address::AddressBase::PlcAddress1Based)
+                ? tr("Invalid 1-based Address (1-65536 or Modicon): %1").arg(text)
+                : tr("Invalid Address (0-65535): %1").arg(text);
         }
         return false;
     }
     if (addressOut) {
-        *addressOut = static_cast<uint16_t>(addrVal);
+        *addressOut = mapped.pduAddress;
     }
     return true;
+}
+
+QString FrameAnalyzerPresenter::formatStartAddressPreview(std::optional<uint16_t> pduAddress) {
+    if (!pduAddress.has_value()) {
+        return tr("PDU: --");
+    }
+    return tr("PDU: 0x%1 (%2)")
+        .arg(::core::common::hex::hexPadded(*pduAddress, 4))
+        .arg(*pduAddress);
+}
+
+QString FrameAnalyzerPresenter::formatStartAddressForBaseChange(const QString& currentText,
+                                                                ::modbus::address::AddressBase oldBase,
+                                                                ::modbus::address::AddressBase newBase) {
+    if (oldBase == newBase) {
+        return currentText;
+    }
+    const auto mapped = ::modbus::address::toPduAddress(currentText, oldBase);
+    if (!mapped.isValid) {
+        return currentText;
+    }
+    return ::modbus::address::toDisplayAddress(mapped.pduAddress, newBase, isHexAddressText(currentText));
+}
+
+QString FrameAnalyzerPresenter::canonicalStartAddressForExport(const QString& text,
+                                                               ::modbus::address::AddressBase addressBase) {
+    const auto mapped = ::modbus::address::toPduAddress(text, addressBase);
+    return mapped.isValid ? QString::number(mapped.pduAddress) : text.trimmed();
+}
+
+QString FrameAnalyzerPresenter::formatSummaryStripText(const ::modbus::analyzer::FrameSummaryData& summary) {
+    if (!summary.valid) {
+        return summary.statusLineText;
+    }
+    QStringList parts;
+    parts << summary.statusLineText
+          << tr("ID %1").arg(summary.unitText)
+          << tr("FC %1").arg(summary.functionText)
+          << summary.typeText
+          << summary.payloadSummaryText;
+    if (!summary.checksumText.isEmpty()) {
+        parts << summary.checksumText;
+    }
+    return parts.join(QStringLiteral(" | "));
 }
 
 bool FrameAnalyzerPresenter::submitManualParse(const ManualParseRequest& request,
@@ -293,7 +347,7 @@ bool FrameAnalyzerPresenter::submitManualParse(const ManualParseRequest& request
     }
 
     uint16_t startAddr = 0;
-    if (!parseStartAddress(request.startAddressText, &startAddr, errorOut)) {
+    if (!parseStartAddress(request.startAddressText, &startAddr, errorOut, request.addressBase)) {
         cancelPendingManualParse();
         return false;
     }
@@ -426,12 +480,21 @@ ParseResult FrameAnalyzerPresenter::parseLivePdu(const ::modbus::base::Pdu& pdu,
     return ::modbus::analyzer::buildFrameSummary(result, isLiveMode);
 }
 
-MetadataConfigImportResult FrameAnalyzerPresenter::importMetadataConfig(const QString& filePath) const {
+MetadataConfigImportResult FrameAnalyzerPresenter::importMetadataConfig(
+    const QString& filePath,
+    ::modbus::address::AddressBase addressBase) const {
     MetadataConfigImportResult mapped;
     const ::modbus::analyzer::ImportResult raw = ::modbus::analyzer::exporter::loadMetadataJson(filePath);
     mapped.success = raw.success;
     mapped.error = raw.error;
     mapped.startAddress = raw.startAddress;
+    if (addressBase == ::modbus::address::AddressBase::PlcAddress1Based) {
+        const auto pdu = ::modbus::address::toPduAddress(raw.startAddress, ::modbus::address::AddressBase::Offset0Based);
+        if (pdu.isValid) {
+            mapped.startAddress = ::modbus::address::toDisplayAddress(
+                pdu.pduAddress, addressBase, isHexAddressText(raw.startAddress));
+        }
+    }
     mapped.metadata = raw.metadata;
 
     // Boundary translation: legacy serialized "displayMode" strings resolve here

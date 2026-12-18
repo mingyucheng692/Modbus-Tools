@@ -1736,6 +1736,10 @@
             <translation>起始地址 (0-65535)。支持 HEX (0x10 或 10H) 和 DEC (16)。</translation>
         </message>
         <message>
+            <source>1-based Start Address (1-65536 or Modicon, e.g. 40001). Supports HEX (0x0001 / 1H) and DEC.</source>
+            <translation>1-based 起始地址 (1-65536 或 Modicon 格式，如 40001)。支持 HEX (0x0001 / 1H) 和 DEC。</translation>
+        </message>
+        <message>
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="424" />
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="476" />
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="1207" />
@@ -2586,6 +2590,26 @@
         <message>
             <source>Invalid Address (0-65535): %1</source>
             <translation>无效地址 (0-65535): %1</translation>
+        </message>
+        <message>
+            <source>Invalid 1-based Address (1-65536 or Modicon): %1</source>
+            <translation>无效的 1-based 地址 (1-65536 或 Modicon 格式): %1</translation>
+        </message>
+        <message>
+            <source>PDU: --</source>
+            <translation>PDU: --</translation>
+        </message>
+        <message>
+            <source>PDU: 0x%1 (%2)</source>
+            <translation>PDU: 0x%1 (%2)</translation>
+        </message>
+        <message>
+            <source>ID %1</source>
+            <translation>ID %1</translation>
+        </message>
+        <message>
+            <source>FC %1</source>
+            <translation>功能码 %1</translation>
         </message>
         <message>
             <source>Error: Empty input</source>

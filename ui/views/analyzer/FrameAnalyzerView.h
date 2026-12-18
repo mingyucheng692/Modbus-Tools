@@ -124,13 +124,14 @@ private:
     void applyResponsiveToolbarLayout(bool compactInput, bool compactResult);
     void applyThemeStyles();
     void applySummaryBannerStyle();
+    void updateStartAddrUi();
+    [[nodiscard]] QString startAddrToolTipText() const;
     void setTopMode(bool liveMode);
     void applySettingsFromPresenter();
     void persistCurrentSettings();
     void updateResetButtonState(int selectedCount, bool hasCustom);
     void updateResetButtonState();
     void setSummaryStrip(const QString& text, SummaryTone tone, const QString& toolTip = QString());
-    [[nodiscard]] QString formatSummaryStripText(const ::modbus::analyzer::FrameSummaryData& summary) const;
 
     ui::application::analyzer::FrameAnalyzerPresenter* presenter_ = nullptr;
 
@@ -150,6 +151,7 @@ private:
     QComboBox* decodeTypeCombo_ = nullptr;
     QComboBox* registerOrderCombo_ = nullptr;
     QLineEdit* startAddrEdit_ = nullptr;
+    QLabel* startAddrPreviewLabel_ = nullptr;
     QAction* formatInputAction_ = nullptr;
     QPushButton* clearBtn_ = nullptr;
     QPushButton* parseBtn_ = nullptr;

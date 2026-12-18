@@ -923,17 +923,15 @@ void ModbusWorkbenchWidget::updateAddressErrorBorder() {
 
 void ModbusWorkbenchWidget::applyThemeStyles() {
     const QPalette& pal = palette();
-    const QString errStyle = QStringLiteral("color: %1; font-weight: bold;")
-        .arg(ui::common::theme_ui::errorTextColor(pal).name(QColor::HexRgb));
-    const QString mutedHex = ui::common::theme_ui::mutedTextColor(pal).name(QColor::HexRgb);
-    const QString mutedStyle = QStringLiteral("color: %1; font-size: 11px;").arg(mutedHex);
-    const QString warnStyle = QStringLiteral("color: %1; font-weight: bold;")
-        .arg(ui::common::theme_ui::warningTextColor(pal).name(QColor::HexRgb));
+    const QString errStyle = ui::common::theme_ui::colorTextStyleSheet(ui::common::theme_ui::errorTextColor(pal), true);
+    const QColor mutedColor = ui::common::theme_ui::mutedTextColor(pal);
+    const QString mutedStyle = ui::common::theme_ui::captionTextStyleSheet(mutedColor);
+    const QString warnStyle = ui::common::theme_ui::colorTextStyleSheet(ui::common::theme_ui::warningTextColor(pal), true);
     if (addressWarningLabel_) addressWarningLabel_->setStyleSheet(errStyle);
     if (writeWarningLabel_) writeWarningLabel_->setStyleSheet(errStyle);
     if (addressPreviewLabel_) addressPreviewLabel_->setStyleSheet(mutedStyle);
     if (guardHintLabel_) guardHintLabel_->setStyleSheet(mutedStyle);
-    if (readPlaceholderLabel_) readPlaceholderLabel_->setStyleSheet(QStringLiteral("color: %1; font-size: 11px; font-style: italic;").arg(mutedHex));
+    if (readPlaceholderLabel_) readPlaceholderLabel_->setStyleSheet(ui::common::theme_ui::captionTextStyleSheet(mutedColor, true));
     if (writePollWarningBadge_) writePollWarningBadge_->setStyleSheet(warnStyle);
     updateAddressErrorBorder();
     updateExecuteButtonAppearance();

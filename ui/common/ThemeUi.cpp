@@ -51,6 +51,12 @@ QString ui::common::theme_ui::colorTextStyleSheet(const QColor& color, bool bold
                 : QStringLiteral("color: %1;").arg(hex);
 }
 
+QString ui::common::theme_ui::captionTextStyleSheet(const QColor& color, bool italic) {
+    const QString hex = color.name(QColor::HexRgb);
+    return italic ? QStringLiteral("color: %1; font-size: 11px; font-style: italic;").arg(hex)
+                  : QStringLiteral("color: %1; font-size: 11px;").arg(hex);
+}
+
 QString ui::common::theme_ui::inputErrorBorderStyleSheet(const QPalette& palette, const QString& selector) {
     const QString errHex = errorTextColor(palette).name(QColor::HexRgb);
     if (selector.isEmpty()) {
@@ -79,6 +85,20 @@ QString ui::common::theme_ui::tintedBadgeStyleSheet(const QPalette& palette, con
         .arg(accent.blue())
         .arg(bgAlpha)
         .arg(accent.name(QColor::HexRgb));
+}
+
+QString ui::common::theme_ui::tintedBannerStyleSheet(const QPalette& palette,
+                                                     const QString& objectName,
+                                                     const QColor& accent,
+                                                     bool strong) {
+    const int bgAlpha = (strong ? 24 : 20) + (isDarkPalette(palette) ? 12 : 0);
+    const int borderAlpha = strong ? 110 : 75;
+    return QStringLiteral(
+        "#%1 { background-color: rgba(%2, %3, %4, %5); border: 1px solid rgba(%2, %3, %4, %6); "
+        "border-radius: 4px; padding: 4px 8px; }")
+        .arg(objectName)
+        .arg(accent.red()).arg(accent.green()).arg(accent.blue())
+        .arg(bgAlpha).arg(borderAlpha);
 }
 
 QString ui::common::theme_ui::sectionCardStyleSheet(const QPalette& palette, const QString& objectName) {
