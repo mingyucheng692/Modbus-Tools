@@ -150,7 +150,7 @@ void ModbusTelemetryWidget::setupToolbar() {
 
     filterCombo_ = new QComboBox(toolbarWidget_);
     filterCombo_->setObjectName(QStringLiteral("telemetryFilterCombo"));
-    filterCombo_->addItems({tr("All"), tr("TX"), tr("RX"), tr("SYS"), tr("Err & Warn"), tr("Errors"), tr("Warnings")});
+    filterCombo_->addItems({tr("All"), tr("TX"), tr("RX"), tr("SYS"), tr("Err & Warn"), tr("Errors"), tr("Warn Only")});
     filterCombo_->setToolTip(tr("Filter traffic log by direction or event severity"));
     connect(filterCombo_, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &ModbusTelemetryWidget::onFilterChanged);
@@ -1079,7 +1079,7 @@ void ModbusTelemetryWidget::retranslateToolbarUi() {
     if (filterLabel_) filterLabel_->setText(tr("Filter:"));
     if (filterCombo_) {
         const int cur = filterCombo_->currentIndex();
-        const QStringList labels = {tr("All"), tr("TX"), tr("RX"), tr("SYS"), tr("Err & Warn"), tr("Errors"), tr("Warnings")};
+        const QStringList labels = {tr("All"), tr("TX"), tr("RX"), tr("SYS"), tr("Err & Warn"), tr("Errors"), tr("Warn Only")};
         for (int i = 0; i < labels.size() && i < filterCombo_->count(); ++i) {
             filterCombo_->setItemText(i, labels.at(i));
         }

@@ -42,7 +42,7 @@ Three transport modes are supported within a unified interface:
 ### Input Value Syntax
 - **Single Values**: Select the matching radix mode (`DEC`, `HEX`, or `BIN`) before entering values. Hex accepts `0x` prefix or `h`/`H` suffix; Binary accepts optional `0b` prefix (e.g., `1234`, `0x04D2`, `0b0000010011010010`).
 - **Batch Values**: Accepts sequences separated by spaces, commas (`,`), or semicolons (`;`) in the selected radix mode (e.g., `0x1000 0x2000 0x1194`).
-- **Address Mode**: Choose `Offset (0-based)` (PDU offset `0–65535`) or `PLC Address (1-based)` (PLC address `1–65536`, plus 5/6-digit Modicon notation such as `40001` / `400001`) in **Settings → Modbus Defaults**. The selected mode stays synchronized across the Modbus workbench, Frame Builder (`Address Base`), and Frame Analyzer.
+- **Address Base**: Choose `0-Based (Offset)` (PDU offset `0–65535`) or `1-Based (PLC Address)` (PLC address `1–65536`, plus 5/6-digit Modicon notation such as `40001` / `400001`) in **Settings → Modbus Defaults**. The selected mode stays synchronized across the Modbus workbench, Frame Builder, and Frame Analyzer.
 
 > [!WARNING]
 > **Physical Equipment Safety**: Write commands may directly modify register or coil states on connected devices. Target slave IDs, register addresses, and operational safety interlocks should be verified prior to dispatch.
@@ -56,7 +56,7 @@ Three transport modes are supported within a unified interface:
 ## 4. Cyclic Polling & Traffic Monitoring
 
 - **Cyclic Polling**: Configurable execution interval (ms). Consecutive errors escalate polling state (`Polling → Degraded → Escalated`); if the link remains unavailable past the 30 s recovery window, the session disconnects automatically. Request-level exponential backoff retries are configured separately under **Settings → Modbus Defaults** (disabled by default).
-- **Traffic Monitor**: Inspect live Rx/Tx frame streams with a unified **Filter** selector (`All`, `TX`, `RX`, `SYS`, `Err & Warn`, `Errors`, `Warnings`), a **Poll Frames** toggle with configurable sampling rate (default: 1 of every 10 polling cycles), **Auto-Scroll**, **Clear**, and **Export Log...** (CSV / JSON).
+- **Traffic Monitor**: Inspect live Rx/Tx frame streams with a unified **Filter** selector (`All`, `TX`, `RX`, `SYS`, `Err & Warn`, `Errors`, `Warn Only`), a **Poll Frames** toggle with configurable sampling rate (default: 1 of every 10 polling cycles), **Auto-Scroll**, **Clear**, and **Export Log...** (CSV / JSON).
 
 ---
 
@@ -137,7 +137,7 @@ Organized into tiered subpages under **Settings**:
 
 - **Language**: Dynamically switch between `Follow System`, English, Simplified Chinese (`简体中文`), and Traditional Chinese (`繁體中文`) without restarting.
 - **Theme**: Choose between Auto (follow OS appearance), Light, or Dark mode.
-- **Modbus Defaults**: Configure request timeout, retry toggle/count/interval, global **Address Mode** (`Offset (0-based)` / `PLC Address (1-based)`), and **Advanced** options (`Unresponsive Threshold` consecutive timeout cutoff, default `3`, `0 = disabled`; and `Poll Frame Sample Rate`, default `10`, `1 = log all`).
+- **Modbus Defaults**: Configure request timeout, retry toggle/count/interval, global **Address Base** (`0-Based (Offset)` / `1-Based (PLC Address)`), and **Advanced** options (`Unresponsive Threshold` consecutive timeout cutoff, default `3`, `0 = disabled`; and `Poll Frame Sample Rate`, default `10`, `1 = log all`).
 - **Diagnostics & Logs**: Switch runtime log level (`Debug` / `Info` / `Warning` / `Error`), open the log or config directory, and reset window layout.
 - **Disclaimer**: Review the read-only safety disclaimer.
 - **About & Updates**: Toggle automatic update checks, select the update channel (`Stable` / `Pre-release`; config values `stable` / `prerelease`), inspect in-page release notes, and apply updates via platform-specific guidance (Windows automatic installer, Linux terminal command, or macOS download page).

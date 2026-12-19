@@ -672,11 +672,11 @@ void SettingsPage::retranslateHomeAndModbus() {
     retryEnableRow_->setTitle(tr("Enable Retry"));
     retryCountRow_->setTitle(tr("Retry Count"));
     retryIntervalRow_->setTitle(tr("Retry Interval (ms)"));
-    addressBaseRow_->setTitle(tr("Address Mode"));
+    addressBaseRow_->setTitle(tr("Address Base"));
     {
         const QSignalBlocker blocker(addressBaseCombo_);
-        addressBaseCombo_->setItemText(0, tr("Offset (0-based)"));
-        addressBaseCombo_->setItemText(1, tr("PLC Address (1-based)"));
+        addressBaseCombo_->setItemText(0, tr("0-Based (Offset)"));
+        addressBaseCombo_->setItemText(1, tr("1-Based (PLC Address)"));
     }
     modbusAdvancedHeaderLabel_->setText(tr("Advanced"));
     unresponsiveThresholdRow_->setTitle(tr("Unresponsive Threshold"));

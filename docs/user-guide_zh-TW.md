@@ -42,7 +42,7 @@
 ### 輸入格式規範
 - **單值寫入**：請先切換至對應進位模式（`DEC` / `HEX` / `BIN`）後再輸入數值。十六進位支援 `0x` 前綴或 `h`/`H` 後綴，二進位支援可選 `0b` 前綴（如 `1234`、`0x04D2`、`0b0000010011010010`）。
 - **多值批次寫入**：在目前選取的進位模式下，支援空格、逗號 (`,`) 或分號 (`;`) 分隔的數值序列（例如 `0x1000 0x2000 0x1194`）。
-- **位址模式 (Address Mode)**：可在 **Settings → Modbus Defaults** 中切換 `Offset (0-based)`（PDU 偏移 `0–65535`）或 `PLC Address (1-based)`（PLC 位址 `1–65536`，並支援 5/6 位 Modicon 格式如 `40001` / `400001`），並在 Modbus 工作台、訊框建構器（`Address Base`）與訊框分析器之間保持同步。
+- **位址基準 (Address Base)**：可在 **Settings → Modbus Defaults** 中切換 `0-Based (Offset)`（PDU 偏移 `0–65535`）或 `1-Based (PLC Address)`（PLC 位址 `1–65536`，並支援 5/6 位 Modicon 格式如 `40001` / `400001`），並在 Modbus 工作台、訊框建構器與訊框分析器之間保持同步。
 
 > [!WARNING]
 > **實體設備風險**：寫線圈與寫暫存器操作可能直接修改所連接設備的暫存器或線圈狀態；下發前需核對目標從站 ID (Slave ID)、暫存器起始位址與系統安全連鎖狀態。
@@ -56,7 +56,7 @@
 ## 4. 週期輪詢與通訊流量監控
 
 - **週期性輪詢**：支援設定輪詢間隔（毫秒）。連續失敗時輪詢狀態依 `Polling → Degraded → Escalated` 升級；若鏈路在 30 s 故障恢復等待視窗內持續不可用，則自動中斷工作階段。單次請求的指數退避重試於 **Settings → Modbus Defaults** 中單獨設定（預設關閉）。
-- **流量監控器 (Traffic Monitor)**：透過統一的 **Filter** 下拉選單篩選方向或層級（`All` / `TX` / `RX` / `SYS` / `Err & Warn` / `Errors` / `Warnings`），支援 **Poll Frames** 取樣顯示開關（預設每 10 個輪詢週期記錄 1 次）、自動捲動、清空與日誌匯出（CSV / JSON）。
+- **流量監控器 (Traffic Monitor)**：透過統一的 **Filter** 下拉選單篩選方向或層級（`All` / `TX` / `RX` / `SYS` / `Err & Warn` / `Errors` / `Warn Only`），支援 **Poll Frames** 取樣顯示開關（預設每 10 個輪詢週期記錄 1 次）、自動捲動、清空與日誌匯出（CSV / JSON）。
 
 ---
 
@@ -137,7 +137,7 @@
 
 - **語言 (Language)**：支援跟隨系統 (`Follow System`)、英文 (English)、簡體中文與繁體中文即時切換，無須重新啟動應用程式。
 - **主題 (Theme)**：支援自動跟隨系統 (Auto)、淺色模式 (Light) 或深色模式 (Dark)。
-- **Modbus 預設參數 (Modbus Defaults)**：設定請求逾時、重試開關/次數/間隔、全域 **Address Mode**（`Offset (0-based)` / `PLC Address (1-based)`），以及 **Advanced** 項目（`Unresponsive Threshold` 連續逾時斷線門檻，預設 `3`、`0 = disabled`；`Poll Frame Sample Rate` 輪詢訊框取樣率，預設 `10`、`1 = log all`）。
+- **Modbus 預設參數 (Modbus Defaults)**：設定請求逾時、重試開關/次數/間隔、全域 **Address Base**（`0-Based (Offset)` / `1-Based (PLC Address)`），以及 **Advanced** 項目（`Unresponsive Threshold` 連續逾時斷線門檻，預設 `3`、`0 = disabled`；`Poll Frame Sample Rate` 輪詢訊框取樣率，預設 `10`、`1 = log all`）。
 - **診斷與日誌 (Diagnostics & Logs)**：切換日誌層級（`Debug` / `Info` / `Warning` / `Error`）、開啟日誌目錄或設定目錄，以及重設視窗版面配置。
 - **免責聲明 (Disclaimer)**：檢視唯讀安全免責聲明。
 - **關於與更新 (About & Updates)**：開關自動檢查更新、選擇更新通道（`Stable` / `Pre-release`，設定鍵值 `stable` / `prerelease`）、在頁面內檢視版本說明，並依平台提供更新方式（Windows 自動安裝程式 / Linux 終端機指令 / macOS 跳轉下載頁）。

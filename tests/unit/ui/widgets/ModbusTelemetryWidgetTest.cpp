@@ -507,7 +507,7 @@ TEST_F(ModbusTelemetryWidgetTest, FilterComboboxSeverityFiltering) {
     EXPECT_EQ(combo->itemText(3), QStringLiteral("SYS"));
     EXPECT_EQ(combo->itemText(4), QStringLiteral("Err & Warn"));
     EXPECT_EQ(combo->itemText(5), QStringLiteral("Errors"));
-    EXPECT_EQ(combo->itemText(6), QStringLiteral("Warnings"));
+    EXPECT_EQ(combo->itemText(6), QStringLiteral("Warn Only"));
 
     // 1. TX event
     TrafficEvent evTx;

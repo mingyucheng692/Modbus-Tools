@@ -72,18 +72,18 @@ QString value_formatter::buildDescriptionTooltip(const QVariant& value, const Da
 {
     QStringList lines;
     if (!meta.description.trimmed().isEmpty()) {
-        lines << QCoreApplication::translate("modbus::analyzer::value_formatter", "Description: %1")
+        lines << QCoreApplication::translate("ValueFormatter", "Description: %1")
                      .arg(meta.description.trimmed());
     }
     bool ok = false;
     const double raw = numericValueForDisplay(value, mode, &ok);
     if (ok && !std::isnan(raw) && !std::isinf(raw)) {
         const double scaled = raw * meta.scale;
-        lines << QCoreApplication::translate("modbus::analyzer::value_formatter", "Raw: %1")
+        lines << QCoreApplication::translate("ValueFormatter", "Raw: %1")
                      .arg(QString::number(raw, 'g', 12));
-        lines << QCoreApplication::translate("modbus::analyzer::value_formatter", "Scale: %1")
+        lines << QCoreApplication::translate("ValueFormatter", "Scale: %1")
                      .arg(QString::number(meta.scale, 'g', 12));
-        lines << QCoreApplication::translate("modbus::analyzer::value_formatter", "Scaled: %1")
+        lines << QCoreApplication::translate("ValueFormatter", "Scaled: %1")
                      .arg(QString::number(scaled, 'g', 12));
     }
     return lines.join('\n');
@@ -97,20 +97,20 @@ QString value_formatter::buildDescriptionTooltip(
 {
     QStringList lines;
     if (!meta.description.trimmed().isEmpty()) {
-        lines << QCoreApplication::translate("modbus::analyzer::value_formatter", "Description: %1")
+        lines << QCoreApplication::translate("ValueFormatter", "Description: %1")
                      .arg(meta.description.trimmed());
     }
     const auto decoded = modbus::codec::decodeRegister(rawBytes, type, order);
     if (decoded.isValid) {
-        lines << QCoreApplication::translate("modbus::analyzer::value_formatter", "Raw: %1")
+        lines << QCoreApplication::translate("ValueFormatter", "Raw: %1")
                      .arg(decoded.displayText);
-        lines << QCoreApplication::translate("modbus::analyzer::value_formatter", "Scale: %1")
+        lines << QCoreApplication::translate("ValueFormatter", "Scale: %1")
                      .arg(QString::number(meta.scale, 'g', 12));
         if (decoded.isNanOrInf) {
-            lines << QCoreApplication::translate("modbus::analyzer::value_formatter", "Scaled: %1")
+            lines << QCoreApplication::translate("ValueFormatter", "Scaled: %1")
                          .arg(decoded.displayText);
         } else {
-            lines << QCoreApplication::translate("modbus::analyzer::value_formatter", "Scaled: %1")
+            lines << QCoreApplication::translate("ValueFormatter", "Scaled: %1")
                          .arg(formatEngineeringValue(decoded, meta.scale, type));
         }
     }

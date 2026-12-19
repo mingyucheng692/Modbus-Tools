@@ -42,7 +42,7 @@
 ### 输入格式规范
 - **单值写入**：请先切换至对应进制模式（`DEC` / `HEX` / `BIN`）后再输入数值。十六进制支持 `0x` 前缀或 `h`/`H` 后缀，二进制支持可选 `0b` 前缀（如 `1234`、`0x04D2`、`0b0000010011010010`）。
 - **多值批量写入**：在当前选中的进制模式下，支持空格、逗号 (`,`) 或分号 (`;`) 分隔的数值序列（例如 `0x1000 0x2000 0x1194`）。
-- **地址模式 (Address Mode)**：可在 **Settings → Modbus Defaults** 中切换 `Offset (0-based)`（PDU 偏移 `0–65535`）或 `PLC Address (1-based)`（PLC 地址 `1–65536`，并支持 5/6 位 Modicon 格式如 `40001` / `400001`），并在 Modbus 工作台、报文构造器（`Address Base`）与报文分析器之间保持同步。
+- **地址基准 (Address Base)**：可在 **Settings → Modbus Defaults** 中切换 `0-Based (Offset)`（PDU 偏移 `0–65535`）或 `1-Based (PLC Address)`（PLC 地址 `1–65536`，并支持 5/6 位 Modicon 格式如 `40001` / `400001`），并在 Modbus 工作台、报文构造器与报文分析器之间保持同步。
 
 > [!WARNING]
 > **物理设备风险**：写线圈与写寄存器操作可能直接修改所连接设备的寄存器或线圈状态；下发前需核对目标从站 ID (Slave ID)、寄存器起始地址与系统安全联锁状态。
@@ -56,7 +56,7 @@
 ## 4. 周期轮询与通信流量监控
 
 - **周期性轮询**：支持配置轮询间隔（毫秒）。连续失败时轮询状态按 `Polling → Degraded → Escalated` 升级；若链路在 30 s 故障恢复等待窗口内持续不可用，则自动断开会话。单次请求的指数退避重试在 **Settings → Modbus Defaults** 中单独配置（默认关闭）。
-- **流量监控器 (Traffic Monitor)**：通过统一的 **Filter** 下拉框筛选方向或级别（`All` / `TX` / `RX` / `SYS` / `Err & Warn` / `Errors` / `Warnings`），支持 **Poll Frames** 采样显示开关（默认每 10 个轮询周期记录 1 次）、自动滚动、清空与日志导出（CSV / JSON）。
+- **流量监控器 (Traffic Monitor)**：通过统一的 **Filter** 下拉框筛选方向或级别（`All` / `TX` / `RX` / `SYS` / `Err & Warn` / `Errors` / `Warn Only`），支持 **Poll Frames** 采样显示开关（默认每 10 个轮询周期记录 1 次）、自动滚动、清空与日志导出（CSV / JSON）。
 
 ---
 
@@ -137,7 +137,7 @@
 
 - **语言 (Language)**：支持跟随系统 (`Follow System`)、英文 (English)、简体中文与繁体中文即时切换，无须重启应用。
 - **主题 (Theme)**：支持自动跟随系统 (Auto)、浅色模式 (Light) 或深色模式 (Dark)。
-- **Modbus 默认参数 (Modbus Defaults)**：配置请求超时、重试开关/次数/间隔、全局 **Address Mode**（`Offset (0-based)` / `PLC Address (1-based)`），以及 **Advanced** 项（`Unresponsive Threshold` 连续超时断连阈值，默认 `3`、`0 = disabled`；`Poll Frame Sample Rate` 轮询帧采样率，默认 `10`、`1 = log all`）。
+- **Modbus 默认参数 (Modbus Defaults)**：配置请求超时、重试开关/次数/间隔、全局 **Address Base**（`0-Based (Offset)` / `1-Based (PLC Address)`），以及 **Advanced** 项（`Unresponsive Threshold` 连续超时断连阈值，默认 `3`、`0 = disabled`；`Poll Frame Sample Rate` 轮询帧采样率，默认 `10`、`1 = log all`）。
 - **诊断与日志 (Diagnostics & Logs)**：切换日志级别（`Debug` / `Info` / `Warning` / `Error`）、打开日志目录或配置目录，以及重置窗口布局。
 - **免责声明 (Disclaimer)**：查看只读安全免责声明。
 - **关于与更新 (About & Updates)**：开关自动检查更新、选择更新通道（`Stable` / `Pre-release`，配置键值 `stable` / `prerelease`）、在页面内查看版本说明，并按平台提供更新方式（Windows 自动安装器 / Linux 终端命令 / macOS 跳转下载页）。

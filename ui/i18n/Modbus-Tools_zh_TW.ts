@@ -607,6 +607,31 @@
             <source>&lt;Incomplete: requires %1 registers (%2 bytes), available: %3 (%4 bytes)&gt;</source>
             <translation>&lt;資料不完整：需要 %1 個暫存器 (%2 位元組)，可用：%3 個 (%4 位元組)&gt;</translation>
         </message>
+        <message>
+            <location filename="../../core/analyzer/ValueFormatter.cpp" line="75" />
+            <location filename="../../core/analyzer/ValueFormatter.cpp" line="100" />
+            <source>Description: %1</source>
+            <translation>Description: %1</translation>
+        </message>
+        <message>
+            <location filename="../../core/analyzer/ValueFormatter.cpp" line="82" />
+            <location filename="../../core/analyzer/ValueFormatter.cpp" line="105" />
+            <source>Raw: %1</source>
+            <translation>Raw: %1</translation>
+        </message>
+        <message>
+            <location filename="../../core/analyzer/ValueFormatter.cpp" line="84" />
+            <location filename="../../core/analyzer/ValueFormatter.cpp" line="107" />
+            <source>Scale: %1</source>
+            <translation>Scale: %1</translation>
+        </message>
+        <message>
+            <location filename="../../core/analyzer/ValueFormatter.cpp" line="86" />
+            <location filename="../../core/analyzer/ValueFormatter.cpp" line="110" />
+            <location filename="../../core/analyzer/ValueFormatter.cpp" line="113" />
+            <source>Scaled: %1</source>
+            <translation>Scaled: %1</translation>
+        </message>
     </context>
     <context>
         <name>core::update::UpdateCommandTemplate</name>
@@ -735,34 +760,6 @@
             <location filename="../../infra/logging/Logger.cpp" line="114" />
             <source>Log file is not writable: %1</source>
             <translation>日誌檔案不可寫入：%1</translation>
-        </message>
-    </context>
-    <context>
-        <name>modbus::analyzer::value_formatter</name>
-        <message>
-            <location filename="../../core/analyzer/ValueFormatter.cpp" line="73" />
-            <location filename="../../core/analyzer/ValueFormatter.cpp" line="98" />
-            <source>Description: %1</source>
-            <translation>Description: %1</translation>
-        </message>
-        <message>
-            <location filename="../../core/analyzer/ValueFormatter.cpp" line="80" />
-            <location filename="../../core/analyzer/ValueFormatter.cpp" line="103" />
-            <source>Raw: %1</source>
-            <translation>Raw: %1</translation>
-        </message>
-        <message>
-            <location filename="../../core/analyzer/ValueFormatter.cpp" line="82" />
-            <location filename="../../core/analyzer/ValueFormatter.cpp" line="105" />
-            <source>Scale: %1</source>
-            <translation>Scale: %1</translation>
-        </message>
-        <message>
-            <location filename="../../core/analyzer/ValueFormatter.cpp" line="84" />
-            <location filename="../../core/analyzer/ValueFormatter.cpp" line="108" />
-            <location filename="../../core/analyzer/ValueFormatter.cpp" line="111" />
-            <source>Scaled: %1</source>
-            <translation>Scaled: %1</translation>
         </message>
     </context>
     <context>
@@ -4687,7 +4684,7 @@ You are solely responsible for all operations.</source>
         <message>
             <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="106" />
             <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="1104" />
-            <source>Warnings</source>
+            <source>Warn Only</source>
             <translation>僅警告</translation>
         </message>
         <message>
@@ -5679,18 +5676,18 @@ You are solely responsible for all operations.</source>
         </message>
         <message>
             <location filename="../views/settings/SettingsPage.cpp" line="628" />
-            <source>Address Mode</source>
-            <translation>位址模式</translation>
+            <source>Address Base</source>
+            <translation>位址基準</translation>
         </message>
         <message>
             <location filename="../views/settings/SettingsPage.cpp" line="631" />
-            <source>Offset (0-based)</source>
-            <translation>偏移量 (從 0 開始)</translation>
+            <source>0-Based (Offset)</source>
+            <translation>0-Based (偏移位址)</translation>
         </message>
         <message>
             <location filename="../views/settings/SettingsPage.cpp" line="632" />
-            <source>PLC Address (1-based)</source>
-            <translation>PLC 位址 (從 1 開始)</translation>
+            <source>1-Based (PLC Address)</source>
+            <translation>1-Based (PLC 位址)</translation>
         </message>
         <message>
             <location filename="../views/settings/SettingsPage.cpp" line="635" />

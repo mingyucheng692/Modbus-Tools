@@ -43,9 +43,9 @@ When translating or authoring UI and documentation strings, apply this order:
 
 | English (`EN`) | `zh-CN` | `zh-TW` | Notes |
 | :--- | :--- | :--- | :--- |
-| Address Base | 地址基准 | 位址基準 | Unify Settings `Address Mode` to `Address Base` in a follow-up UI PR. |
-| Offset (0-Based) | 0-Based (偏移地址) | 0-Based (偏移位址) | UI `SettingsPage` source currently uses lowercase `0-based`; Workbench pinned to `0-Based (偏移寻址)` by `I18nWidgetTest`; migrate together. |
-| PLC Address (1-Based) | 1-Based (PLC 地址) | 1-Based (PLC 位址) | UI `SettingsPage` source currently uses lowercase `1-based`; Workbench pinned to `1-Based (常规寻址)` by `I18nWidgetTest`; migrate together. |
+| Address Base | 地址基准 | 位址基準 | — |
+| Offset (0-Based) | 0-Based (偏移地址) | 0-Based (偏移位址) | Settings uses `0-Based (Offset)`; Workbench currently pinned to `0-Based (偏移寻址)` by `I18nWidgetTest`; unify in PR-C. |
+| PLC Address (1-Based) | 1-Based (PLC 地址) | 1-Based (PLC 位址) | Settings uses `1-Based (PLC Address)`; Workbench currently pinned to `1-Based (常规寻址)` by `I18nWidgetTest`; unify in PR-C. |
 | Byte / Word Order | 字节/字序 | 位元組/字組序 | Compact label `Order:` uses `字节序:` / `位元組序:`; avoid `端序:`. |
 | Decimal | 十进制 | 十進位 | Avoid `十進制` in `zh-TW`. |
 | Hexadecimal / Hex / HEX | 十六进制 / `HEX` | 十六進位 / `HEX` | Avoid `16进制`. |
@@ -114,7 +114,7 @@ High-frequency terms whose regional conventions diverge sharply between `zh-CN` 
 | Connection failed | 连接失败 | 連線失敗 | Avoid `連接失敗` in `zh-TW`. |
 | All / TX / RX / SYS | 全部 / TX / RX / SYS | 全部 / TX / RX / SYS | Keep `TX`/`RX`/`SYS` tokens untranslated in filters. |
 | Err & Warn | 错误与警告 | 錯誤與警告 | — |
-| Warnings (filter) | 仅警告 | 僅警告 | Keep distinct from diagnostic count label `警告` (split `<source>` in a future UI PR). |
+| Warn Only (filter) | 仅警告 | 僅警告 | Split from diagnostic count label `Warnings` (`警告`); concise label matches `Err & Warn` width. |
 
 ## Standard Modbus Exception Codes
 
@@ -146,11 +146,8 @@ High-frequency terms whose regional conventions diverge sharply between `zh-CN` 
 ## Pending Code / i18n Follow-Ups
 
 - Consolidate duplicate protocol field descriptions shared by `FrameAnalyzerView` and `FrameProjection`, and duplicate exception names shared by `ModbusFrameParser` and `ModbusPagePresenter`.
-- Merge `ValueFormatter`'s split translation contexts (`"modbus::analyzer::value_formatter"` vs `"ValueFormatter"`).
-- Migrate `SettingsPage` (`Address Mode`) and `ModbusWorkbenchWidget` (`0-Based (偏移寻址)` / `1-Based (常规寻址)`) together with `I18nWidgetTest.cpp` to `Address Base`.
-- Split filter label `Warnings` (`仅警告` / `僅警告`) into a distinct `<source>` (e.g., `Warnings Only`).
 - Unify `Poll Frames` in `.ts` (currently `轮询采样帧` / `輪詢採樣幀`, containing disallowed `幀` in `zh-TW`) to `轮询帧` / `輪詢訊框`.
-- Reconcile the three diverging `0-Based` / `1-Based` translations across Workbench (`0-Based (偏移寻址)`), Frame Builder (`0 基准`), and Settings (`偏移量 (从 0 开始)`), and normalize `0-based`/`1-based` casing in `SettingsPage`.
+- Reconcile the diverging `0-Based` / `1-Based` translations across Workbench (`0-Based (偏移寻址)`), Frame Builder (`0 基准`), and Settings (`0-Based (偏移地址)`).
 - Unify `Frame Analyzer` `.ts` strings (currently mixing `报文分析`, `帧分析器`, and `訊框分析器`).
 - Sync `.ts` entries with the updated localized `glossary.md` terms (`zh-TW`: `訊框建構器`, `交易 ID`, `協定 ID`, `非正規化數`, `裝置`, `歷史紀錄`, `門檻`, `否定應答`, `二進位`/`十進位`, `酬載`, `清空`; `zh-CN`: `从站 ID`, `单元 ID`, `事务 ID`, `协议 ID`, `否定应答`, `存储器奇偶校验错误`).
 - Decide localization policy (translated vs English-only structured log text) for remaining `core/` diagnostics (`ModbusFrameParser`, `RequestValidator`, `ModbusProtocolChecks`, `UpdateManager`, `ConnectionManager`, `ModbusPduBuilder`).
