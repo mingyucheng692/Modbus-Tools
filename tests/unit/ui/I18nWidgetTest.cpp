@@ -265,8 +265,8 @@ TEST(I18nWidgets, ModbusWorkbenchWidgetRetranslate)
     EXPECT_EQ(fcCombo->itemData(0, Qt::ToolTipRole).toString(), QStringLiteral("0x01 Read Coils"));
     EXPECT_EQ(fcCombo->itemData(2, Qt::ToolTipRole).toString(), QStringLiteral("0x03 Read Holding Registers"));
 
-    EXPECT_EQ(addrBaseCombo->itemText(0), QStringLiteral("0-Based (偏移寻址)"));
-    EXPECT_EQ(addrBaseCombo->itemText(1), QStringLiteral("1-Based (常规寻址)"));
+    EXPECT_EQ(addrBaseCombo->itemText(0), QStringLiteral("0-Based"));
+    EXPECT_EQ(addrBaseCombo->itemText(1), QStringLiteral("1-Based"));
 }
 
 TEST(I18nWidgets, ModbusPage_RetranslateProtocolLabel)

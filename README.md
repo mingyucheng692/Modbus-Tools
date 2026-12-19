@@ -49,7 +49,7 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 ```
 
-Specify `-DCMAKE_PREFIX_PATH=<Qt install dir>` if Qt is not discoverable by CMake.
+`-DCMAKE_PREFIX_PATH=<Qt install dir>` supplies the Qt path when CMake does not auto-discover it.
 For generator selection (including Windows Ninja `Release` builds requiring `MODBUS_TOOLS_UPDATER_SHA256`), running the test suite, AddressSanitizer, and static analysis, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Operational Boundaries & Safety

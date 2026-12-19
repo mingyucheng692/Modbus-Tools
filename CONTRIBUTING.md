@@ -6,9 +6,9 @@ Engineering workflows, build setup, testing, CI gates, and architectural invaria
 
 ## Contribution Workflow
 
-1. **Issue First**: Open a GitHub Issue before large architectural changes, new protocol features, or major refactorings.
+1. **Issue First**: Large architectural changes, new protocol features, and major refactorings start with a GitHub Issue.
 2. **Atomic Pull Requests**: Each pull request targets a single logical change, keeping refactorings separate from features and bug fixes.
-3. **Commit Messages & DCO**: Follow [Conventional Commits](https://www.conventionalcommits.org/) with a DCO sign-off (`-s`):
+3. **Commit Messages & DCO**: Commits use [Conventional Commits](https://www.conventionalcommits.org/) with a DCO sign-off (`-s`):
    ```bash
    git commit -s -m "feat(modbus): add support for custom parity validation"
    ```
@@ -75,7 +75,7 @@ cmake --build build_release --target release_bundle --parallel
 ```
 
 > [!NOTE]
-> **Windows Single-Config Release Gate**: Windows `Release` configures require a non-empty `MODBUS_TOOLS_UPDATER_SHA256` (enforced by `CMakeLists.txt`). Use the two-stage flow mirrored in `.github/workflows/release.yml`: build `updater` first, compute its SHA256 hex digest, reconfigure with `-DMODBUS_TOOLS_UPDATER_SHA256=<hash>`, then build `release_bundle`.
+> **Windows Single-Config Release Gate**: Windows `Release` configures require a non-empty `MODBUS_TOOLS_UPDATER_SHA256` (enforced by `CMakeLists.txt`). `.github/workflows/release.yml` uses a two-stage flow: build `updater` first, compute its SHA256 hex digest, reconfigure with `-DMODBUS_TOOLS_UPDATER_SHA256=<hash>`, then build `release_bundle`.
 
 Multi-config generators (`Visual Studio 17 2022`):
 
@@ -140,7 +140,7 @@ git clang-format origin/main
 ```
 
 ### Clang-Tidy Analysis
-Mirror the CI job: Linux, `RelWithDebInfo`, and the `core` and `infra` targets.
+CI job configuration: Linux, `RelWithDebInfo`, targets `core` and `infra`.
 
 ```bash
 cmake -S . -B build_tidy -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \

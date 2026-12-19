@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <!DOCTYPE TS>
 <TS version="2.1" language="zh_TW">
     <context>
@@ -37,7 +37,7 @@
         <message>
             <location filename="../../core/modbus/parser/ModbusFrameParser.cpp" line="38" />
             <source>Server Device Failure</source>
-            <translation>從站設備故障</translation>
+            <translation>從站裝置故障</translation>
         </message>
         <message>
             <location filename="../../core/modbus/parser/ModbusFrameParser.cpp" line="40" />
@@ -47,12 +47,12 @@
         <message>
             <location filename="../../core/modbus/parser/ModbusFrameParser.cpp" line="42" />
             <source>Server Device Busy</source>
-            <translation>從站設備忙碌</translation>
+            <translation>從站裝置忙碌</translation>
         </message>
         <message>
             <location filename="../../core/modbus/parser/ModbusFrameParser.cpp" line="44" />
             <source>Negative Acknowledge</source>
-            <translation>否認應答</translation>
+            <translation>否定應答</translation>
         </message>
         <message>
             <location filename="../../core/modbus/parser/ModbusFrameParser.cpp" line="46" />
@@ -67,7 +67,7 @@
         <message>
             <location filename="../../core/modbus/parser/ModbusFrameParser.cpp" line="50" />
             <source>Gateway Target Device Failed To Respond</source>
-            <translation>閘道目標設備未回應</translation>
+            <translation>閘道目標裝置未回應</translation>
         </message>
         <message>
             <location filename="../../core/modbus/parser/ModbusFrameParser.cpp" line="52" />
@@ -471,7 +471,7 @@
         <message>
             <location filename="../application/modbus/RequestSubmissionService.cpp" line="125" />
             <source>FC 05 write data payload must be exactly 2 bytes</source>
-            <translation>FC 05 寫入負載必須嚴格為 2 位元組</translation>
+            <translation>FC 05 寫入酬載必須嚴格為 2 位元組</translation>
         </message>
         <message>
             <location filename="../application/modbus/RequestSubmissionService.cpp" line="131" />
@@ -481,32 +481,32 @@
         <message>
             <location filename="../application/modbus/RequestSubmissionService.cpp" line="136" />
             <source>FC 06 write data payload must be exactly 2 bytes</source>
-            <translation>FC 06 寫入負載必須嚴格為 2 位元組</translation>
+            <translation>FC 06 寫入酬載必須嚴格為 2 位元組</translation>
         </message>
         <message>
             <location filename="../application/modbus/RequestSubmissionService.cpp" line="142" />
             <source>FC 0F write coils payload size (%1) does not match expected (%2) bytes</source>
-            <translation>FC 0F 寫入多線圈負載長度 (%1) 與預期 (%2) 位元組不符</translation>
+            <translation>FC 0F 寫入多線圈酬載長度 (%1) 與預期 (%2) 位元組不符</translation>
         </message>
         <message>
             <location filename="../application/modbus/RequestSubmissionService.cpp" line="149" />
             <source>FC 10 write registers payload size (%1) does not match expected (%2) bytes</source>
-            <translation>FC 10 寫入多暫存器負載長度 (%1) 與預期 (%2) 位元組不符</translation>
+            <translation>FC 10 寫入多暫存器酬載長度 (%1) 與預期 (%2) 位元組不符</translation>
         </message>
         <message>
             <location filename="../application/modbus/RequestSubmissionService.cpp" line="160" />
             <source>Wire PDU length (%1 bytes) exceeds maximum %2 bytes</source>
-            <translation>報文 PDU 長度（%1 位元組）超過最大限制 %2 位元組</translation>
+            <translation>訊框 PDU 長度（%1 位元組）超過最大限制 %2 位元組</translation>
         </message>
         <message>
             <location filename="../application/modbus/RequestSubmissionService.cpp" line="170" />
             <source>Raw data cannot be empty</source>
-            <translation>原始報文不能為空</translation>
+            <translation>原始資料不能為空</translation>
         </message>
         <message>
             <location filename="../application/modbus/RequestSubmissionService.cpp" line="174" />
             <source>Raw frame exceeds maximum size (%1 bytes)</source>
-            <translation>原始幀超過最大長度限制（%1 位元組）</translation>
+            <translation>原始訊框超過最大長度限制（%1 位元組）</translation>
         </message>
     </context>
     <context>
@@ -560,22 +560,22 @@
         <message>
             <location filename="../../core/analyzer/ValueFormatter.cpp" line="169" />
             <source>No Modbus frame payload</source>
-            <translation>無 Modbus 封包負載</translation>
+            <translation>無 Modbus 封包酬載</translation>
         </message>
         <message>
             <location filename="../../core/analyzer/ValueFormatter.cpp" line="175" />
             <source>Exception response contains no register data payload</source>
-            <translation>異常回應不含暫存器資料負載</translation>
+            <translation>異常回應不含暫存器資料酬載</translation>
         </message>
         <message>
             <location filename="../../core/analyzer/ValueFormatter.cpp" line="185" />
             <source>Read request frame contains no register data payload</source>
-            <translation>讀取請求訊框不含暫存器資料負載</translation>
+            <translation>讀取請求訊框不含暫存器資料酬載</translation>
         </message>
         <message>
             <location filename="../../core/analyzer/ValueFormatter.cpp" line="193" />
             <source>Write confirmation echo contains no register data payload</source>
-            <translation>寫入確認回顯訊框不含暫存器資料負載</translation>
+            <translation>寫入確認回顯訊框不含暫存器資料酬載</translation>
         </message>
         <message>
             <location filename="../../core/analyzer/ValueFormatter.cpp" line="203" />
@@ -590,7 +590,7 @@
         <message>
             <location filename="../../core/analyzer/ValueFormatter.cpp" line="252" />
             <source>No Modbus register payload</source>
-            <translation>無 Modbus 暫存器負載</translation>
+            <translation>無 Modbus 暫存器酬載</translation>
         </message>
         <message>
             <location filename="../../core/analyzer/ValueFormatter.cpp" line="265" />
@@ -931,13 +931,13 @@
             <location filename="../MainWindow.cpp" line="203" />
             <location filename="../MainWindow.cpp" line="463" />
             <source>Analyzer</source>
-            <translation>報文分析</translation>
+            <translation>訊框分析器</translation>
         </message>
         <message>
             <location filename="../MainWindow.cpp" line="205" />
             <location filename="../MainWindow.cpp" line="470" />
             <source>Modbus Frame Analyzer</source>
-            <translation>Modbus 報文分析</translation>
+            <translation>Modbus 訊框分析器</translation>
         </message>
         <message>
             <location filename="../MainWindow.cpp" line="405" />
@@ -1160,7 +1160,7 @@
         <message>
             <location filename="../application/modbus/ModbusPagePresenter.cpp" line="582" />
             <source>Invalid response frame</source>
-            <translation>無效的回應幀</translation>
+            <translation>無效的回應訊框</translation>
         </message>
         <message>
             <location filename="../application/modbus/ModbusPagePresenter.cpp" line="584" />
@@ -1223,7 +1223,7 @@
         </message>
         <message>
             <source>Error: Invalid raw frame format</source>
-            <translation>錯誤：無效的原始幀格式</translation>
+            <translation>錯誤：無效的原始訊框格式</translation>
         </message>
         <message>
             <source>Illegal Function</source>
@@ -1239,7 +1239,7 @@
         </message>
         <message>
             <source>Server Device Failure</source>
-            <translation>從站設備故障</translation>
+            <translation>從站裝置故障</translation>
         </message>
         <message>
             <source>Acknowledge</source>
@@ -1247,11 +1247,11 @@
         </message>
         <message>
             <source>Server Device Busy</source>
-            <translation>從站設備忙碌</translation>
+            <translation>從站裝置忙碌</translation>
         </message>
         <message>
             <source>Negative Acknowledge</source>
-            <translation>否認應答</translation>
+            <translation>否定應答</translation>
         </message>
         <message>
             <source>Memory Parity Error</source>
@@ -1263,7 +1263,7 @@
         </message>
         <message>
             <source>Gateway Target Device Failed To Respond</source>
-            <translation>閘道目標設備未回應</translation>
+            <translation>閘道目標裝置未回應</translation>
         </message>
         <message>
             <source>Unknown Exception</source>
@@ -1430,7 +1430,7 @@
         <message>
             <location filename="../application/modbus/TrafficLogController.cpp" line="170" />
             <source> (poll frames: %1 shown, %2 skipped)</source>
-            <translation>（輪詢採樣幀：已顯示 %1，已省略 %2）</translation>
+            <translation>（輪詢訊框：已顯示 %1，已省略 %2）</translation>
         </message>
         <message>
             <location filename="../application/modbus/TrafficLogController.cpp" line="183" />
@@ -1572,7 +1572,7 @@
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="174" />
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="1129" />
             <source>Frame Input</source>
-            <translation>報文輸入</translation>
+            <translation>訊框輸入</translation>
         </message>
         <message>
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="180" />
@@ -1741,13 +1741,13 @@
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="476" />
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="1207" />
             <source>History</source>
-            <translation>歷史記錄</translation>
+            <translation>歷史紀錄</translation>
         </message>
         <message>
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="428" />
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="1221" />
             <source>Clear History</source>
-            <translation>清除歷史</translation>
+            <translation>清空歷史紀錄</translation>
         </message>
         <message>
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="654" />
@@ -1817,7 +1817,7 @@
         <message>
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="193" />
             <source>Start Address (for Response)</source>
-            <translation>起始位址（用於回應幀解析）</translation>
+            <translation>起始位址（用於回應訊框解析）</translation>
         </message>
         <message>
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="207" />
@@ -1951,7 +1951,7 @@
         <message>
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="476" />
             <source>History ◂</source>
-            <translation>歷史記錄 ◂</translation>
+            <translation>歷史紀錄 ◂</translation>
         </message>
         <message>
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="612" />
@@ -1999,12 +1999,12 @@
         <message>
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="806" />
             <source>Transaction ID</source>
-            <translation>交易識別碼</translation>
+            <translation>交易 ID</translation>
         </message>
         <message>
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="809" />
             <source>Protocol ID</source>
-            <translation>協定識別碼</translation>
+            <translation>協定 ID</translation>
         </message>
         <message>
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="812" />
@@ -2107,7 +2107,7 @@
         <message>
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="811" />
             <source>Modbus TCP protocol identifier</source>
-            <translation>Modbus TCP 協定識別碼</translation>
+            <translation>Modbus TCP 協定 ID</translation>
         </message>
         <message>
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="814" />
@@ -2281,11 +2281,11 @@
         </message>
         <message>
             <source>Hide History (Ctrl+H)</source>
-            <translation>隱藏歷史記錄 (Ctrl+H)</translation>
+            <translation>隱藏歷史紀錄 (Ctrl+H)</translation>
         </message>
         <message>
             <source>Show History (Ctrl+H)</source>
-            <translation>顯示歷史記錄 (Ctrl+H)</translation>
+            <translation>顯示歷史紀錄 (Ctrl+H)</translation>
         </message>
         <message>
             <source>ID %1</source>
@@ -2297,7 +2297,7 @@
         </message>
         <message>
             <source>Protocol frame structure is unavailable in Live Mode</source>
-            <translation>即時聯動模式下通訊協定幀結構不可用</translation>
+            <translation>即時聯動模式下通訊協定訊框結構不可用</translation>
         </message>
     </context>
     <context>
@@ -2360,7 +2360,7 @@
         </message>
         <message>
             <source>Transaction ID</source>
-            <translation>交易識別碼</translation>
+            <translation>交易 ID</translation>
         </message>
         <message>
             <source>Request/response correlation ID</source>
@@ -2368,11 +2368,11 @@
         </message>
         <message>
             <source>Protocol ID</source>
-            <translation>協定識別碼</translation>
+            <translation>協定 ID</translation>
         </message>
         <message>
             <source>Modbus TCP protocol identifier</source>
-            <translation>Modbus TCP 協定識別碼</translation>
+            <translation>Modbus TCP 協定 ID</translation>
         </message>
         <message>
             <source>Length</source>
@@ -2726,7 +2726,7 @@
             <location filename="../views/converter/Ieee754ConverterWidget.cpp" line="237" />
             <location filename="../views/converter/Ieee754ConverterWidget.cpp" line="299" />
             <source>IEEE 754 Binary Bitfield Breakdown</source>
-            <translation>IEEE 754 二進制位元欄位剖析</translation>
+            <translation>IEEE 754 二進位位元欄位剖析</translation>
         </message>
         <message>
             <location filename="../views/converter/Ieee754ConverterWidget.cpp" line="295" />
@@ -2805,7 +2805,7 @@
         </message>
         <message>
             <source>Subnormal</source>
-            <translation>非規格化數 (Subnormal)</translation>
+            <translation>非正規化數 (Subnormal)</translation>
         </message>
         <message>
             <source>Zero</source>
@@ -2969,7 +2969,7 @@
         <message>
             <location filename="../views/converter/Ieee754ConverterWidget.cpp" line="770" />
             <source>Exp [Bits 30-23]: 0 (Subnormal, 2^-126)</source>
-            <translation>階碼 [Bits 30-23]: 0 (非規格化數, 2^-126)</translation>
+            <translation>階碼 [Bits 30-23]: 0 (非正規化數, 2^-126)</translation>
         </message>
         <message>
             <location filename="../views/converter/Ieee754ConverterWidget.cpp" line="772" />
@@ -3021,7 +3021,7 @@
         <message>
             <location filename="../views/converter/Ieee754ConverterWidget.cpp" line="820" />
             <source>Exp [Bits 62-52]: 0 (Subnormal, 2^-1022)</source>
-            <translation>階碼 [Bits 62-52]: 0 (非規格化數, 2^-1022)</translation>
+            <translation>階碼 [Bits 62-52]: 0 (非正規化數, 2^-1022)</translation>
         </message>
         <message>
             <location filename="../views/converter/Ieee754ConverterWidget.cpp" line="822" />
@@ -3110,7 +3110,7 @@
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="218" />
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="410" />
             <source>Frame Parameters</source>
-            <translation>報文參數</translation>
+            <translation>訊框參數</translation>
         </message>
         <message>
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="224" />
@@ -3122,7 +3122,7 @@
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="232" />
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="488" />
             <source>Slave ID:</source>
-            <translation>從機位址:</translation>
+            <translation>從站 ID:</translation>
         </message>
         <message>
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="235" />
@@ -3144,11 +3144,11 @@
         </message>
         <message>
             <source>0-Based</source>
-            <translation>0 基準</translation>
+            <translation>0-Based</translation>
         </message>
         <message>
             <source>1-Based</source>
-            <translation>1 基準</translation>
+            <translation>1-Based</translation>
         </message>
         <message>
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="263" />
@@ -3210,13 +3210,13 @@
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="304" />
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="419" />
             <source>Generated Frame</source>
-            <translation>生成報文</translation>
+            <translation>產生訊框</translation>
         </message>
         <message>
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="311" />
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="420" />
             <source>Full Frame Hex:</source>
-            <translation>完整報文 Hex:</translation>
+            <translation>完整訊框 Hex:</translation>
         </message>
         <message>
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="330" />
@@ -3292,7 +3292,7 @@
         <message>
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="488" />
             <source>Unit ID:</source>
-            <translation>單元識別碼:</translation>
+            <translation>單元 ID:</translation>
         </message>
         <message>
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="491" />
@@ -3346,7 +3346,7 @@
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="642" />
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="772" />
             <source>Device address %1 (0x%2)</source>
-            <translation>設備位址 %1 (0x%2)</translation>
+            <translation>裝置位址 %1 (0x%2)</translation>
         </message>
         <message>
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="645" />
@@ -3475,7 +3475,7 @@
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="688" />
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="759" />
             <source>Write Payload</source>
-            <translation>寫入負載</translation>
+            <translation>寫入酬載</translation>
         </message>
         <message>
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="690" />
@@ -3496,17 +3496,17 @@
         <message>
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="701" />
             <source>Transaction ID</source>
-            <translation>交易識別碼</translation>
+            <translation>交易 ID</translation>
         </message>
         <message>
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="703" />
             <source>Transaction Identifier (0x0000)</source>
-            <translation>事務識別碼 (0x0000)</translation>
+            <translation>交易 ID (0x0000)</translation>
         </message>
         <message>
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="704" />
             <source>Protocol ID</source>
-            <translation>協定識別碼</translation>
+            <translation>協定 ID</translation>
         </message>
         <message>
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="706" />
@@ -3526,7 +3526,7 @@
         <message>
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="713" />
             <source>Unit identifier %1 (0x%2)</source>
-            <translation>單元識別碼 %1 (0x%2)</translation>
+            <translation>單元 ID %1 (0x%2)</translation>
         </message>
         <message>
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="766" />
@@ -3541,7 +3541,7 @@
         <message>
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="790" />
             <source>PDU Payload</source>
-            <translation>PDU 負載</translation>
+            <translation>PDU 酬載</translation>
         </message>
         <message>
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="792" />
@@ -3720,7 +3720,7 @@
             <location filename="../views/tools/UtilitiesView.cpp" line="31" />
             <location filename="../views/tools/UtilitiesView.cpp" line="49" />
             <source>Frame Builder</source>
-            <translation>報文建構器</translation>
+            <translation>訊框建構器</translation>
         </message>
     </context>
     <context>
@@ -4276,7 +4276,7 @@ You are solely responsible for all operations.</source>
         <message>
             <location filename="../widgets/GenericInputWidget.cpp" line="668" />
             <source>History</source>
-            <translation>歷史記錄</translation>
+            <translation>歷史紀錄</translation>
         </message>
         <message>
             <location filename="../widgets/GenericInputWidget.cpp" line="671" />
@@ -4306,7 +4306,7 @@ You are solely responsible for all operations.</source>
         <message>
             <location filename="../widgets/GenericInputWidget.cpp" line="669" />
             <source>Recent sent messages</source>
-            <translation>最近發送的報文記錄</translation>
+            <translation>最近發送的訊息紀錄</translation>
         </message>
         <message>
             <location filename="../widgets/GenericInputWidget.cpp" line="107" />
@@ -4697,7 +4697,7 @@ You are solely responsible for all operations.</source>
             <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="113" />
             <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="1109" />
             <source>Poll Frames</source>
-            <translation>輪詢採樣幀</translation>
+            <translation>輪詢訊框</translation>
         </message>
         <message>
             <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="133" />
@@ -4711,7 +4711,7 @@ You are solely responsible for all operations.</source>
             <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="821" />
             <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="1149" />
             <source>Frame Details</source>
-            <translation>幀詳細資訊</translation>
+            <translation>訊框詳細資訊</translation>
         </message>
         <message>
             <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="378" />
@@ -4719,7 +4719,7 @@ You are solely responsible for all operations.</source>
             <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="726" />
             <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="1159" />
             <source>Select a frame to inspect details</source>
-            <translation>選擇幀以查看詳細解析</translation>
+            <translation>選擇訊框以查看詳細解析</translation>
         </message>
         <message>
             <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="581" />
@@ -4984,7 +4984,7 @@ You are solely responsible for all operations.</source>
         <message>
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="1177" />
             <source>Raw Frame</source>
-            <translation>原始報文</translation>
+            <translation>原始訊框</translation>
         </message>
         <message>
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="1178" />
@@ -4995,7 +4995,7 @@ You are solely responsible for all operations.</source>
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="1180" />
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="1268" />
             <source>DEC</source>
-            <translation>十進制</translation>
+            <translation>十進位</translation>
         </message>
         <message>
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="1182" />
@@ -5156,7 +5156,7 @@ You are solely responsible for all operations.</source>
         <message>
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="1217" />
             <source>Raw Frame Dispatch (HEX)</source>
-            <translation>原始報文發送 (HEX)</translation>
+            <translation>原始訊框發送 (HEX)</translation>
         </message>
         <message>
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="242" />
@@ -5168,7 +5168,7 @@ You are solely responsible for all operations.</source>
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="600" />
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="854" />
             <source>Polling automatically stopped due to payload change</source>
-            <translation>寫入負載已變更，輪詢已自動停止</translation>
+            <translation>寫入酬載已變更，輪詢已自動停止</translation>
         </message>
         <message>
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="810" />
@@ -5253,12 +5253,12 @@ You are solely responsible for all operations.</source>
         <message>
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="1187" />
             <source>0-Based</source>
-            <translation>0-Based (偏移定址)</translation>
+            <translation>0-Based</translation>
         </message>
         <message>
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="1188" />
             <source>1-Based</source>
-            <translation>1-Based (常規定址)</translation>
+            <translation>1-Based</translation>
         </message>
         <message>
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="963" />
@@ -5299,13 +5299,13 @@ You are solely responsible for all operations.</source>
         <message>
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="1272" />
             <source>BIN</source>
-            <translation>二進制</translation>
+            <translation>二進位</translation>
         </message>
         <message>
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="1181" />
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="1269" />
             <source>Decimal (DEC)</source>
-            <translation>十進制 (DEC)</translation>
+            <translation>十進位 (DEC)</translation>
         </message>
         <message>
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="1183" />
@@ -5316,7 +5316,7 @@ You are solely responsible for all operations.</source>
         <message>
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="1273" />
             <source>Binary (BIN)</source>
-            <translation>二進制 (BIN)</translation>
+            <translation>二進位 (BIN)</translation>
         </message>
         <message>
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="1274" />
@@ -5346,7 +5346,7 @@ You are solely responsible for all operations.</source>
         <message>
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="1214" />
             <source>Frame Preview (HEX):</source>
-            <translation>報文預覽 (HEX):</translation>
+            <translation>訊框預覽 (HEX):</translation>
         </message>
         <message>
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="1118" />
@@ -5379,7 +5379,7 @@ You are solely responsible for all operations.</source>
         <message>
             <location filename="../widgets/modbus/TelemetryTableModel.cpp" line="68" />
             <source>Message HEX / Summary</source>
-            <translation>報文 HEX / 摘要</translation>
+            <translation>訊息 HEX / 摘要</translation>
         </message>
         <message>
             <location filename="../widgets/modbus/TelemetryTableModel.cpp" line="79" />
@@ -5713,11 +5713,11 @@ You are solely responsible for all operations.</source>
         </message>
         <message>
             <source>Unresponsive Threshold</source>
-            <translation>無回應斷線閾值</translation>
+            <translation>無回應斷線門檻</translation>
         </message>
         <message>
             <source>Consecutive timeouts before closing connection (0 = disabled)</source>
-            <translation>連續逾時次數達到閾值後中斷連線（設為 0 表示停用）</translation>
+            <translation>連續逾時次數達到門檻後中斷連線（設為 0 表示停用）</translation>
         </message>
         <message>
             <source>Poll Frame Sample Rate</source>

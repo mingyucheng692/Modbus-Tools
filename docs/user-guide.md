@@ -40,9 +40,9 @@ Three transport modes are supported within a unified interface:
   - `0x06` Write Single Register / `0x10` Write Multiple Registers
 
 ### Input Value Syntax
-- **Single Values**: Select the matching radix mode (`DEC`, `HEX`, or `BIN`) before entering values. Hex accepts `0x` prefix or `h`/`H` suffix; Binary accepts optional `0b` prefix (e.g., `1234`, `0x04D2`, `0b0000010011010010`).
+- **Single Values**: Input values are parsed according to the active radix mode (`DEC`, `HEX`, or `BIN`). Hex accepts `0x` prefix or `h`/`H` suffix; Binary accepts optional `0b` prefix (e.g., `1234`, `0x04D2`, `0b0000010011010010`).
 - **Batch Values**: Accepts sequences separated by spaces, commas (`,`), or semicolons (`;`) in the selected radix mode (e.g., `0x1000 0x2000 0x1194`).
-- **Address Base**: Choose `0-Based (Offset)` (PDU offset `0–65535`) or `1-Based (PLC Address)` (PLC address `1–65536`, plus 5/6-digit Modicon notation such as `40001` / `400001`) in **Settings → Modbus Defaults**. The selected mode stays synchronized across the Modbus workbench, Frame Builder, and Frame Analyzer.
+- **Address Base**: Configured in **Settings → Modbus Defaults** as `0-Based (Offset)` (PDU offset `0–65535`) or `1-Based (PLC Address)` (PLC address `1–65536`, plus 5/6-digit Modicon notation such as `40001` / `400001`), synchronized across the Modbus workbench, Frame Builder, and Frame Analyzer.
 
 > [!WARNING]
 > **Physical Equipment Safety**: Write commands may directly modify register or coil states on connected devices. Target slave IDs, register addresses, and operational safety interlocks should be verified prior to dispatch.
@@ -56,7 +56,7 @@ Three transport modes are supported within a unified interface:
 ## 4. Cyclic Polling & Traffic Monitoring
 
 - **Cyclic Polling**: Configurable execution interval (ms). Consecutive errors escalate polling state (`Polling → Degraded → Escalated`); if the link remains unavailable past the 30 s recovery window, the session disconnects automatically. Request-level exponential backoff retries are configured separately under **Settings → Modbus Defaults** (disabled by default).
-- **Traffic Monitor**: Inspect live Rx/Tx frame streams with a unified **Filter** selector (`All`, `TX`, `RX`, `SYS`, `Err & Warn`, `Errors`, `Warn Only`), a **Poll Frames** toggle with configurable sampling rate (default: 1 of every 10 polling cycles), **Auto-Scroll**, **Clear**, and **Export Log...** (CSV / JSON).
+- **Traffic Monitor**: Displays live Rx/Tx frame streams with a unified **Filter** selector (`All`, `TX`, `RX`, `SYS`, `Err & Warn`, `Errors`, `Warn Only`), a **Poll Frames** toggle with configurable sampling rate (default: 1 of every 10 polling cycles), **Auto-Scroll**, **Clear**, and **Export Log...** (CSV / JSON).
 
 ---
 
@@ -66,8 +66,8 @@ Three transport modes are supported within a unified interface:
 
 - **Visual Frame Builder (Utilities → Frame Builder)**:
   - Assemble requests visually with `Address Base` (`0-Based` / `1-Based`) support and automatic calculation of CRC16 (RTU), MBAP header (TCP), or LRC (ASCII).
-  - Inspect structured protocol field decomposition and copy frames in multiple formats: spaced Hex, compact Hex, or C-array syntax (`const uint8_t frame[N] = { ... };`, or `const char frame[] = ":...\r\n";` for ASCII).
-  - Send assembled frames to the Frame Analyzer via "Inspect in Analyzer".
+  - Structured protocol field decomposition with copy formats: spaced Hex, compact Hex, or C-array syntax (`const uint8_t frame[N] = { ... };`, or `const char frame[] = ":...\r\n";` for ASCII).
+  - `"Inspect in Analyzer"` forwards assembled frames to the Frame Analyzer.
 - **Active Session Raw Frame Dispatch (Modbus Session View)**:
   - **Raw Frame** mode transmits custom hex bytes on the active Modbus session without PDU assembly.
 
@@ -81,7 +81,7 @@ Three transport modes are supported within a unified interface:
 
 The **Frame Analyzer** decomposes raw hex byte streams into structured protocol objects:
 
-- **Offline Analysis**: Paste hex byte strings or Modbus ASCII frames (`:...`) to parse Header, Function Code, Exception Codes, Payload, and Checksum fields via heuristic protocol detection or manual override. Start address parsing respects the configured **Address Base** (`0-Based` / `1-Based`) and displays a live `PDU: 0xXXXX (N)` preview.
+- **Offline Analysis**: Accepts hex byte strings or Modbus ASCII frames (`:...`) and parses Header, Function Code, Exception Codes, Payload, and Checksum fields via heuristic protocol detection or manual override. Start address parsing follows the configured **Address Base** (`0-Based` / `1-Based`) and displays a live `PDU: 0xXXXX (N)` preview.
 - **Session Linkage**: Stream responses from an active Modbus session into the analyzer with pause/resume support.
 - **Capture History**: Stores previous frames in a collapsible drawer for recall and comparison.
 
@@ -102,7 +102,7 @@ The analyzer translates payload bytes into typed register grids:
   - `BADC`: Byte-Swapped (Mid-Big)
   - `DCBA`: Total-Swapped Little-Endian (Intel format)
 - **Batch Editing & Reset**: Multi-select rows to assign data types; `Delete` or `Backspace` resets customized rows to default.
-- **Scaling & Metadata**: Configure custom descriptions and scaling multipliers (`Scale`). Register configurations can be exported/imported via JSON; decoded grid records can be exported to CSV.
+- **Scaling & Metadata**: Supports custom descriptions and scaling multipliers (`Scale`). Register configurations support JSON import/export; decoded grid records support CSV export.
 
 <p align="center">
   <img src="images/frame-analyzer-address-scale-description.png" alt="Register Addressing, Scaling, and Description Editing" width="720" />
@@ -135,9 +135,9 @@ Utility debuggers for low-level connection diagnostics:
 
 Organized into tiered subpages under **Settings**:
 
-- **Language**: Dynamically switch between `Follow System`, English, Simplified Chinese (`简体中文`), and Traditional Chinese (`繁體中文`) without restarting.
-- **Theme**: Choose between Auto (follow OS appearance), Light, or Dark mode.
-- **Modbus Defaults**: Configure request timeout, retry toggle/count/interval, global **Address Base** (`0-Based (Offset)` / `1-Based (PLC Address)`), and **Advanced** options (`Unresponsive Threshold` consecutive timeout cutoff, default `3`, `0 = disabled`; and `Poll Frame Sample Rate`, default `10`, `1 = log all`).
-- **Diagnostics & Logs**: Switch runtime log level (`Debug` / `Info` / `Warning` / `Error`), open the log or config directory, and reset window layout.
-- **Disclaimer**: Review the read-only safety disclaimer.
-- **About & Updates**: Toggle automatic update checks, select the update channel (`Stable` / `Pre-release`; config values `stable` / `prerelease`), inspect in-page release notes, and apply updates via platform-specific guidance (Windows automatic installer, Linux terminal command, or macOS download page).
+- **Language**: Runtime switching between `Follow System`, English, Simplified Chinese (`简体中文`), and Traditional Chinese (`繁體中文`) without restarting.
+- **Theme**: Auto (follow OS appearance), Light, or Dark mode.
+- **Modbus Defaults**: Request timeout, retry toggle/count/interval, global **Address Base** (`0-Based (Offset)` / `1-Based (PLC Address)`), and **Advanced** options (`Unresponsive Threshold` consecutive timeout cutoff, default `3`, `0 = disabled`; `Poll Frame Sample Rate`, default `10`, `1 = log all`).
+- **Diagnostics & Logs**: Runtime log level (`Debug` / `Info` / `Warning` / `Error`), log/config directory shortcuts, and window layout reset.
+- **Disclaimer**: Read-only safety disclaimer summary.
+- **About & Updates**: Automatic update check toggle, update channel (`Stable` / `Pre-release`; config values `stable` / `prerelease`), in-page release notes, and platform-specific update guidance (Windows automatic installer, Linux terminal command, or macOS download page).

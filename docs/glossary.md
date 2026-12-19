@@ -44,8 +44,8 @@ When translating or authoring UI and documentation strings, apply this order:
 | English (`EN`) | `zh-CN` | `zh-TW` | Notes |
 | :--- | :--- | :--- | :--- |
 | Address Base | 地址基准 | 位址基準 | — |
-| Offset (0-Based) | 0-Based (偏移地址) | 0-Based (偏移位址) | Settings uses `0-Based (Offset)`; Workbench currently pinned to `0-Based (偏移寻址)` by `I18nWidgetTest`; unify in PR-C. |
-| PLC Address (1-Based) | 1-Based (PLC 地址) | 1-Based (PLC 位址) | Settings uses `1-Based (PLC Address)`; Workbench currently pinned to `1-Based (常规寻址)` by `I18nWidgetTest`; unify in PR-C. |
+| Offset (0-Based) | 0-Based (偏移地址) | 0-Based (偏移位址) | Compact combos use `0-Based`. |
+| PLC Address (1-Based) | 1-Based (PLC 地址) | 1-Based (PLC 位址) | Compact combos use `1-Based`. |
 | Byte / Word Order | 字节/字序 | 位元組/字組序 | Compact label `Order:` uses `字节序:` / `位元組序:`; avoid `端序:`. |
 | Decimal | 十进制 | 十進位 | Avoid `十進制` in `zh-TW`. |
 | Hexadecimal / Hex / HEX | 十六进制 / `HEX` | 十六進位 / `HEX` | Avoid `16进制`. |
@@ -70,7 +70,7 @@ When translating or authoring UI and documentation strings, apply this order:
 | Traffic Monitor | 流量监控 | 流量監控 | — |
 | Poll Frames | 轮询帧 | 輪詢訊框 | Avoid `轮询报文` / `輪詢採樣幀` (`幀`). |
 | Poll Frame Sample Rate | 轮询帧采样率 | 輪詢訊框取樣率 | Avoid `轮询报文采样率` / `輪詢封包採樣率`. |
-| Unresponsive Threshold | 无响应断开阈值 | 無回應斷線門檻 | Default `3`, `0 = disabled`; prefer `門檻` over mainland/academic `閾值` in `zh-TW` UI. |
+| Unresponsive Threshold | 无响应断开阈值 | 無回應斷線門檻 | Prefer `門檻` over `閾值` in `zh-TW`. |
 | Auto-Scroll | 自动滚动 | 自動捲動 | — |
 | Clear | 清空 | 清空 | Standardize logs, history, and input boxes to `清空`. |
 | History | 历史记录 | 歷史紀錄 | Avoid bare `历史` / `歷史`; use noun `紀錄` (not verb `記錄`) in `zh-TW`. |
@@ -114,7 +114,7 @@ High-frequency terms whose regional conventions diverge sharply between `zh-CN` 
 | Connection failed | 连接失败 | 連線失敗 | Avoid `連接失敗` in `zh-TW`. |
 | All / TX / RX / SYS | 全部 / TX / RX / SYS | 全部 / TX / RX / SYS | Keep `TX`/`RX`/`SYS` tokens untranslated in filters. |
 | Err & Warn | 错误与警告 | 錯誤與警告 | — |
-| Warn Only (filter) | 仅警告 | 僅警告 | Split from diagnostic count label `Warnings` (`警告`); concise label matches `Err & Warn` width. |
+| Warn Only (filter) | 仅警告 | 僅警告 | Filter label; distinct from diagnostic count `Warnings` (`警告`). |
 
 ## Standard Modbus Exception Codes
 
@@ -132,22 +132,13 @@ High-frequency terms whose regional conventions diverge sharply between `zh-CN` 
 | `0x0B` | Gateway Target Device Failed To Respond | 网关目标设备未响应 | 閘道目標裝置未回應 |
 | — | Unknown Exception | 未知异常 | 未知異常 |
 
-> Note: `0x04` and `0x06` historically retain `从站` / `從站` in Chinese UI copy instead of Modbus V1.1b3 `Server` (`服务端` / `伺服端`). `0x04`, `0x06`, and `0x0B` use `裝置` for `Device` in `zh-TW`; `0x07` uses `否定应答` / `否定應答` rather than colloquial `否认` / `否認`.
+> Note: `0x04` and `0x06` retain `从站` / `從站` in Chinese copy instead of Modbus V1.1b3 `Server` (`服务端` / `伺服端`).
 
 ## Punctuation & Formatting Conventions
 
-> **Pragmatic override note**: The ASCII colon (`:`), ASCII parentheses (`(...)`), and three-dot ellipsis (`...`) rules below are intentional engineering conventions kept for compatibility with existing widget test assertions and monospace alignment — they are not regional CJK full-width typography recommendations.
+> **Note**: ASCII colon (`:`), parentheses (`(...)`), and three-dot ellipsis (`...`) are pragmatic UI/test-compatibility conventions, not CJK full-width typography rules.
 
-- **Form labels**: Use ASCII colon `:` without trailing space in Chinese `.ts` strings (matching existing assertions in `I18nWidgetTest.cpp` and `ModbusFrameBuilderWidgetTest.cpp`: `功能码:`, `起始地址:`, `数量:`, `协议:`, `字节序:`, `解码:`). English `<source>` uses ASCII `:`.
+- **Form labels**: Use ASCII colon `:` without trailing space in Chinese `.ts` strings (`功能码:`, `起始地址:`, `数量:`, `协议:`, `字节序:`, `解码:`). English `<source>` uses ASCII `:`.
 - **Log & metric key-value pairs**: Keep ASCII `: ` (`TX: %1`, `RX: %1`, `ERR: %1`, `RTT: %1 ms`, `PDU: 0x%1`).
 - **Parenthetical English tokens**: One ASCII space before `(` and ASCII parentheses (`非规格化数 (Subnormal)`, `缩放系数 (Scale)`).
 - **Ellipsis**: Three ASCII dots `...` (`Export Log...`, `Disconnecting...`).
-
-## Pending Code / i18n Follow-Ups
-
-- Consolidate duplicate protocol field descriptions shared by `FrameAnalyzerView` and `FrameProjection`, and duplicate exception names shared by `ModbusFrameParser` and `ModbusPagePresenter`.
-- Unify `Poll Frames` in `.ts` (currently `轮询采样帧` / `輪詢採樣幀`, containing disallowed `幀` in `zh-TW`) to `轮询帧` / `輪詢訊框`.
-- Reconcile the diverging `0-Based` / `1-Based` translations across Workbench (`0-Based (偏移寻址)`), Frame Builder (`0 基准`), and Settings (`0-Based (偏移地址)`).
-- Unify `Frame Analyzer` `.ts` strings (currently mixing `报文分析`, `帧分析器`, and `訊框分析器`).
-- Sync `.ts` entries with the updated localized `glossary.md` terms (`zh-TW`: `訊框建構器`, `交易 ID`, `協定 ID`, `非正規化數`, `裝置`, `歷史紀錄`, `門檻`, `否定應答`, `二進位`/`十進位`, `酬載`, `清空`; `zh-CN`: `从站 ID`, `单元 ID`, `事务 ID`, `协议 ID`, `否定应答`, `存储器奇偶校验错误`).
-- Decide localization policy (translated vs English-only structured log text) for remaining `core/` diagnostics (`ModbusFrameParser`, `RequestValidator`, `ModbusProtocolChecks`, `UpdateManager`, `ConnectionManager`, `ModbusPduBuilder`).

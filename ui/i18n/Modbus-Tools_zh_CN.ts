@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <!DOCTYPE TS>
 <TS version="2.1" language="zh_CN">
     <context>
@@ -52,12 +52,12 @@
         <message>
             <location filename="../../core/modbus/parser/ModbusFrameParser.cpp" line="44" />
             <source>Negative Acknowledge</source>
-            <translation>否认应答</translation>
+            <translation>否定应答</translation>
         </message>
         <message>
             <location filename="../../core/modbus/parser/ModbusFrameParser.cpp" line="46" />
             <source>Memory Parity Error</source>
-            <translation>存储奇偶校验错误</translation>
+            <translation>存储器奇偶校验错误</translation>
         </message>
         <message>
             <location filename="../../core/modbus/parser/ModbusFrameParser.cpp" line="48" />
@@ -931,13 +931,13 @@
             <location filename="../MainWindow.cpp" line="203" />
             <location filename="../MainWindow.cpp" line="463" />
             <source>Analyzer</source>
-            <translation>报文分析</translation>
+            <translation>报文分析器</translation>
         </message>
         <message>
             <location filename="../MainWindow.cpp" line="205" />
             <location filename="../MainWindow.cpp" line="470" />
             <source>Modbus Frame Analyzer</source>
-            <translation>Modbus 报文分析</translation>
+            <translation>Modbus 报文分析器</translation>
         </message>
         <message>
             <location filename="../MainWindow.cpp" line="405" />
@@ -1251,11 +1251,11 @@
         </message>
         <message>
             <source>Negative Acknowledge</source>
-            <translation>否认应答</translation>
+            <translation>否定应答</translation>
         </message>
         <message>
             <source>Memory Parity Error</source>
-            <translation>存储奇偶校验错误</translation>
+            <translation>存储器奇偶校验错误</translation>
         </message>
         <message>
             <source>Gateway Path Unavailable</source>
@@ -1430,7 +1430,7 @@
         <message>
             <location filename="../application/modbus/TrafficLogController.cpp" line="170" />
             <source> (poll frames: %1 shown, %2 skipped)</source>
-            <translation>（轮询采样帧：已显示 %1，已省略 %2）</translation>
+            <translation>（轮询帧：已显示 %1，已省略 %2）</translation>
         </message>
         <message>
             <location filename="../application/modbus/TrafficLogController.cpp" line="183" />
@@ -2107,7 +2107,7 @@
         <message>
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="811" />
             <source>Modbus TCP protocol identifier</source>
-            <translation>Modbus TCP 协议标识符</translation>
+            <translation>Modbus TCP 协议 ID</translation>
         </message>
         <message>
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="814" />
@@ -2372,7 +2372,7 @@
         </message>
         <message>
             <source>Modbus TCP protocol identifier</source>
-            <translation>Modbus TCP 协议标识符</translation>
+            <translation>Modbus TCP 协议 ID</translation>
         </message>
         <message>
             <source>Length</source>
@@ -3122,7 +3122,7 @@
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="232" />
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="488" />
             <source>Slave ID:</source>
-            <translation>从机地址:</translation>
+            <translation>从站 ID:</translation>
         </message>
         <message>
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="235" />
@@ -3144,11 +3144,11 @@
         </message>
         <message>
             <source>0-Based</source>
-            <translation>0 基准</translation>
+            <translation>0-Based</translation>
         </message>
         <message>
             <source>1-Based</source>
-            <translation>1 基准</translation>
+            <translation>1-Based</translation>
         </message>
         <message>
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="263" />
@@ -3292,7 +3292,7 @@
         <message>
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="488" />
             <source>Unit ID:</source>
-            <translation>单元标识:</translation>
+            <translation>单元 ID:</translation>
         </message>
         <message>
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="491" />
@@ -3501,7 +3501,7 @@
         <message>
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="703" />
             <source>Transaction Identifier (0x0000)</source>
-            <translation>事务标识符 (0x0000)</translation>
+            <translation>事务 ID (0x0000)</translation>
         </message>
         <message>
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="704" />
@@ -3526,7 +3526,7 @@
         <message>
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="713" />
             <source>Unit identifier %1 (0x%2)</source>
-            <translation>单元标识符 %1 (0x%2)</translation>
+            <translation>单元 ID %1 (0x%2)</translation>
         </message>
         <message>
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="766" />
@@ -4697,7 +4697,7 @@ You are solely responsible for all operations.</source>
             <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="113" />
             <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="1109" />
             <source>Poll Frames</source>
-            <translation>轮询采样帧</translation>
+            <translation>轮询帧</translation>
         </message>
         <message>
             <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="133" />
@@ -4831,7 +4831,7 @@ You are solely responsible for all operations.</source>
             <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="142" />
             <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="1127" />
             <source>Stream received responses directly to Frame Analyzer in real time</source>
-            <translation>将接收到的响应实时推流至帧分析器</translation>
+            <translation>将接收到的响应实时推流至报文分析器</translation>
         </message>
         <message>
             <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="264" />
@@ -4867,7 +4867,7 @@ You are solely responsible for all operations.</source>
             <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="368" />
             <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="1138" />
             <source>Send the selected frame payload to Frame Analyzer for deep parsing</source>
-            <translation>将当前选中帧报文发送至帧分析器进行深度拆解</translation>
+            <translation>将当前选中帧发送至报文分析器进行深度拆解</translation>
         </message>
         <message>
             <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="512" />
@@ -5253,12 +5253,12 @@ You are solely responsible for all operations.</source>
         <message>
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="1187" />
             <source>0-Based</source>
-            <translation>0-Based (偏移寻址)</translation>
+            <translation>0-Based</translation>
         </message>
         <message>
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="1188" />
             <source>1-Based</source>
-            <translation>1-Based (常规寻址)</translation>
+            <translation>1-Based</translation>
         </message>
         <message>
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="963" />

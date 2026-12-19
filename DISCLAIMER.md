@@ -1,7 +1,7 @@
 # Disclaimer
 
 This document provides the primary disclaimer text for this repository.
-Translated README files, the first-launch disclaimer dialog, and the in-app **Settings → Disclaimer** page include short summaries for convenience, but this English version is the maintained reference text for repository-level usage, warranty, and liability boundaries.
+Translated README files, the first-launch disclaimer dialog, and the in-app **Settings → Disclaimer** page include short summaries, while this English version is the maintained reference text for repository-level usage, warranty, and liability boundaries.
 
 ## Intended Use
 
