@@ -1512,7 +1512,7 @@
         <message>
             <location filename="../common/ModbusDataHelper.cpp" line="241" />
             <source>Unsupported radix (only 10, 16, and 2 supported)</source>
-            <translation>不支援的進制（僅支援 10、16 和 2）</translation>
+            <translation>不支援的進位（僅支援 10、16 和 2）</translation>
         </message>
         <message>
             <location filename="../common/ModbusDataHelper.cpp" line="210" />
@@ -2692,7 +2692,7 @@
             <location filename="../views/converter/Ieee754ConverterWidget.cpp" line="189" />
             <location filename="../views/converter/Ieee754ConverterWidget.cpp" line="294" />
             <source>Hex (Big-Endian):</source>
-            <translation>十六進制 (大端序):</translation>
+            <translation>十六進位 (大端序):</translation>
         </message>
         <message>
             <location filename="../views/converter/Ieee754ConverterWidget.cpp" line="191" />
@@ -2760,7 +2760,7 @@
         <message>
             <location filename="../views/converter/Ieee754ConverterWidget.cpp" line="304" />
             <source>Raw Hex</source>
-            <translation>原始十六進制</translation>
+            <translation>原始十六進位</translation>
         </message>
         <message>
             <location filename="../views/converter/Ieee754ConverterWidget.cpp" line="305" />
@@ -3051,7 +3051,7 @@
         <message>
             <location filename="../views/converter/Ieee754ConverterWidget.cpp" line="856" />
             <source>Copied Hex: %1</source>
-            <translation>已複製十六進制: %1</translation>
+            <translation>已複製十六進位: %1</translation>
         </message>
         <message>
             <location filename="../views/converter/Ieee754ConverterWidget.cpp" line="865" />
@@ -3846,7 +3846,7 @@
         <message>
             <location filename="../widgets/ByteMonitorWidget.cpp" line="920" />
             <source>HEX</source>
-            <translation>十六進位 (HEX)</translation>
+            <translation>HEX</translation>
         </message>
         <message>
             <location filename="../widgets/ByteMonitorWidget.cpp" line="921" />
@@ -4179,7 +4179,7 @@ You are solely responsible for all operations.</source>
         <message>
             <location filename="../widgets/GenericInputWidget.cpp" line="653" />
             <source>HEX</source>
-            <translation>十六進位 (HEX)</translation>
+            <translation>HEX</translation>
         </message>
         <message>
             <location filename="../widgets/GenericInputWidget.cpp" line="654" />
@@ -5001,7 +5001,7 @@ You are solely responsible for all operations.</source>
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="1182" />
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="1270" />
             <source>HEX</source>
-            <translation>十六進位 (HEX)</translation>
+            <translation>十六進位</translation>
         </message>
         <message>
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="1190" />
@@ -5188,7 +5188,7 @@ You are solely responsible for all operations.</source>
         <message>
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="1222" />
             <source>Enter HEX bytes (e.g. 01 03 00 00 00 0A)</source>
-            <translation>輸入十六進制位元組 (如 01 03 00 00 00 0A)</translation>
+            <translation>輸入十六進位位元組 (如 01 03 00 00 00 0A)</translation>
         </message>
         <message>
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="1279" />
@@ -5289,12 +5289,12 @@ You are solely responsible for all operations.</source>
         <message>
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="1267" />
             <source>Data Radix:</source>
-            <translation>資料進制:</translation>
+            <translation>資料進位:</translation>
         </message>
         <message>
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="1179" />
             <source>Address Radix:</source>
-            <translation>位址進制:</translation>
+            <translation>位址進位:</translation>
         </message>
         <message>
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="1272" />
@@ -5311,7 +5311,7 @@ You are solely responsible for all operations.</source>
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="1183" />
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="1271" />
             <source>Hexadecimal (HEX)</source>
-            <translation>十六進制 (HEX)</translation>
+            <translation>十六進位 (HEX)</translation>
         </message>
         <message>
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="1273" />

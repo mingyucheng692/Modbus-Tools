@@ -10,7 +10,10 @@ When translating or authoring UI and documentation strings, apply this order:
    - `zh-CN`: Mainland China industrial/PLC and GB/T usage (`帧`, `寄存器`, `字节`, `波特率`, `奇偶校验`, `网关`, `设置`, `连接`, `二进制`, `异常`).
    - `zh-TW`: Taiwan IT/industrial usage (`訊框`, `暫存器`, `位元組`, `鮑率`, `同位檢查`, `閘道`, `設定`, `連線`, `二進位`, `異常`).
 2. **Protocol specification accuracy** — Follow Modbus Application Protocol V1.1b3 (IEC 61158) and IEEE 754 semantics (`Transaction ID`, `Unit ID`, `Slave ID`, `Subnormal`, `Control Lines`).
-3. **UI clarity & concise labels** — Keep standard industry abbreviations in English (`ID`, `ADU`, `PDU`, `MBAP`, `CRC16`, `LRC`, `TX`, `RX`, `SYS`, `HEX`, `DEC`, `BIN`, `NaN`, `Inf`, `DTR/RTS`, `COM/TTY`, `PLC`, `CSV`, `JSON`).
+3. **UI clarity & concise labels** — Keep standard industry abbreviations in English (`ID`, `ADU`, `PDU`, `MBAP`, `CRC16`, `LRC`, `TX`, `RX`, `SYS`, `HEX`, `DEC`, `BIN`, `NaN`, `Inf`, `DTR/RTS`, `COM/TTY`, `PLC`, `CSV`, `JSON`). For radix/format controls:
+   - Controls grouped with English format tokens (e.g., `ASCII`, `HEX+ASCII`) or narrow selectors keep `HEX`.
+   - Standalone radix button groups with localized labels (e.g., `地址进制` / `数据进制`) may use short Chinese labels (`十进制` / `十六进制` / `二进制` in `zh-CN`; `十進位` / `十六進位` / `二進位` in `zh-TW`).
+   - Do not concatenate `中文 (英文)` on short buttons or combo entries (e.g., avoid `十六进制 (HEX)`); place full bilingual names in tooltips.
 4. **Single source of truth** — One `<source>`, one `zh-CN` term, and one `zh-TW` term per concept across code, `.ts`, and docs.
 5. **Non-translated technical tokens** — Keep protocol names, data-type identifiers, byte/word order codes, address-base tokens, and wire format strings untouched (`Modbus TCP/RTU/ASCII`, `UInt16/Int16/Int32/UInt32/Float32/Float64`, `ABCD/CDAB/BADC/DCBA`, `0-Based/1-Based`, `TX: %1`, `RTT: %1 ms`).
 
@@ -47,9 +50,10 @@ When translating or authoring UI and documentation strings, apply this order:
 | Offset (0-Based) | 0-Based (偏移地址) | 0-Based (偏移位址) | Compact combos use `0-Based`. |
 | PLC Address (1-Based) | 1-Based (PLC 地址) | 1-Based (PLC 位址) | Compact combos use `1-Based`. |
 | Byte / Word Order | 字节/字序 | 位元組/字組序 | Compact label `Order:` uses `字节序:` / `位元組序:`; avoid `端序:`. |
-| Decimal | 十进制 | 十進位 | Avoid `十進制` in `zh-TW`. |
-| Hexadecimal / Hex / HEX | 十六进制 / `HEX` | 十六進位 / `HEX` | Avoid `16进制`. |
-| Binary | 二进制 | 二進位 | Avoid `二進制` in `zh-TW`. |
+| Radix | 进制 | 進位 | Avoid `進制` in `zh-TW`. |
+| Decimal | 十进制 | 十進位 | Avoid `十進制` in `zh-TW` and `十进制 (DEC)` on short buttons. |
+| Hexadecimal / Hex / HEX | 十六进制 / `HEX` | 十六進位 / `HEX` | Avoid `16进制`, `十六進制` in `zh-TW`, and `十六进制 (HEX)` on short buttons/combos; keep `HEX` next to `ASCII` / `HEX+ASCII`. |
+| Binary | 二进制 | 二進位 | Avoid `二進制` in `zh-TW` and `二进制 (BIN)` on short buttons. |
 | Scale | 缩放系数 | 縮放係數 | Multiplier factor; avoid `乘法缩放系数`. |
 | Value | 数值 | 數值 | Avoid bare `值` in table headers. |
 | Subnormal | 非规格化数 (Subnormal) | 非正規化數 (Subnormal) | Avoid `次正规数` in `zh-CN` and mainland `非規格化數` in `zh-TW` (`次正規數` is also acceptable in TW academic prose). |

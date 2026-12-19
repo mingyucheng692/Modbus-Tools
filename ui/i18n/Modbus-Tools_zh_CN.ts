@@ -3846,7 +3846,7 @@
         <message>
             <location filename="../widgets/ByteMonitorWidget.cpp" line="920" />
             <source>HEX</source>
-            <translation>十六进制 (HEX)</translation>
+            <translation>HEX</translation>
         </message>
         <message>
             <location filename="../widgets/ByteMonitorWidget.cpp" line="921" />
@@ -4179,7 +4179,7 @@ You are solely responsible for all operations.</source>
         <message>
             <location filename="../widgets/GenericInputWidget.cpp" line="653" />
             <source>HEX</source>
-            <translation>十六进制 (HEX)</translation>
+            <translation>HEX</translation>
         </message>
         <message>
             <location filename="../widgets/GenericInputWidget.cpp" line="654" />
@@ -5001,7 +5001,7 @@ You are solely responsible for all operations.</source>
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="1182" />
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="1270" />
             <source>HEX</source>
-            <translation>十六进制 (HEX)</translation>
+            <translation>十六进制</translation>
         </message>
         <message>
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="1190" />
