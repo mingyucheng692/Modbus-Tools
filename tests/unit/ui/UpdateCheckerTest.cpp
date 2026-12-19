@@ -107,7 +107,7 @@ TEST(UpdateCheckerAssetSelection, WindowsLayoutKeepsDedicatedUpdateOnlyAndSetupC
     EXPECT_EQ(layout.updateOnlyAssetName,
               QStringLiteral("Modbus-Tools-v1.2.3-windows-x86_64-UpdateOnly.exe"));
     EXPECT_EQ(layout.fullPackageAssetNames, QStringList({
-                  QStringLiteral("Modbus-Tools-v1.2.3-windows-x86_64-Setup.exe")
+                  QStringLiteral("Modbus-Tools-v1.2.3-windows-x86_64.zip")
               }));
 }
 
@@ -179,8 +179,8 @@ TEST(UpdateCheckerAssetSelection, ForeignPlatformAssetsFallBackToReleasePage)
 
     QJsonArray assets;
     QJsonObject foreignAsset;
-    foreignAsset.insert(QStringLiteral("name"), QStringLiteral("Modbus-Tools-v1.2.3-windows-x86_64-Setup.exe"));
-    foreignAsset.insert(QStringLiteral("browser_download_url"), QStringLiteral("https://example.com/windows-x86_64-setup.exe"));
+    foreignAsset.insert(QStringLiteral("name"), QStringLiteral("Modbus-Tools-v1.2.3-windows-x86_64.zip"));
+    foreignAsset.insert(QStringLiteral("browser_download_url"), QStringLiteral("https://example.com/windows-x86_64.zip"));
     assets.append(foreignAsset);
 
     const QString releaseUrl = QStringLiteral("https://example.com/releases/tag/v1.2.3");

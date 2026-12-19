@@ -264,6 +264,25 @@ if(WIN32 AND CMAKE_BUILD_TYPE STREQUAL "Release" AND MODBUS_TOOLS_UPDATER_SHA256
         "-DMODBUS_TOOLS_UPDATER_SHA256=<hash> (two-stage release build).")
 endif()
 
+# Full SemVer string embedded as MODBUS_TOOLS_APP_VERSION (supports prerelease
+# suffixes like "1.0.8-rc.5" that CMake's numeric project(VERSION) cannot hold).
+# Empty defaults to PROJECT_VERSION; release.yml passes "${GITHUB_REF_NAME#v}".
+# Local update-check testing can override via -DMODBUS_TOOLS_FULL_VERSION=1.0.6
+# without editing project(VERSION).
+set(MODBUS_TOOLS_FULL_VERSION "" CACHE STRING
+    "Optional full SemVer string for MODBUS_TOOLS_APP_VERSION (defaults to PROJECT_VERSION)")
+if(MODBUS_TOOLS_FULL_VERSION STREQUAL "")
+    set(MODBUS_TOOLS_RESOLVED_APP_VERSION "${PROJECT_VERSION}")
+else()
+    if(NOT MODBUS_TOOLS_FULL_VERSION MATCHES "^[0-9]+(\\.[0-9]+)*(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$")
+        message(FATAL_ERROR
+            "MODBUS_TOOLS_FULL_VERSION must be a valid SemVer string without leading 'v' "
+            "(got: ${MODBUS_TOOLS_FULL_VERSION})")
+    endif()
+    set(MODBUS_TOOLS_RESOLVED_APP_VERSION "${MODBUS_TOOLS_FULL_VERSION}")
+endif()
+message(STATUS "App version: ${MODBUS_TOOLS_RESOLVED_APP_VERSION} (project=${PROJECT_VERSION})")
+
 # Update checks query GitHub releases; the prerelease filter combines the
 # persisted app/updateChannel setting with MODBUS_TOOLS_PRERELEASE env override
 # (see core::update::UpdateChecker::resolveIncludePrerelease()), replacing the
@@ -272,7 +291,7 @@ set(MODBUS_TOOLS_RELEASES_API_URL "https://api.github.com/repos/mingyucheng692/M
 set(MODBUS_TOOLS_RELEASES_PAGE_URL "https://github.com/mingyucheng692/Modbus-Tools/releases")
 
 target_compile_definitions(core PRIVATE
-    MODBUS_TOOLS_APP_VERSION="${PROJECT_VERSION}"
+    MODBUS_TOOLS_APP_VERSION="${MODBUS_TOOLS_RESOLVED_APP_VERSION}"
     MODBUS_TOOLS_RELEASES_API_URL="${MODBUS_TOOLS_RELEASES_API_URL}"
     MODBUS_TOOLS_RELEASES_PAGE_URL="${MODBUS_TOOLS_RELEASES_PAGE_URL}"
     MODBUS_TOOLS_PLATFORM="${MODBUS_TOOLS_PLATFORM}"
@@ -280,14 +299,14 @@ target_compile_definitions(core PRIVATE
 )
 
 target_compile_definitions(ui PRIVATE
-    MODBUS_TOOLS_APP_VERSION="${PROJECT_VERSION}"
+    MODBUS_TOOLS_APP_VERSION="${MODBUS_TOOLS_RESOLVED_APP_VERSION}"
     MODBUS_TOOLS_RELEASES_API_URL="${MODBUS_TOOLS_RELEASES_API_URL}"
     MODBUS_TOOLS_RELEASES_PAGE_URL="${MODBUS_TOOLS_RELEASES_PAGE_URL}"
     MODBUS_TOOLS_PLATFORM="${MODBUS_TOOLS_PLATFORM}"
 )
 
 target_compile_definitions(Modbus-Tools PRIVATE
-    MODBUS_TOOLS_APP_VERSION="${PROJECT_VERSION}"
+    MODBUS_TOOLS_APP_VERSION="${MODBUS_TOOLS_RESOLVED_APP_VERSION}"
 )
 
 foreach(modbus_tools_target IN ITEMS infra_platform infra core ui Modbus-Tools)

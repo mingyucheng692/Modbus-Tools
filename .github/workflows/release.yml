@@ -89,7 +89,10 @@ jobs:
           # NOTE: no -DCMAKE_BUILD_TYPE here — the VS generator is multi-config
           # and per-config type comes from --config below. Passing "Release"
           # now would trip the CMake gate (Release + empty updater hash).
-          cmake -S . -B build_release -DMODBUS_TOOLS_BUILD_TESTS=OFF -DMODBUS_TOOLS_ENABLE_ASAN=OFF
+          FULL_VERSION="${GITHUB_REF_NAME#v}"
+          echo "Embedding full app version: $FULL_VERSION"
+          cmake -S . -B build_release -DMODBUS_TOOLS_BUILD_TESTS=OFF -DMODBUS_TOOLS_ENABLE_ASAN=OFF \
+                -DMODBUS_TOOLS_FULL_VERSION="$FULL_VERSION"
 
           # Stage 1: build the updater first so its binary hash can be burned
           # into the main application (verifyUpdaterIntegrity depends on it).
@@ -109,6 +112,7 @@ jobs:
           # Stage 2: re-configure with the injected hash and build the bundle.
           cmake -S . -B build_release -DCMAKE_BUILD_TYPE=Release \
                 -DMODBUS_TOOLS_BUILD_TESTS=OFF -DMODBUS_TOOLS_ENABLE_ASAN=OFF \
+                -DMODBUS_TOOLS_FULL_VERSION="$FULL_VERSION" \
                 -DMODBUS_TOOLS_UPDATER_SHA256="$UPDATER_HASH"
           CONFIGURED_HASH=$(cmake -S . -B build_release -LA -N | grep -i 'MODBUS_TOOLS_UPDATER_SHA256' || true)
           case "$CONFIGURED_HASH" in
@@ -262,8 +266,11 @@ jobs:
       - name: Build Production Artifacts (Delivery - Clean Release)
         run: |
           # Use a separate directory to ensure zero contamination
+          FULL_VERSION="${GITHUB_REF_NAME#v}"
+          echo "Embedding full app version: $FULL_VERSION"
           cmake -S . -B build_release -G Ninja -DCMAKE_BUILD_TYPE=Release \
-                -DMODBUS_TOOLS_BUILD_TESTS=OFF -DMODBUS_TOOLS_ENABLE_ASAN=OFF
+                -DMODBUS_TOOLS_BUILD_TESTS=OFF -DMODBUS_TOOLS_ENABLE_ASAN=OFF \
+                -DMODBUS_TOOLS_FULL_VERSION="$FULL_VERSION"
           cmake --build build_release --target release_bundle -j
 
       - name: Package tar.gz (Qt runtime + $ORIGIN rpath)

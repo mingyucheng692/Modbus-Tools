@@ -5499,7 +5499,7 @@ You are solely responsible for all operations.</source>
         <message>
             <location filename="../views/settings/AboutUpdateView.cpp" line="523" />
             <source>An open-source Modbus communication debugging assistant.</source>
-            <translation>一款開源的 Modbus 通訊除錯助手。</translation>
+            <translation>一款開源的 Modbus 通訊除錯助手</translation>
         </message>
         <message>
             <location filename="../views/settings/AboutUpdateView.cpp" line="524" />

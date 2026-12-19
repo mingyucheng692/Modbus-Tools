@@ -520,7 +520,7 @@ void AboutUpdateView::renderUpdateActions() {
 }
 
 void AboutUpdateView::retranslateUi() {
-    heroDescLabel_->setText(tr("An open-source Modbus communication debugging assistant."));
+    heroDescLabel_->setText(tr("An open-source Modbus communication debugging assistant"));
     checkUpdatesBtn_->setText(tr("Check for Updates"));
 
     updatesSectionHeader_->setText(tr("Updates"));
