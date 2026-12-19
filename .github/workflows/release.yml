@@ -80,7 +80,7 @@ jobs:
           cmake -S . -B build_qa -DCMAKE_BUILD_TYPE=RelWithDebInfo -DMODBUS_TOOLS_BUILD_TESTS=ON -DMODBUS_TOOLS_ENABLE_ASAN=ON
           cmake --build build_qa --config RelWithDebInfo -j
           cd build_qa
-          ctest -C RelWithDebInfo --output-on-failure
+          ctest -C RelWithDebInfo --output-on-failure --timeout 120
 
       - name: Build Production Artifacts (Delivery - Clean Release, two-stage)
         shell: bash
@@ -261,7 +261,13 @@ jobs:
           cmake -S . -B build_qa -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
                 -DMODBUS_TOOLS_BUILD_TESTS=ON -DMODBUS_TOOLS_ENABLE_ASAN=ON
           cmake --build build_qa -j
-          ctest --test-dir build_qa --output-on-failure
+          # Run ctest as non-root so POSIX permission-denied tests exercise real
+          # failure paths instead of being bypassed by uid 0 inside the container.
+          CI_HOME=$(mktemp -d)
+          chmod 0700 "$CI_HOME"
+          chown -R nobody:nogroup build_qa "$CI_HOME"
+          su -s /bin/bash -p nobody -c "HOME='$CI_HOME' XDG_RUNTIME_DIR='$CI_HOME' ctest --test-dir build_qa --output-on-failure --timeout 120"
+          rm -rf "$CI_HOME"
 
       - name: Build Production Artifacts (Delivery - Clean Release)
         run: |

@@ -12,6 +12,7 @@
 #include <chrono>
 #include <cstdint>
 #include <random>
+#include <spdlog/spdlog.h>
 #include <vector>
 
 using namespace modbus::base;
@@ -114,6 +115,14 @@ TEST(ModbusParsingFuzzTest, ParserAndIntegritySurfaces_HandleDeterministicCorpus
 
 TEST(ModbusParsingFuzzTest, FrameExtractorHandlesDeterministicRandomChunks)
 {
+    // Silence malformed-frame diagnostics during random fuzzing; 300k+ log lines
+    // amplify overhead under MSVC ASan and ctest output pipes on Windows.
+    struct LogLevelGuard {
+        spdlog::level::level_enum previous = spdlog::get_level();
+        LogLevelGuard() { spdlog::set_level(spdlog::level::off); }
+        ~LogLevelGuard() noexcept { spdlog::set_level(previous); }
+    } logGuard;
+
     std::mt19937 rng(0x5EED1234);
 
     FrameExtractor tcpExtractor(ModbusMode::TCP, 9600);
