@@ -1,16 +1,14 @@
 # Contributing to Modbus-Tools
 
-Contributions and issues are welcome. This document details engineering workflows, local build setups, testing policies, and architectural invariants.
+Engineering workflows, build setup, testing, CI gates, and architectural invariants for `Modbus-Tools`.
 
 ---
 
 ## Contribution Workflow
 
-To maintain production stability and high code hygiene, all contributions must adhere to the following workflow:
-
-1. **Discuss Before Implementing**: For significant architectural changes, new protocol features, or major refactorings, open a GitHub Issue first to align with maintainers before writing code.
-2. **Small, Atomic Pull Requests**: Keep pull requests focused on a single logical change. Do not combine refactorings with new features or bug fixes.
-3. **Commit Messages & DCO**: Follow [Conventional Commits](https://www.conventionalcommits.org/) and include a Developer Certificate of Origin sign-off (`-s`):
+1. **Issue First**: Open a GitHub Issue before large architectural changes, new protocol features, or major refactorings.
+2. **Atomic Pull Requests**: Each pull request targets a single logical change, keeping refactorings separate from features and bug fixes.
+3. **Commit Messages & DCO**: Follow [Conventional Commits](https://www.conventionalcommits.org/) with a DCO sign-off (`-s`):
    ```bash
    git commit -s -m "feat(modbus): add support for custom parity validation"
    ```
@@ -20,7 +18,7 @@ To maintain production stability and high code hygiene, all contributions must a
 ## Toolchain Requirements
 
 - **C++ Standard**: C++20
-- **Qt**: Qt 6.6+ (`Core`, `Concurrent`, `Network`, `SerialPort`, `Widgets`, `LinguistTools`, `Test`)
+- **Qt**: Qt 6.6+ (`Core`, `Concurrent`, `Network`, `SerialPort`, `Svg`, `Widgets`, `LinguistTools`, `Test`; CI currently builds with Qt 6.10.3)
 - **CMake**: 3.25+
 - **Compilers**: MSVC 2022 (Windows), GCC 11+ / Clang 16+ (Linux)
 - **macOS**: Best-effort. AppleClang 15+ is compile-checked in CI only; no prebuilt packages or runtime validation.
@@ -69,12 +67,15 @@ cmake --build build --config Release --parallel
 
 ### Production Release Bundle
 
-Single-config generators (`Ninja`):
+Single-config generators (`Ninja`, Linux/macOS):
 
 ```bash
 cmake -S . -B build_release -G Ninja -DMODBUS_TOOLS_BUILD_TESTS=OFF -DCMAKE_BUILD_TYPE=Release
 cmake --build build_release --target release_bundle --parallel
 ```
+
+> [!NOTE]
+> **Windows Single-Config Release Gate**: Windows `Release` configures require a non-empty `MODBUS_TOOLS_UPDATER_SHA256` (enforced by `CMakeLists.txt`). Use the two-stage flow mirrored in `.github/workflows/release.yml`: build `updater` first, compute its SHA256 hex digest, reconfigure with `-DMODBUS_TOOLS_UPDATER_SHA256=<hash>`, then build `release_bundle`.
 
 Multi-config generators (`Visual Studio 17 2022`):
 
@@ -108,7 +109,7 @@ ctest --test-dir build -C Release -R "^RetryStrategy\." --output-on-failure
 
 ### Direct GoogleTest Invocation
 
-Test executables (`test_core_logic`, `test_qt_core`, `test_ui_widgets`, `test_integration`, `test_modbus_fuzz`) are emitted next to the application, in `build/app/`. Invoke them directly with GoogleTest flags for rapid iteration:
+Test executables (`test_core_logic`, `test_qt_core`, `test_ui_widgets`, `test_integration`, `test_modbus_fuzz`) are emitted in `build/app/` and accept standard GoogleTest flags:
 
 ```bash
 # Single-config generators (Linux GCC / Windows Ninja):
@@ -119,16 +120,16 @@ Test executables (`test_core_logic`, `test_qt_core`, `test_ui_widgets`, `test_in
 ```
 
 > [!NOTE]
-> **Windows DLL Path**: On Windows, ensure your Qt `bin` directory (e.g., `C:\Qt\6.x.x\msvc2022_64\bin`) is included in your system `PATH` before invoking `ctest` or test binaries directly in the shell. Otherwise, test binaries may terminate with code `0xc0000135` (`STATUS_DLL_NOT_FOUND`).
+> **Windows DLL Path**: Running `ctest` or test binaries on Windows requires Qt's `bin` directory (e.g., `C:\Qt\6.x.x\msvc2022_64\bin`) in `PATH`; otherwise processes exit with `0xc0000135` (`STATUS_DLL_NOT_FOUND`).
 
 ---
 
 ## Static Analysis & Code Formatting
 
-CI runs `clang-tidy` with warnings as errors, and checks `clang-format` on the lines a pull request changes. Verify locally before submitting.
+CI runs `clang-tidy` with warnings as errors and checks `clang-format` on lines changed by a pull request.
 
 ### Formatting
-`.clang-format` describes the target style. The existing tree is not uniformly formatted, so do not reformat whole files: only lines you add or modify are checked. Do not mix unrelated reformatting into a change.
+`.clang-format` defines the target style. The existing tree is not uniformly formatted; checks apply only to added or modified lines, excluding unrelated reformatting.
 
 ```bash
 # Check the lines changed relative to main (same script CI runs; requires bash):
@@ -139,12 +140,12 @@ git clang-format origin/main
 ```
 
 ### Clang-Tidy Analysis
-Mirror the CI job: Linux, `RelWithDebInfo`, and only the `core`, `infra` and `ui` targets.
+Mirror the CI job: Linux, `RelWithDebInfo`, and the `core` and `infra` targets.
 
 ```bash
 cmake -S . -B build_tidy -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
       -DMODBUS_TOOLS_BUILD_TESTS=OFF -DMODBUS_TOOLS_ENABLE_CLANG_TIDY=ON
-cmake --build build_tidy --target core infra ui --parallel
+cmake --build build_tidy --target core infra --parallel
 ```
 
 ---
@@ -158,7 +159,10 @@ cmake --build build_tidy --target core infra ui --parallel
 | `MODBUS_TOOLS_ENABLE_UBSAN` | `OFF` | Enable UndefinedBehaviorSanitizer (Clang/GCC) |
 | `MODBUS_TOOLS_ENABLE_CLANG_TIDY` | `OFF` | Run `clang-tidy` checks during compilation |
 | `MODBUS_TOOLS_ENABLE_VERBOSE_RUNTIME_LOGS` | `OFF` | Flush `spdlog` on `info` level (`ON`) or `warn` level (`OFF`) |
-| `MODBUS_TOOLS_ENABLE_PCH` | `ON` | Enable precompiled headers for accelerated compilation |
+| `MODBUS_TOOLS_ENABLE_PARALLEL_COMPILE` | `ON` | Enable parallel compilation (`/MP`) for MSVC |
+| `MODBUS_TOOLS_ENABLE_PCH` | `ON` | Enable precompiled headers |
+| `MODBUS_TOOLS_UPDATER_SHA256` | `""` | Expected 64-char hex SHA256 of `updater.exe` (required for Windows `Release` builds) |
+| `ENABLE_COVERAGE` | `OFF` | Enable code-coverage instrumentation for test targets (`tests/CMakeLists.txt`) |
 
 ---
 
@@ -166,11 +170,11 @@ cmake --build build_tidy --target core infra ui --parallel
 
 GitHub Actions enforces quality gates on Windows and Linux, with an additional compile check on macOS:
 
-- **Pull Requests**: Builds the lite test targets (`test_core_logic`, `test_qt_core`, `test_ui_widgets`).
+- **Pull Requests & Pushes to `main`**: Builds and runs the lite test targets (`test_core_logic`, `test_qt_core`, `test_ui_widgets`).
 - **Formatting**: Pull requests run `clang-format` 20.1.8 on changed lines only (`scripts/check-format-diff.sh`).
-- **Static Analysis**: Linux CI runs blocking `clang-tidy` with `WarningsAsErrors: '*'` on the `core`, `infra` and `ui` targets.
-- **Fuzz Testing**: Deterministic parser fuzz suite (`test_modbus_fuzz`) runs under Linux ASan on manual/scheduled workflows.
-- **Architectural Linting**: CI verifies that platform APIs and macros do not leak into `core/`, and verifies `forceReset()` is absent from production code.
+- **Static Analysis**: Linux CI runs blocking `clang-tidy` with `WarningsAsErrors: '*'` on the `core` and `infra` targets.
+- **Fuzz Testing**: Deterministic parser fuzz suite (`test_modbus_fuzz`) runs under Linux ASan on manual `workflow_dispatch` runs with `run_tests=true` and `sanitizer=asan`.
+- **Architectural Linting**: CI verifies that platform APIs and macros do not leak into `core/update/` and `infra/logging/`, runs a regression guard keeping `forceReset()` out of production code (already removed from `StateMachineBase.h`), and runs layered architecture guards (`scripts/ci_guards.sh`) on Linux.
 
 ---
 
@@ -178,36 +182,38 @@ GitHub Actions enforces quality gates on Windows and Linux, with an additional c
 
 ```text
 Modbus-Tools/
-├── app/        Desktop executable entry point (main.cpp, resources)
-├── core/       Domain logic: Modbus protocol stack, codecs, session, state machines, updater logic
-├── infra/      Infrastructure: I/O channels (Serial/TCP/UDP), SettingsService, logger, PathResolver
-├── ui/         Presentation layer: views, widgets, presenters, coordinators, i18n
-├── updater/    Windows standalone native Win32 updater (zero Qt dependencies)
-├── tests/      GoogleTest suites: unit, integration, mocks, fuzz targets
-├── cmake/      CMake modules, compiler configuration, translation helpers
-├── scripts/    Developer automation scripts
-└── docs/       User guides, images, and Architecture Decision Records (ADR)
+├── .github/        CI, Qt probe, and release workflows (ci.yml, probe.yml, release.yml)
+├── app/            Desktop executable entry point (main.cpp, app.rc)
+├── assets/         Application logo and Lucide SVG icons (with ISC LICENSE)
+├── core/           Domain logic: modbus/, analyzer/, common/, polling/, update/
+├── infra/          Infrastructure: io/, logging/, config/, platform/ (win/, posix/)
+├── ui/             Presentation layer: application/ (presenters, coordinators), shell/, common/, views/, widgets/, i18n/
+├── updater/        Windows standalone native Win32 updater (no Qt dependencies)
+├── third_party/    Vendored dependencies (spdlog git submodule)
+├── tests/          GoogleTest suites: unit/, integration/, mocks/, helpers/, ci/ guard baselines
+├── cmake/          Translation embedding helper (GenerateEmbeddedI18nQrc.cmake)
+├── scripts/        CI guards, format-diff checker, and packaging/ (deploy-linux.sh)
+└── docs/           User guides, glossary, images, and Architecture Decision Records (ADR)
 ```
 
 ---
 
 ## Architectural Invariants & ADRs
 
-All contributions must strictly uphold the invariants recorded in [docs/adr/README.md](docs/adr/README.md):
+Summary of invariants in [docs/adr/README.md](docs/adr/README.md):
 
-- **No Exceptions**: First-party code compiles with `-fno-exceptions`. Use `Result<T, E>` or `std::optional`.
-- **UI Thread Safety**: Never access `QWidget` instances across threads; use `moveToThread` and Queued signal-slot mechanisms.
-- **Domain Independence**: Core domain logic in `core/` must never include or depend on `QtWidgets`.
-- **Portable Storage**: All writable paths must resolve via `PathResolver` (exe-dir portable layout). Direct `applicationDirPath()` or `QStandardPaths` usage is prohibited.
+- **No Exceptions**: First-party targets compile with `-fno-exceptions`; errors use `Result<T, E>` or `std::optional`.
+- **UI Thread Safety**: Cross-thread `QWidget` access is disallowed; worker communication uses `moveToThread` and queued signal/slot connections.
+- **Domain Independence**: `core/` has no `QtWidgets` dependency.
+- **Portable Storage**: Writable paths resolve via `PathResolver` (exe-dir portable layout). Direct `applicationDirPath()` outside `infra/platform/` (aside from the existing fallback in `core/update/PlatformUpdateInstallStrategy.cpp`) and `QStandardPaths::writableLocation` are disallowed.
 
 ---
 
 ## Pre-Submission Checklist
 
-Before submitting a pull request, verify that:
-
-- [ ] All unit and regression tests pass (`ctest --test-dir build --output-on-failure`; add `-C Release` for multi-config generators).
-- [ ] Changed lines are clang-format clean (`bash scripts/check-format-diff.sh origin/main`).
-- [ ] Static analysis passes with zero warnings (`MODBUS_TOOLS_ENABLE_CLANG_TIDY=ON`).
+- [ ] Unit and regression tests pass (`ctest --test-dir build --output-on-failure`; add `-C Release` for multi-config generators).
+- [ ] Changed lines pass `clang-format` (`bash scripts/check-format-diff.sh origin/main`).
+- [ ] Static analysis passes on `core` and `infra` with zero warnings (`MODBUS_TOOLS_ENABLE_CLANG_TIDY=ON`).
 - [ ] Commit messages follow Conventional Commits with DCO sign-off (`git commit -s`).
-- [ ] No architectural invariants from ADRs are violated.
+- [ ] Invariants in [docs/adr/README.md](docs/adr/README.md) remain satisfied.
+- [ ] UI text and documentation follow terminology in [docs/glossary.md](docs/glossary.md).

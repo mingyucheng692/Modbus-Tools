@@ -22,57 +22,57 @@
         <message>
             <location filename="../../core/modbus/parser/ModbusFrameParser.cpp" line="32" />
             <source>Illegal Function</source>
-            <translation>Illegal Function</translation>
+            <translation>非法功能码</translation>
         </message>
         <message>
             <location filename="../../core/modbus/parser/ModbusFrameParser.cpp" line="34" />
             <source>Illegal Data Address</source>
-            <translation>Illegal Data Address</translation>
+            <translation>非法数据地址</translation>
         </message>
         <message>
             <location filename="../../core/modbus/parser/ModbusFrameParser.cpp" line="36" />
             <source>Illegal Data Value</source>
-            <translation>Illegal Data Value</translation>
+            <translation>非法数据值</translation>
         </message>
         <message>
             <location filename="../../core/modbus/parser/ModbusFrameParser.cpp" line="38" />
             <source>Server Device Failure</source>
-            <translation>Server Device Failure</translation>
+            <translation>从站设备故障</translation>
         </message>
         <message>
             <location filename="../../core/modbus/parser/ModbusFrameParser.cpp" line="40" />
             <source>Acknowledge</source>
-            <translation>Acknowledge</translation>
+            <translation>确认应答</translation>
         </message>
         <message>
             <location filename="../../core/modbus/parser/ModbusFrameParser.cpp" line="42" />
             <source>Server Device Busy</source>
-            <translation>Server Device Busy</translation>
+            <translation>从站设备忙碌</translation>
         </message>
         <message>
             <location filename="../../core/modbus/parser/ModbusFrameParser.cpp" line="44" />
             <source>Negative Acknowledge</source>
-            <translation>Negative Acknowledge</translation>
+            <translation>否认应答</translation>
         </message>
         <message>
             <location filename="../../core/modbus/parser/ModbusFrameParser.cpp" line="46" />
             <source>Memory Parity Error</source>
-            <translation>Memory Parity Error</translation>
+            <translation>存储奇偶校验错误</translation>
         </message>
         <message>
             <location filename="../../core/modbus/parser/ModbusFrameParser.cpp" line="48" />
             <source>Gateway Path Unavailable</source>
-            <translation>Gateway Path Unavailable</translation>
+            <translation>网关路径不可用</translation>
         </message>
         <message>
             <location filename="../../core/modbus/parser/ModbusFrameParser.cpp" line="50" />
             <source>Gateway Target Device Failed To Respond</source>
-            <translation>Gateway Target Device Failed To Respond</translation>
+            <translation>网关目标设备未响应</translation>
         </message>
         <message>
             <location filename="../../core/modbus/parser/ModbusFrameParser.cpp" line="52" />
             <source>Unknown Exception</source>
-            <translation>Unknown Exception</translation>
+            <translation>未知异常</translation>
         </message>
         <message>
             <location filename="../../core/modbus/parser/ModbusFrameParser.cpp" line="132" />
@@ -1025,7 +1025,7 @@
         <message>
             <location filename="../application/ChannelSessionController.cpp" line="544" />
             <source>Disconnected</source>
-            <translation>未连接</translation>
+            <translation>已断开</translation>
         </message>
         <message>
             <location filename="../application/ChannelSessionController.cpp" line="546" />
@@ -1213,7 +1213,7 @@
         <message>
             <location filename="../application/modbus/ModbusPagePresenter.cpp" line="325" />
             <source>Disconnecting...</source>
-            <translation>正在断开连接...</translation>
+            <translation>正在断开...</translation>
         </message>
         <message>
             <location filename="../application/modbus/ModbusPagePresenter.cpp" line="327" />
@@ -1250,7 +1250,7 @@
         </message>
         <message>
             <source>Server Device Busy</source>
-            <translation>从站设备忙</translation>
+            <translation>从站设备忙碌</translation>
         </message>
         <message>
             <source>Negative Acknowledge</source>
@@ -1274,7 +1274,7 @@
         </message>
         <message>
             <source>Error: %1</source>
-            <translation>错误：%1</translation>
+            <translation>错误: %1</translation>
         </message>
     </context>
     <context>
@@ -1360,7 +1360,7 @@
         <message>
             <location filename="../application/modbus/PollingController.cpp" line="114" />
             <source>Error: %1</source>
-            <translation>错误：%1</translation>
+            <translation>错误: %1</translation>
         </message>
         <message>
             <location filename="../application/modbus/PollingController.cpp" line="165" />
@@ -1448,7 +1448,7 @@
         <message>
             <location filename="../application/modbus/TrafficLogController.cpp" line="198" />
             <source>Error: %1</source>
-            <translation>错误：%1</translation>
+            <translation>错误: %1</translation>
         </message>
         <message>
             <location filename="../application/modbus/TrafficLogController.cpp" line="200" />
@@ -1581,7 +1581,7 @@
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="180" />
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="1130" />
             <source>Protocol:</source>
-            <translation>协议：</translation>
+            <translation>协议:</translation>
         </message>
         <message>
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="183" />
@@ -1638,7 +1638,7 @@
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="213" />
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="1192" />
             <source>Clear</source>
-            <translation>清除</translation>
+            <translation>清空</translation>
         </message>
         <message>
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="240" />
@@ -1714,7 +1714,7 @@
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="405" />
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="1215" />
             <source>Value</source>
-            <translation>值</translation>
+            <translation>数值</translation>
         </message>
         <message>
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="405" />
@@ -1852,7 +1852,7 @@
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="317" />
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="1141" />
             <source>Decode:</source>
-            <translation>解码：</translation>
+            <translation>解码:</translation>
         </message>
         <message>
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="318" />
@@ -1899,7 +1899,7 @@
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="339" />
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="1150" />
             <source>Order:</source>
-            <translation>字节序：</translation>
+            <translation>字节序:</translation>
         </message>
         <message>
             <location filename="../views/analyzer/FrameAnalyzerView.cpp" line="340" />
@@ -2292,7 +2292,7 @@
         </message>
         <message>
             <source>ID %1</source>
-            <translation>从站 %1</translation>
+            <translation>ID %1</translation>
         </message>
         <message>
             <source>FC %1</source>
@@ -2563,7 +2563,7 @@
         </message>
         <message>
             <source>&lt;Incomplete&gt;</source>
-            <translation>&lt;不完整&gt;</translation>
+            <translation>&lt;数据不完整&gt;</translation>
         </message>
         <message>
             <source>Incomplete register bytes for %1</source>
@@ -2578,7 +2578,7 @@
         </message>
         <message>
             <source>Value</source>
-            <translation>值</translation>
+            <translation>数值</translation>
         </message>
         <message>
             <source>Description</source>
@@ -3233,7 +3233,7 @@
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="427" />
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="438" />
             <source>Hex</source>
-            <translation>Hex</translation>
+            <translation>十六进制</translation>
         </message>
         <message>
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="151" />
@@ -3290,7 +3290,7 @@
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="347" />
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="424" />
             <source>Inspect in Analyzer</source>
-            <translation>在报文分析器中验证</translation>
+            <translation>在分析器中查看</translation>
         </message>
         <message>
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="488" />
@@ -3326,14 +3326,14 @@
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="588" />
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="711" />
             <source>Unit ID</source>
-            <translation>单元标识</translation>
+            <translation>单元 ID</translation>
         </message>
         <message>
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="588" />
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="640" />
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="770" />
             <source>Slave ID</source>
-            <translation>从机地址</translation>
+            <translation>从站 ID</translation>
         </message>
         <message>
             <location filename="../views/converter/ModbusFrameBuilderWidget.cpp" line="596" />
@@ -3723,7 +3723,7 @@
             <location filename="../views/tools/UtilitiesView.cpp" line="31" />
             <location filename="../views/tools/UtilitiesView.cpp" line="49" />
             <source>Frame Builder</source>
-            <translation>帧构建器</translation>
+            <translation>报文构造器</translation>
         </message>
     </context>
     <context>
@@ -3961,7 +3961,7 @@
         <message>
             <location filename="../widgets/ByteMonitorWidget.cpp" line="955" />
             <source>Clear</source>
-            <translation>清除</translation>
+            <translation>清空</translation>
         </message>
         <message>
             <location filename="../widgets/ByteMonitorWidget.cpp" line="956" />
@@ -4038,7 +4038,7 @@ You are solely responsible for all operations.</source>
         <message>
             <location filename="../widgets/FrameDecodedTableView.cpp" line="59" />
             <source>Hex</source>
-            <translation>16进制</translation>
+            <translation>十六进制</translation>
         </message>
         <message>
             <location filename="../widgets/FrameDecodedTableView.cpp" line="60" />
@@ -4078,7 +4078,7 @@ You are solely responsible for all operations.</source>
         <message>
             <location filename="../widgets/FrameDecodedTableView.cpp" line="184" />
             <source>[%1 W%2]</source>
-            <translation>[%1 字%2]</translation>
+            <translation>[%1 第 %2 字]</translation>
         </message>
         <message>
             <location filename="../widgets/FrameDecodedTableView.cpp" line="204" />
@@ -4093,7 +4093,7 @@ You are solely responsible for all operations.</source>
         <message>
             <location filename="../widgets/FrameDecodedTableView.cpp" line="235" />
             <source>Incomplete register bytes for %1</source>
-            <translation>寄存器字节不足以解析 %1</translation>
+            <translation>%1 的寄存器字节不完整</translation>
         </message>
         <message>
             <location filename="../widgets/FrameDecodedTableView.cpp" line="248" />
@@ -4244,7 +4244,7 @@ You are solely responsible for all operations.</source>
         <message>
             <location filename="../widgets/GenericInputWidget.cpp" line="276" />
             <source>Disconnected</source>
-            <translation>未连接</translation>
+            <translation>已断开</translation>
         </message>
         <message>
             <location filename="../widgets/GenericInputWidget.cpp" line="283" />
@@ -4279,7 +4279,7 @@ You are solely responsible for all operations.</source>
         <message>
             <location filename="../widgets/GenericInputWidget.cpp" line="668" />
             <source>History</source>
-            <translation>历史</translation>
+            <translation>历史记录</translation>
         </message>
         <message>
             <location filename="../widgets/GenericInputWidget.cpp" line="671" />
@@ -4670,7 +4670,7 @@ You are solely responsible for all operations.</source>
             <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="106" />
             <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="1101" />
             <source>SYS</source>
-            <translation>系统</translation>
+            <translation>SYS</translation>
         </message>
         <message>
             <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="106" />
@@ -4858,13 +4858,13 @@ You are solely responsible for all operations.</source>
             <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="350" />
             <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="1144" />
             <source>Order:</source>
-            <translation>端序:</translation>
+            <translation>字节序:</translation>
         </message>
         <message>
             <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="365" />
             <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="1137" />
             <source>Inspect in Analyzer ↗</source>
-            <translation>在分析器中检查 ↗</translation>
+            <translation>在分析器中查看 ↗</translation>
         </message>
         <message>
             <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="368" />
@@ -4954,7 +4954,7 @@ You are solely responsible for all operations.</source>
         <message>
             <location filename="../widgets/modbus/ModbusTelemetryWidget.cpp" line="1041" />
             <source>Inspect in Analyzer</source>
-            <translation>在帧分析器中查看</translation>
+            <translation>在分析器中查看</translation>
         </message>
     </context>
     <context>
@@ -5004,7 +5004,7 @@ You are solely responsible for all operations.</source>
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="1182" />
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="1270" />
             <source>HEX</source>
-            <translation>十六进制</translation>
+            <translation>十六进制 (HEX)</translation>
         </message>
         <message>
             <location filename="../widgets/modbus/ModbusWorkbenchWidget.cpp" line="1190" />
@@ -5716,7 +5716,7 @@ You are solely responsible for all operations.</source>
         </message>
         <message>
             <source>Unresponsive Threshold</source>
-            <translation>无响应断线阈值</translation>
+            <translation>无响应断开阈值</translation>
         </message>
         <message>
             <source>Consecutive timeouts before closing connection (0 = disabled)</source>
@@ -5724,7 +5724,7 @@ You are solely responsible for all operations.</source>
         </message>
         <message>
             <source>Poll Frame Sample Rate</source>
-            <translation>轮询报文采样率</translation>
+            <translation>轮询帧采样率</translation>
         </message>
         <message>
             <source>Log 1 of every N polling cycles (1 = log all)</source>

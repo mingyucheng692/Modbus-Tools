@@ -1,7 +1,7 @@
-## Disclaimer
+# Disclaimer
 
 This document provides the primary disclaimer text for this repository.
-Translated README files may include short summaries for convenience, but this English version is the maintained reference text for repository-level usage, warranty, and liability boundaries.
+Translated README files, the first-launch disclaimer dialog, and the in-app **Settings → Disclaimer** page include short summaries for convenience, but this English version is the maintained reference text for repository-level usage, warranty, and liability boundaries.
 
 ## Intended Use
 
@@ -24,7 +24,7 @@ No claim is made that:
 
 ## Safety-Critical And Production Use
 
-Do not rely on this software as the sole control, protection, or safety mechanism in industrial, medical, transportation, energy, building, or other safety-relevant systems.
+This software is not suitable as the sole control, protection, or safety mechanism in industrial, medical, transportation, energy, building, or other safety-relevant systems.
 
 If the software is used in production or near-production environments, that decision and its consequences remain the user's responsibility.
 
@@ -34,7 +34,7 @@ The application may communicate with external services only for features explici
 
 At the time of writing:
 
-- built-in auto-update support is implemented only for Windows
+- built-in automatic update installation is implemented only for Windows; Linux and macOS support update checks with terminal-command or download-page guidance
 - device and network communication behavior depends on user configuration and target environment
 
 ## Limitation Of Liability
