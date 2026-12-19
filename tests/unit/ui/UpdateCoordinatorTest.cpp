@@ -1,6 +1,7 @@
 // Copyright (c) 2025 - present mingyucheng692. Licensed under the MIT License.
 
 #include <gtest/gtest.h>
+#include <QCoreApplication>
 
 #include "../../../core/Config.h"
 #include "../../../core/common/SettingsController.h"
@@ -181,6 +182,7 @@ TEST_F(UpdateCoordinatorTest, TerminalCommandGuidancePopulatesLinuxCommandAndSha
     EXPECT_EQ(view_.lastUpdateState.guidance, core::update::UpdateGuidance::TerminalCommand);
     EXPECT_TRUE(view_.lastUpdateState.linuxCommand.contains(QStringLiteral("sha256sum -c")));
     EXPECT_TRUE(view_.lastUpdateState.linuxCommand.contains(QStringLiteral("abc123")));
+    EXPECT_TRUE(view_.lastUpdateState.linuxCommand.contains(QCoreApplication::applicationDirPath()));
     EXPECT_EQ(view_.lastUpdateState.linuxSha256, QStringLiteral("abc123"));
     EXPECT_EQ(view_.lastUpdateState.downloadUrl, QStringLiteral("https://example.com/releases/tag/v1.1.0"));
 }

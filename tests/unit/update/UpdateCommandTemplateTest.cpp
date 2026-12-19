@@ -94,3 +94,27 @@ TEST(UpdateCommandTemplate, BlankShaIsTreatedAsEmpty)
     EXPECT_TRUE(command.contains(QStringLiteral("WARNING")));
     EXPECT_FALSE(command.contains(QStringLiteral("sha256sum")));
 }
+
+TEST(UpdateCommandTemplate, UsesProvidedInstallDirAndEscapesSpacesAndQuotes)
+{
+    const QString command = buildLinuxUpdateCommand(QUrl(QLatin1String(kAssetUrl)),
+                                                    QLatin1String(kSha256),
+                                                    QStringLiteral("/opt/my tools/O'Reilly"));
+    EXPECT_TRUE(command.contains(QStringLiteral("cd '/opt/my tools/O'\\''Reilly'\n")));
+    EXPECT_FALSE(command.contains(QStringLiteral("~/.local/opt/modbus-tools")));
+}
+
+TEST(UpdateCommandTemplate, BlankInstallDirFallsBackToDefaultPath)
+{
+    const QString command = buildLinuxUpdateCommand(QUrl(QLatin1String(kAssetUrl)),
+                                                    QLatin1String(kSha256),
+                                                    QStringLiteral("   "));
+    EXPECT_TRUE(command.contains(QStringLiteral("cd ~/.local/opt/modbus-tools\n")));
+}
+
+TEST(UpdateCommandTemplate, SeparatesChecksumAndReplaceSegmentsWithBlankLine)
+{
+    const QString command = buildLinuxUpdateCommand(QUrl(QLatin1String(kAssetUrl)),
+                                                    QLatin1String(kSha256));
+    EXPECT_TRUE(command.contains(QStringLiteral("| sha256sum -c\n\n# 3)")));
+}

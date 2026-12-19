@@ -17,6 +17,10 @@ namespace core::update {
 ///   2) verify checksum (echo "<sha>  <asset>" | sha256sum -c)
 ///   3) replace (cd <installDir> + cp backup + tar --strip-components=1)
 ///
+/// When `installDir` is empty or whitespace-only, falls back to the unquoted
+/// default `~/.local/opt/modbus-tools` so the shell expands `~`. Non-empty
+/// paths are POSIX single-quote escaped to handle spaces and special chars.
+///
 /// Pure function over its inputs; the asset name is derived via
 /// QUrl::fileName(), so `downloadUrl` expects a file asset path (matching
 /// GitHub `browser_download_url`).
@@ -28,6 +32,7 @@ namespace core::update {
 /// scripts/packaging/deploy-linux.sh: the binary sits at the package root
 /// (no bin/ prefix), hence "cp Modbus-Tools Modbus-Tools.old".
 [[nodiscard]] QString buildLinuxUpdateCommand(const QUrl& downloadUrl,
-                                              const QString& expectedSha256);
+                                              const QString& expectedSha256,
+                                              const QString& installDir = {});
 
 } // namespace core::update

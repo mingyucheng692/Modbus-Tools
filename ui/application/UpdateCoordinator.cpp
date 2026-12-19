@@ -229,7 +229,9 @@ UpdateInlineState UpdateCoordinator::buildAvailableState() const {
         hasDownloadablePackage) {
         state.guidance = core::update::UpdateGuidance::TerminalCommand;
         state.linuxCommand = core::update::buildLinuxUpdateCommand(
-            QUrl(pendingUpdateInfo_.fullPackageUrl), pendingUpdateInfo_.fullPackageSha256);
+            QUrl(pendingUpdateInfo_.fullPackageUrl),
+            pendingUpdateInfo_.fullPackageSha256,
+            QCoreApplication::applicationDirPath());
         state.linuxSha256 = pendingUpdateInfo_.fullPackageSha256;
         state.downloadUrl = pendingUpdateInfo_.releaseUrl;
     } else {
