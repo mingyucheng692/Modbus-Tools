@@ -10,6 +10,7 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <algorithm>
+#include <chrono>
 #include <condition_variable>
 #include <functional>
 #include <memory>
@@ -25,6 +26,51 @@
 using namespace ui::application::modbus;
 
 namespace {
+
+/// RAII gate that parks a QThread inside a queued slot so tests can assert
+/// live pending state deterministically without relying on scheduler timing.
+struct BlockingThreadGate {
+    std::mutex mutex;
+    std::condition_variable cv;
+    bool entered = false;
+    bool released = false;
+
+    void release() noexcept {
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            released = true;
+        }
+        cv.notify_all();
+    }
+
+    bool waitUntilEntered(std::chrono::milliseconds timeout = std::chrono::milliseconds(2000)) {
+        std::unique_lock<std::mutex> lock(mutex);
+        return cv.wait_for(lock, timeout, [this]() { return entered; });
+    }
+};
+
+struct GateReleaseGuard {
+    std::shared_ptr<BlockingThreadGate> gate;
+    ~GateReleaseGuard() noexcept {
+        if (gate) {
+            gate->release();
+        }
+    }
+};
+
+std::shared_ptr<BlockingThreadGate> parkThread(QObject* receiver) {
+    auto gate = std::make_shared<BlockingThreadGate>();
+    QMetaObject::invokeMethod(
+        receiver,
+        [gate]() {
+            std::unique_lock<std::mutex> lock(gate->mutex);
+            gate->entered = true;
+            gate->cv.notify_all();
+            gate->cv.wait(lock, [&gate]() { return gate->released; });
+        },
+        Qt::QueuedConnection);
+    return gate;
+}
 
 /// Helper that pumps the GUI event loop until @p spy catches at least @p count
 /// signals or the wait budget expires without blocking sleep calls.
@@ -198,15 +244,21 @@ TEST_F(WorkerReleaseCoordinatorTest, ThreadOnlyHandle_CompletesWhenThreadJoins) 
     // immediately on an empty queue, so it is not a reliable spin-up wait.
     ASSERT_TRUE(waitForCondition([&thread]() { return thread->isRunning(); }));
 
+    // Park the thread inside a queued slot so quit() posted by requestRelease()
+    // cannot exit the event loop before hasPending() is asserted.
+    auto gate = parkThread(parked);
+    GateReleaseGuard gateGuard{gate};
+    ASSERT_TRUE(gate->waitUntilEntered());
+
     StackHandle handle;
     handle.thread = thread; // worker/client/channel null
 
     coordinator_->requestRelease(std::move(handle), QStringLiteral("timeout"));
     EXPECT_TRUE(coordinator_->hasPending());
 
-    // quit() is thread-safe and asks the worker event loop to exit. The
-    // coordinator's queued QThread::finished connection is then delivered on
-    // the main thread while we pump events below.
+    // Unblock the thread so the queued quit() exits its event loop and the
+    // coordinator's queued QThread::finished connection finalizes on main.
+    gate->release();
     thread->quit();
 
     waitForSignals(*completedSpy_, 1, 500);
@@ -229,6 +281,10 @@ TEST_F(WorkerReleaseCoordinatorTest, ShutdownAll_StampsTimeoutMessageOnPending) 
     thread->start();
     ASSERT_TRUE(waitForCondition([&thread]() { return thread->isRunning(); }));
 
+    auto gate = parkThread(parked);
+    GateReleaseGuard gateGuard{gate};
+    ASSERT_TRUE(gate->waitUntilEntered());
+
     StackHandle handle;
     handle.thread = thread;
 
@@ -239,6 +295,7 @@ TEST_F(WorkerReleaseCoordinatorTest, ShutdownAll_StampsTimeoutMessageOnPending) 
     coordinator_->shutdownAll(QStringLiteral("overridden"));
     EXPECT_TRUE(coordinator_->hasPending());
 
+    gate->release();
     thread->quit();
     waitForSignals(*completedSpy_, 1, 500);
 
@@ -258,6 +315,9 @@ TEST_F(WorkerReleaseCoordinatorTest, MultipleConcurrentReleases_AllComplete) {
     QObject::connect(threadA.get(), &QThread::finished, parkedA, &QObject::deleteLater);
     threadA->start();
     ASSERT_TRUE(waitForCondition([&threadA]() { return threadA->isRunning(); }));
+    auto gateA = parkThread(parkedA);
+    GateReleaseGuard gateGuardA{gateA};
+    ASSERT_TRUE(gateA->waitUntilEntered());
 
     auto threadB = std::shared_ptr<QThread>(
         new QThread(), &core::common::ThreadGuard::releaseThread);
@@ -266,6 +326,9 @@ TEST_F(WorkerReleaseCoordinatorTest, MultipleConcurrentReleases_AllComplete) {
     QObject::connect(threadB.get(), &QThread::finished, parkedB, &QObject::deleteLater);
     threadB->start();
     ASSERT_TRUE(waitForCondition([&threadB]() { return threadB->isRunning(); }));
+    auto gateB = parkThread(parkedB);
+    GateReleaseGuard gateGuardB{gateB};
+    ASSERT_TRUE(gateB->waitUntilEntered());
 
     StackHandle handleA;
     handleA.thread = threadA;
@@ -277,6 +340,8 @@ TEST_F(WorkerReleaseCoordinatorTest, MultipleConcurrentReleases_AllComplete) {
     coordinator_->requestRelease(std::move(handleB), QStringLiteral("b"));
     EXPECT_TRUE(coordinator_->hasPending());
 
+    gateA->release();
+    gateB->release();
     threadA->quit();
     threadB->quit();
 
