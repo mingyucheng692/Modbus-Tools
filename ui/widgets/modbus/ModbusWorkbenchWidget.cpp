@@ -507,7 +507,11 @@ void ModbusWorkbenchWidget::addWriteLinePage(QWidget* stackWidget, QLabel*& lbl,
     connect(edt, &QLineEdit::textEdited, this, [this]() {
         stopPollingOnParameterChange(tr("Polling automatically stopped due to payload change"));
     });
-    connect(edt, &QLineEdit::textChanged, this, [this]() { writePayloadDirty_ = true; validateInputs(); });
+    connect(edt, &QLineEdit::textChanged, this, [this]() {
+        writePayloadDirty_ = true;
+        validateInputs();
+        saveSettings();
+    });
     layout->addWidget(edt);
     requestDataStackedLayout_->addWidget(page);
 }
@@ -581,7 +585,10 @@ QWidget* ModbusWorkbenchWidget::createRawWidget() {
     rawTextEdit_->setObjectName(QStringLiteral("workbenchRawTextEdit"));
     rawTextEdit_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     rawTextEdit_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-    connect(rawTextEdit_, &QPlainTextEdit::textChanged, this, &ModbusWorkbenchWidget::validateInputs);
+    connect(rawTextEdit_, &QPlainTextEdit::textChanged, this, [this]() {
+        validateInputs();
+        saveSettings();
+    });
     el->addWidget(rawTextEdit_, 1);
     setupRawButtons(rawGroup_, el);
     l->addWidget(rawGroup_, 1);
@@ -623,9 +630,10 @@ void ModbusWorkbenchWidget::onModeChanged(int id) {
     if (scrollArea_) scrollArea_->updateGeometry();
     updateExecuteButtonAppearance();
     validateInputs();
+    saveSettings();
 }
 
-void ModbusWorkbenchWidget::onRadixChanged(int id) { addressRadix_ = id; updateAddressDisplay(); validateInputs(); }
+void ModbusWorkbenchWidget::onRadixChanged(int id) { addressRadix_ = id; updateAddressDisplay(); validateInputs(); saveSettings(); }
 
 void ModbusWorkbenchWidget::onDataRadixChanged(int id) {
     if (id != 10 && id != 16 && id != 2) return;
@@ -641,6 +649,7 @@ void ModbusWorkbenchWidget::onDataRadixChanged(int id) {
     }
     updateDataRadixHints();
     validateInputs();
+    saveSettings();
 }
 
 void ModbusWorkbenchWidget::updateRequestDataState(uint8_t fc) {
@@ -708,28 +717,33 @@ void ModbusWorkbenchWidget::onFunctionCodeChanged(int /*index*/) {
     updateRequestDataState(fc);
     updateExecuteButtonAppearance();
     validateInputs();
+    saveSettings();
 }
 
 void ModbusWorkbenchWidget::onSlaveIdChanged(int /*val*/) {
     stopPollingOnParameterChange(tr("Polling automatically stopped due to Slave ID change"));
     validateInputs();
+    saveSettings();
 }
 
 void ModbusWorkbenchWidget::onAddressEdited() {
     if (const auto res = ::modbus::address::toPduAddress(addressEdit_->text(), addressBase_); res.isValid) pduAddress_ = res.pduAddress;
     stopPollingOnParameterChange(tr("Polling automatically stopped due to address change"));
     validateInputs();
+    saveSettings();
 }
 
 void ModbusWorkbenchWidget::onQuantityChanged(int /*val*/) {
     stopPollingOnParameterChange(tr("Polling automatically stopped due to quantity change"));
     validateInputs();
+    saveSettings();
 }
 
 void ModbusWorkbenchWidget::onFc05Toggled(bool on) {
     fc05IsOn_ = on;
     stopPollingOnParameterChange(tr("Polling automatically stopped due to payload change"));
     validateInputs();
+    saveSettings();
 }
 
 void ModbusWorkbenchWidget::onExecuteClicked() {
@@ -789,7 +803,7 @@ bool ModbusWorkbenchWidget::confirmWritePoll(uint8_t fc) {
         QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes;
 }
 
-void ModbusWorkbenchWidget::onPollIntervalChanged(int val) { emit pollIntervalChanged(val); }
+void ModbusWorkbenchWidget::onPollIntervalChanged(int val) { emit pollIntervalChanged(val); saveSettings(); }
 
 void ModbusWorkbenchWidget::onAddMbapClicked() {
     // Historical behavior: protocol-agnostic lenient hex parsing.
@@ -980,14 +994,22 @@ void ModbusWorkbenchWidget::updateFramePreview() {
 
 void ModbusWorkbenchWidget::loadSettings() {
     if (!settingsService_) { updateAddressDisplay(); validateInputs(); return; }
+    isLoadingSettings_ = true;
     const auto snap = ::ui::application::modbus::loadWorkbenchSettings(settingsService_);
-    setFunctionCode(snap.functionCode);
     addressRadix_ = snap.addressRadix;
     (addressRadix_ == 16 ? radixHexBtn_ : radixDecBtn_)->setChecked(true);
+    // Sync addressEdit_ BEFORE any control setter runs validateInputs(),
+    // otherwise validateAddressRange() re-parses the initial "0" and
+    // silently overwrites pduAddress_ back to 0.
+    pduAddress_ = snap.startAddress;
+    {
+        const QSignalBlocker addrBlocker(addressEdit_);
+        updateAddressDisplay();
+    }
     registerDataRadix_ = snap.registerDataRadix;
     dataRadix_ = registerDataRadix_;
+    setFunctionCode(snap.functionCode);
     slaveIdSpin_->setValue(snap.slaveId);
-    pduAddress_ = snap.startAddress;
     quantitySpin_->setValue(snap.quantity);
     pollIntervalSpin_->setValue(snap.pollIntervalMs);
     setFc05Value(snap.fc05Value);
@@ -996,12 +1018,13 @@ void ModbusWorkbenchWidget::loadSettings() {
     fc10WordsEdit_->setText(snap.fc10Value);
     rawTextEdit_->setPlainText(snap.rawText);
     setMode(snap.mode);
+    isLoadingSettings_ = false;
     updateAddressDisplay();
     validateInputs();
 }
 
 void ModbusWorkbenchWidget::saveSettings() {
-    if (!settingsService_) return;
+    if (!settingsService_ || isLoadingSettings_) return;
     ::ui::application::modbus::saveWorkbenchSettings(settingsService_, {
         isRawMode_ ? 1 : 0, slaveIdSpin_->value(), functionCode(), pduAddress_, quantitySpin_->value(),
         addressRadix_, registerDataRadix_, pollIntervalSpin_->value(), fc05IsOn_,

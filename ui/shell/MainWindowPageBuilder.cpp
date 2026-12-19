@@ -2,6 +2,7 @@
 
 #include "shell/MainWindowPageBuilder.h"
 
+#include "common/SettingsKeys.h"
 #include "infra/config/ISettingsService.h"
 #include "views/serial/SerialPage.h"
 #include "views/network/NetworkPage.h"
@@ -23,9 +24,20 @@ MainWindowPages buildMainWindowPages(infra::config::ISettingsService* settingsSe
                                      QWidget* owner) {
     MainWindowPages pages;
 
+    ::modbus::base::ModbusMode initialMode = ::modbus::base::ModbusMode::TCP;
+    if (settingsService) {
+        const QString saved = settingsService->value(
+            QString::fromLatin1(core::common::settings_keys::kModbusProtocol)).toString().trimmed().toLower();
+        if (saved == QLatin1String("rtu")) {
+            initialMode = ::modbus::base::ModbusMode::RTU;
+        } else if (saved == QLatin1String("ascii")) {
+            initialMode = ::modbus::base::ModbusMode::ASCII;
+        }
+    }
+
     pages.modbusView = new views::modbus::ModbusPage(settingsService, owner);
     auto* modbusPresenter = new application::modbus::ModbusPagePresenter(
-        pages.modbusView, ::modbus::base::ModbusMode::TCP, pages.modbusView);
+        pages.modbusView, initialMode, pages.modbusView);
     pages.modbusView->bindPresenter(modbusPresenter);
     pages.pageIndexByNavigationRow[static_cast<std::size_t>(MainPage::Modbus)] =
         stackedWidget->addWidget(pages.modbusView);

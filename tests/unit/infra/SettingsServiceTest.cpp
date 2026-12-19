@@ -87,6 +87,8 @@ TEST(SettingsService, SyncPersistsDirtyValues)
     QSettings reader(guard.path(), QSettings::IniFormat);
     EXPECT_EQ(reader.value(QString::fromLatin1(core::common::settings_keys::kAppThemeMode)).toString().toStdString(),
               std::string("dark"));
+    EXPECT_EQ(service.value(QString::fromLatin1(core::common::settings_keys::kModbusProtocol)).toString(),
+              QStringLiteral("tcp"));
 }
 
 TEST(SettingsService, DefaultsCoverNetworkAndSerialNamespaces)

@@ -89,6 +89,7 @@ void ModbusPage::bindPresenter(ui::application::modbus::ModbusPagePresenter* pre
         updateModbusAdvancedSettings(settingsController_->unresponsiveThreshold(),
                                      settingsController_->pollFrameSampleRate());
     }
+    currentMode_ = pagePresenter_->mode();
     setProtocolType(ui::application::modbus::modeDescriptor(currentMode_).protocolType);
 }
 
@@ -307,6 +308,12 @@ void ModbusPage::setProtocolType(::modbus::parser::ProtocolType protocol) {
 
     if (workbenchWidget_) workbenchWidget_->setProtocolType(protocol);
     if (telemetryWidget_) telemetryWidget_->setProtocolType(protocol);
+    if (settingsService_) {
+        const QString keyVal = (mode == ::modbus::base::ModbusMode::RTU)
+            ? QStringLiteral("rtu")
+            : (mode == ::modbus::base::ModbusMode::ASCII ? QStringLiteral("ascii") : QStringLiteral("tcp"));
+        settingsService_->setValue(QString::fromLatin1(core::common::settings_keys::kModbusProtocol), keyVal);
+    }
     showStatusMessage(QString(), false);
 }
 

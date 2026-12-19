@@ -1083,6 +1083,46 @@ TEST(WorkbenchSettingsTest, PersistedWriteFunctionCodesFallBackToFc03OnLoad) {
     EXPECT_EQ(ui::application::modbus::loadWorkbenchSettings(&settings).functionCode, 0x04);
 }
 
+TEST(WorkbenchSettingsTest, StartAddress_RestoredWithoutOverwriteAndPersistedOnEdit) {
+    using namespace core::common::settings_keys;
+    tests::mocks::FakeSettingsService settings;
+
+    ui::application::modbus::WorkbenchSettingsSnapshot saved;
+    saved.startAddress = 2000;
+    saved.quantity = 20;
+    saved.slaveId = 5;
+    saved.addressRadix = 10;
+    ui::application::modbus::saveWorkbenchSettings(&settings, saved);
+
+    ModbusWorkbenchWidget widget(&settings);
+    auto* addrEdit = widget.findChild<QLineEdit*>(QStringLiteral("workbenchAddressEdit"));
+    ASSERT_NE(addrEdit, nullptr);
+    EXPECT_EQ(addrEdit->text(), QStringLiteral("2000"));
+    EXPECT_EQ(widget.currentSpec().startAddress, 2000);
+    EXPECT_EQ(widget.quantity(), 20);
+    EXPECT_EQ(widget.slaveId(), 5);
+
+    // Edit triggers debounced persistence immediately without waiting for destructor.
+    addrEdit->setText(QStringLiteral("3456"));
+    emit addrEdit->textEdited(QStringLiteral("3456"));
+    EXPECT_EQ(settings.value(QString::fromLatin1(kModbusWorkbenchStartAddress)).toUInt(), 3456u);
+}
+
+TEST(WorkbenchSettingsTest, StartAddress_HexRadixRestoredWithoutOverwrite) {
+    tests::mocks::FakeSettingsService settings;
+
+    ui::application::modbus::WorkbenchSettingsSnapshot saved;
+    saved.startAddress = 2000;
+    saved.addressRadix = 16;
+    ui::application::modbus::saveWorkbenchSettings(&settings, saved);
+
+    ModbusWorkbenchWidget widget(&settings);
+    auto* addrEdit = widget.findChild<QLineEdit*>(QStringLiteral("workbenchAddressEdit"));
+    ASSERT_NE(addrEdit, nullptr);
+    EXPECT_EQ(addrEdit->text().compare(QStringLiteral("0x07D0"), Qt::CaseInsensitive), 0);
+    EXPECT_EQ(widget.currentSpec().startAddress, 2000);
+}
+
 
 
 

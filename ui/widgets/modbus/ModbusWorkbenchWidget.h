@@ -197,6 +197,7 @@ private:
     bool fc05IsOn_ = true;
     bool lastAddressValid_ = true;
     bool syncingGutter_ = false;
+    bool isLoadingSettings_ = false;
 
     // UI Widgets
     QButtonGroup* modeGroup_ = nullptr;
