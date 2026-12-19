@@ -91,8 +91,8 @@ TEST(PlatformReleaseAssetStrategy, FallbackToReleasePageCarriesEmptySha)
 {
     const auto layout = ra::layoutForPackage(QStringLiteral("1.2.3"), QStringLiteral("linux-x86_64"));
     QJsonArray assets;
-    assets.append(makeAsset(QStringLiteral("Modbus-Tools-v1.2.3-windows-x86_64-Setup.exe"),
-                            QStringLiteral("https://example.com/Setup.exe")));
+    assets.append(makeAsset(QStringLiteral("Modbus-Tools-v1.2.3-windows-x86_64.zip"),
+                            QStringLiteral("https://example.com/Modbus-Tools-v1.2.3-windows-x86_64.zip")));
 
     const QString releaseUrl = QStringLiteral("https://example.com/releases/tag/v1.2.3");
     const auto resolved = ra::resolveFullPackageUrl(assets, layout, releaseUrl);
@@ -110,8 +110,8 @@ TEST(PlatformReleaseAssetStrategy, BuildUpdateInfo_AssemblesUpdateOnlyChecksumsA
             makeAsset(QStringLiteral("Modbus-Tools-v1.2.3-windows-x86_64-UpdateOnly.exe"),
                       QStringLiteral("https://example.com/UpdateOnly.exe"),
                       QStringLiteral("sha256:0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF")),
-            makeAsset(QStringLiteral("Modbus-Tools-v1.2.3-windows-x86_64-Setup.exe"),
-                      QStringLiteral("https://example.com/Setup.exe"),
+            makeAsset(QStringLiteral("Modbus-Tools-v1.2.3-windows-x86_64.zip"),
+                      QStringLiteral("https://example.com/Modbus-Tools-v1.2.3-windows-x86_64.zip"),
                       QStringLiteral("sha256:FEDCBA9876543210FEDCBA9876543210FEDCBA9876543210FEDCBA9876543210")),
             makeAsset(QStringLiteral("sha256sums.txt"),
                       QStringLiteral("https://example.com/sha256sums.txt"))
@@ -132,7 +132,7 @@ TEST(PlatformReleaseAssetStrategy, BuildUpdateInfo_AssemblesUpdateOnlyChecksumsA
     EXPECT_EQ(info.updateOnlySha256,
               QStringLiteral("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"));
     EXPECT_EQ(info.checksumsUrl, QStringLiteral("https://example.com/sha256sums.txt"));
-    EXPECT_EQ(info.fullPackageUrl, QStringLiteral("https://example.com/Setup.exe"));
+    EXPECT_EQ(info.fullPackageUrl, QStringLiteral("https://example.com/Modbus-Tools-v1.2.3-windows-x86_64.zip"));
     EXPECT_EQ(info.fullPackageSha256,
               QStringLiteral("fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"));
     EXPECT_EQ(info.releaseUrl, QStringLiteral("https://fallback.example.com/releases"));

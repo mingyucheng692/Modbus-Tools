@@ -68,7 +68,7 @@ PlatformUpdateArtifactLayout layoutForPackage(const QString& version,
         layout.updateOnlyAssetName = buildPlatformAssetName(version, packagePlatform,
                                                             QStringLiteral("-UpdateOnly.exe"));
         layout.fullPackageAssetNames = {
-            buildPlatformAssetName(version, packagePlatform, QStringLiteral("-Setup.exe"))
+            buildPlatformAssetName(version, packagePlatform, QStringLiteral(".zip"))
         };
         layout.guidance = UpdateGuidance::AutomaticInstaller;
         break;

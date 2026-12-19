@@ -21,7 +21,7 @@ enum class UpdatePlatformFamily {
 /// adding a distribution format that can self-update means adding a table
 /// entry rather than a UI-level OS branch.
 enum class UpdateGuidance {
-    /// Full-package installer runs itself (Windows Setup.exe / UpdateOnly).
+    /// Full-package portable archive download or UpdateOnly self-update (Windows .zip / UpdateOnly.exe).
     AutomaticInstaller,
     /// User applies the update via a generated terminal command sequence
     /// (Linux tar.gz on a terminal-shaped distribution).
